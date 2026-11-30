@@ -161,7 +161,7 @@ async function startRace(fromOnline){
       const progress=(.001+(i+1)*18/window.GT500Race3D.length)%1;
       ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:68,lap:1,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane:(i%2?1:-1)*(2.0+(i%3)*.35)});
     }
-    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:.001,lane:0,speed:0,heading:0,lap:1,offTrack:0,finish:false};
+    const startPoint=window.GT500Race3D.sampleAt(.001);const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:.001,lane:0,x:startPoint.pos[0],z:startPoint.pos[2],speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:performance.now(),last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false};
     $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは大きく減速します。';
     requestAnimationFrame(loop);
@@ -205,33 +205,29 @@ function updatePlayer(dt){
     if(inp.hand)p.speed-=52*dt;
     p.speed=Math.max(0,Math.min(93,p.speed));
 
-    // 3D steering: steering builds a heading angle; speed carries the car sideways.
-    // Grip recentres the heading gradually instead of snapping the car back to its lane.
-    p.heading=Number.isFinite(p.heading)?p.heading:0;
-    const onPavement=Math.abs(p.lane)<=width*.49;
-    const steeringRate=.42+(p.speed/93)*1.12;
-    p.heading+=steer*steeringRate*dt;
-    p.heading=Math.max(-.82,Math.min(.82,p.heading));
-    p.heading*=Math.exp(-(onPavement?2.05:.62)*dt);
-    p.lane+=Math.sin(p.heading)*p.speed*dt*.14;
-    const edge=width*.92;
-    p.lane=Math.max(-edge,Math.min(edge,p.lane));
+    // Independent world-space driving: steering controls heading, not a track lane.
+    p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress).yaw;
+    const steeringRate=(.38+Math.min(p.speed/93,1)*1.22)*(inp.hand?1.3:1);
+    p.headingWorld+=steer*steeringRate*dt;
+    p.x+=Math.sin(p.headingWorld)*p.speed*dt;
+    p.z+=Math.cos(p.headingWorld)*p.speed*dt;
 
-    // Gravel trap / dirt: strong rolling resistance and reduced lateral grip.
-    const distanceOutside=Math.max(0,Math.abs(p.lane)-width*.49);
-    const gravel=Math.min(1,distanceOutside/(width*.34));
+    // Project the actual world position onto the nearest track segment for lap timing
+    // and to determine whether the car is on asphalt or in the gravel.
+    const projected=window.GT500Race3D.projectPosition(p.x,p.z);
+    const old=p.progress;
+    p.progress=projected.progress;
+    p.lane=projected.lane;
+    const gravel=Math.max(0,projected.distance-width*.50);
     if(gravel>0){
-      p.speed=Math.max(0,p.speed-(17+ p.speed*.19)*gravel*dt);
-      p.heading*=Math.exp(-1.1*gravel*dt);
-      p.offTrack=Math.min(1,(p.offTrack||0)+dt*(.7+gravel));
+      const severity=Math.min(1,gravel/(width*1.8));
+      p.speed=Math.max(0,p.speed-(18+p.speed*.22)*severity*dt);
+      p.offTrack=Math.min(1,(p.offTrack||0)+dt*(.8+severity));
     }else{
       p.offTrack=Math.max(0,(p.offTrack||0)-dt*2.2);
     }
-    const old=p.progress;
-    p.progress=(p.progress+p.speed*Math.max(.35,Math.cos(p.heading))*dt/window.GT500Race3D.length)%1;
     if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;if(p.lap>game.laps)finishRace();}
-    return;
-  }
+    return;  }
   const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
   const steer=(inp.right?1:0)-(inp.left?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
@@ -280,7 +276,7 @@ function drawRace(){
   const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length;$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=Math.round(p.speed*1.2);
 }
 let lastBroadcast=0;
-function loop(now){if(!game||paused)return;const dt=Math.min(.04,(now-game.last)/1000||.016);game.last=now;game.elapsed=now-game.started;if(!game.finished){updatePlayer(dt);updateAI(dt);}drawRace();if(game.fromOnline&&now-lastBroadcast>50){lastBroadcast=now;const p=game.player;send({type:'player:state',state:{x:p.x||0,y:p.y||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0}});}if(game.finished)return;requestAnimationFrame(loop);}
+function loop(now){if(!game||paused)return;const dt=Math.min(.04,(now-game.last)/1000||.016);game.last=now;game.elapsed=now-game.started;if(!game.finished){updatePlayer(dt);updateAI(dt);}drawRace();if(game.fromOnline&&now-lastBroadcast>50){lastBroadcast=now;const p=game.player;send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0}});}if(game.finished)return;requestAnimationFrame(loop);}
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
 $('back-to-menu').addEventListener('click',()=>{endRace();});
 

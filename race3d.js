@@ -1,0 +1,163 @@
+/* GT500 3D race renderer - WebGL only, no external libraries. */
+(() => {
+  'use strict';
+  const COURSE_IDS = { 'course-a': 'motegi', 'course-b': 'suzuka', 'course-c': 'fuji' };
+  const COURSE_WIDTHS = { motegi: 13.5, suzuka: 13, fuji: 18 };
+  const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
+  const cache = new Map();
+  let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
+  let cameraSmooth = null, lastCameraMode = '';
+
+  const VERT = `
+    attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
+    uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
+    varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    void main(){ vec4 world=uModel*vec4(aPosition,1.0); vec4 view=uView*world;
+      vViewPosition=view.xyz; vNormal=normalize(mat3(uView*uModel)*aNormal);
+      vColor=aColor; gl_Position=uProjection*view; }
+  `;
+  const FRAG = `
+    precision mediump float; uniform vec3 uLightDirection; uniform vec3 uFogColor;
+    uniform float uFogNear; uniform float uFogFar;
+    varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    void main(){ float diffuse=max(dot(normalize(vNormal),normalize(uLightDirection)),0.0);
+      float light=0.52+0.48*diffuse; vec3 base=vColor.rgb*light;
+      float fog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
+      gl_FragColor=vec4(mix(base,uFogColor,fog),vColor.a); }
+  `;
+  function compile(type, source) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
+    return sh;
+  }
+  function init() {
+    canvas = document.getElementById('race-canvas');
+    gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader link failed');
+    gl.useProgram(program);
+    loc = {
+      pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
+      projection: gl.getUniformLocation(program, 'uProjection'), view: gl.getUniformLocation(program, 'uView'), model: gl.getUniformLocation(program, 'uModel'),
+      light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
+      fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar')
+    };
+    courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.clearColor(0.57, 0.70, 0.75, 1);
+    const resize = () => {
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+      const W = Math.max(1, Math.floor(w * dpr)), H = Math.max(1, Math.floor(h * dpr));
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    };
+    new ResizeObserver(resize).observe(canvas); window.addEventListener('resize', resize); resize();
+  }
+  function perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function lookAt(eye, target, up = [0,1,0]) {
+    const sub = (a,b) => a.map((v,i)=>v-b[i]);
+    const norm = a => { const n=Math.hypot(...a)||1; return a.map(v=>v/n); };
+    const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+    const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
+    const z=norm(sub(eye,target)), x=norm(cross(up,z)), y=cross(z,x);
+    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+  }
+  function modelMatrix(p, yaw) {
+    const c=Math.cos(yaw), s=Math.sin(yaw);
+    return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, p[0],p[1],p[2],1]);
+  }
+  function bindInterleaved(buffer, stride, colorType, normalized, colorOffset) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(loc.normal); gl.vertexAttribPointer(loc.normal,3,gl.FLOAT,false,stride,12);
+    gl.enableVertexAttribArray(loc.color); gl.vertexAttribPointer(loc.color,4,colorType,normalized,stride,colorOffset);
+  }
+  function parseHex(hex) { const h = String(hex || '#dddddd').replace('#',''); const n=parseInt(h.length===3?h.split('').map(x=>x+x).join(''):h,16)||0xffffff; return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1]; }
+  function boxData(parts, center, size, color) {
+    const [cx,cy,cz]=center, [sx,sy,sz]=size, col=parseHex(color);
+    const v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(p=>[cx+p[0]*sx/2,cy+p[1]*sy/2,cz+p[2]*sz/2]);
+    const faces=[[0,2,1,0,3,2],[4,5,6,4,6,7],[0,1,5,0,5,4],[3,7,6,3,6,2],[0,4,7,0,7,3],[1,2,6,1,6,5]];
+    for(const f of faces){ for(let i=0;i<6;i+=3){const a=v[f[i]],b=v[f[i+1]],c=v[f[i+2]];const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];const d=Math.hypot(...n)||1;n=n.map(x=>x/d);for(const p of [a,b,c])parts.push([...p,...n,...col]);}}
+  }
+  const carBuffers = new Map();
+  function getCarBuffer(car) {
+    const key=car.id+'|'+car.color+'|'+car.accent; if(carBuffers.has(key)) return carBuffers.get(key);
+    const data=[];
+    boxData(data,[0,.57,0],[1.95,.48,4.45],car.color);
+    boxData(data,[0,.72,1.48],[1.52,.19,1.25],car.color);
+    boxData(data,[0,.74,-1.46],[1.62,.21,1.05],car.color);
+    boxData(data,[0,.94,-.10],[1.30,.48,1.82],'#172b38');
+    boxData(data,[0,.78,2.08],[2.25,.13,.28],car.accent);
+    boxData(data,[0,.84,-2.26],[2.35,.15,.32],car.accent);
+    boxData(data,[0,.37,-2.05],[1.72,.18,.45],'#111820');
+    for(const x of [-.91,.91]) for(const z of [-1.42,1.42]) boxData(data,[x,.34,z],[.40,.66,.74],'#101317');
+    const arr=new Float32Array(data.flat()), buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
+  }
+  async function loadCourse(trackId) {
+    if (!gl) init();
+    const id=COURSE_IDS[trackId] || trackId;
+    if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
+    const [meshResp,pathResp]=await Promise.all([
+      fetch(`3d/assets/courses/${id}_mesh.bin`), fetch('3d/assets/race_paths.json')
+    ]);
+    if(!meshResp.ok) throw new Error(`${id}の3Dコースメッシュを読み込めません (${meshResp.status})`);
+    if(!pathResp.ok) throw new Error(`3D走行ラインを読み込めません (${pathResp.status})`);
+    const [meshBytes,pathData]=await Promise.all([meshResp.arrayBuffer(),pathResp.json()]);
+    const path=pathData.courses[id]; if(!path || path.length<100) throw new Error(`${id}の走行ラインデータがありません。`);
+    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id]};
+    if(!Number.isInteger(c.vertexCount)) throw new Error('3Dメッシュのデータ形式が不正です。');
+    cache.set(id,c);currentCourse=c;uploadCourse();return c;
+  }
+  function uploadCourse(){gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);vertexCount=currentCourse.vertexCount;cameraSmooth=null;lastCameraMode='';}
+  function sampleAt(progress) {
+    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};
+  }
+  function offsetPosition(progress,lane=0) {
+    const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
+    return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
+  }
+  function drawVehicle(car, progress, lane, extraHeight=0) {
+    const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=extraHeight;
+    const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  }
+  function render(game, peers, cameraMode) {
+    if(!gl||!currentCourse||!game)return;
+    const p=game.player, here=sampleAt(p.progress), aspect=canvas.width/Math.max(1,canvas.height);
+    let eye,target,fogNear,fogFar;
+    if(cameraMode==='overview'){
+      const viewHeight=currentCourse.id==='suzuka'?1650:1450;
+      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;
+    } else {
+      const back=13, ahead=10;
+      eye=[here.pos[0]-here.tangent[0]*back,here.pos[1]+6.4,here.pos[2]-here.tangent[1]*back];
+      target=[here.pos[0]+here.tangent[0]*ahead,here.pos[1]+1.5,here.pos[2]+here.tangent[1]*ahead];fogNear=90;fogFar=620;
+    }
+    if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
+    else {for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*.16;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*.16;}}
+    const projection=perspective((cameraMode==='overview'?48:68)*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
+    gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
+    gl.uniform3f(loc.light,-.32,.88,.36);gl.uniform3f(loc.fog,.57,.70,.75);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
+    bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    // AI cars
+    for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}
+    // Remote online players use normalized lap progress + lateral offset.
+    if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
+      if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car)drawVehicle(car,peer.progress,Number(peer.lane)||0,.24);
+    }
+    drawVehicle(p.car,p.progress,p.lane||0,.28);
+  }
+  window.GT500Race3D={loadCourse,sampleAt,render,get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+})();

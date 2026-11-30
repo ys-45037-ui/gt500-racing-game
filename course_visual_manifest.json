@@ -1,0 +1,107 @@
+{
+  "title": "GT500 3D Course Visualizer v1",
+  "units": "meters (1 Unity unit = 1 meter)",
+  "coordinate_convention": "Y up; X east/right; Z north/forward",
+  "viewer_note": "Visual-only prototype. Fuji is GPX-derived; Motegi and Suzuka are approximate diagram traces.",
+  "courses": [
+    {
+      "id": "fuji",
+      "name": "富士スピードウェイ",
+      "file": "assets/courses/fuji_course_visual.glb",
+      "published_length_m": 4563,
+      "road_width_m_approx": 18,
+      "centerline_source": "ユーザー提供GPX（92点）。地理座標からローカル座標へ変換し、中心線をスムージング。",
+      "visual_only": true,
+      "limitations": [
+        "道路中心線から一定幅で生成した試作道路。実測路端・縁石形状・排水・バンク角ではありません。",
+        "標高はGPX由来（富士）または視覚用の仮起伏です。周辺地形・樹木・建物・観客席・ピットレーンは演出用配置です。",
+        "車両走行・衝突判定・レース物理・正確な測量再現は含みません。"
+      ],
+      "web_mesh_file": "assets/courses/fuji_mesh.bin",
+      "web_mesh_vertices": 181044,
+      "web_mesh_bytes": 5069232,
+      "bounds_min": [
+        -932.3953247070312,
+        -260.0,
+        -1372.5634765625
+      ],
+      "bounds_max": [
+        2455.92431640625,
+        1430.0,
+        1174.7763671875
+      ],
+      "camera_center": [
+        0.0,
+        12.0,
+        0.0
+      ],
+      "camera_span": 2100.0
+    },
+    {
+      "id": "motegi",
+      "name": "モビリティリゾートもてぎ",
+      "file": "assets/courses/motegi_course_visual.glb",
+      "published_length_m": 4801.379,
+      "road_width_m_approx": 13.5,
+      "centerline_source": "既存プロトタイプ内のコース図トレース（概略ポリライン）。 (schematic trace expanded to published lap length; terrain elevation is artistic placeholder)",
+      "visual_only": true,
+      "limitations": [
+        "道路中心線から一定幅で生成した試作道路。実測路端・縁石形状・排水・バンク角ではありません。",
+        "標高はGPX由来（富士）または視覚用の仮起伏です。周辺地形・樹木・建物・観客席・ピットレーンは演出用配置です。",
+        "車両走行・衝突判定・レース物理・正確な測量再現は含みません。"
+      ],
+      "web_mesh_file": "assets/courses/motegi_mesh.bin",
+      "web_mesh_vertices": 179796,
+      "web_mesh_bytes": 5034288,
+      "bounds_min": [
+        -1027.6031494140625,
+        -14.254523277282715,
+        -924.9635009765625
+      ],
+      "bounds_max": [
+        1025.0404052734375,
+        36.1799430847168,
+        1105.0980224609375
+      ],
+      "camera_center": [
+        0.0,
+        5.0,
+        0.0
+      ],
+      "camera_span": 2100.0
+    },
+    {
+      "id": "suzuka",
+      "name": "鈴鹿サーキット",
+      "file": "assets/courses/suzuka_course_visual.glb",
+      "published_length_m": 5807,
+      "road_width_m_approx": 13.0,
+      "centerline_source": "既存プロトタイプ内のコース図トレース（概略ポリライン）。 (schematic trace expanded to published lap length; terrain elevation is artistic placeholder)",
+      "visual_only": true,
+      "limitations": [
+        "道路中心線から一定幅で生成した試作道路。実測路端・縁石形状・排水・バンク角ではありません。",
+        "標高はGPX由来（富士）または視覚用の仮起伏です。周辺地形・樹木・建物・観客席・ピットレーンは演出用配置です。",
+        "車両走行・衝突判定・レース物理・正確な測量再現は含みません。"
+      ],
+      "web_mesh_file": "assets/courses/suzuka_mesh.bin",
+      "web_mesh_vertices": 179460,
+      "web_mesh_bytes": 5024880,
+      "bounds_min": [
+        -1110.002197265625,
+        -10.938709259033203,
+        -900.5422973632812
+      ],
+      "bounds_max": [
+        1065.42431640625,
+        36.1799430847168,
+        966.8031616210938
+      ],
+      "camera_center": [
+        0.0,
+        5.0,
+        0.0
+      ],
+      "camera_span": 2250.0
+    }
+  ]
+}

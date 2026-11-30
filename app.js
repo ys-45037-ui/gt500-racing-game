@@ -1,0 +1,268 @@
+const $ = (id) => document.getElementById(id);
+
+const cars = window.GT500CarEntries;
+
+// Fuji driving-data reference (qualitative only; not GT500 telemetry).
+const fujiDrivingDataReference = {"title":"富士スピードウェイの走行データを見てみるという話","author":"TOMO","publishedAt":"2025-11-28","url":"https://note.com/rosy_owl2770/n/n87dbf327f7b9","method":"DigSpice GPSロガーによる個人走行データの比較。記事によるとスロットル開度・ブレーキ踏力は取得できず、簡易G計測が可能。","conditions":"11/26の走行と3/1の自己ベストを比較。今回の走行は途中から小雨、気温条件は良好。タイヤは3月が200R、今回が280R。","caveat":"個人走行の比較であり、走行日・天候・タイヤ条件が異なる。GT500の性能値、固定ブレーキングポイント、ラップタイム目標には転用せず、定性的な走り方のヒントとして扱う。","lessons":[["第1コーナー","自己ベスト側はブレーキをより奥まで残し、最低速度も高い。クリッピングポイントを外すと最低速度に影響するとの分析。","エイペックス精度と進入速度のバランスを重視する。遅いブレーキだけを正解にしない。"],["コカ・コーラコーナー〜100R","今回の走行はコカ・コーラで進入・旋回速度が高かった一方、100Rでは自己ベスト側がより長くアクセルを維持。記事でもタイヤ要因かドライバー要因かは断定していない。","一つのコーナーだけで評価せず、100Rまでの連続区間で安定性と加速を評価する。"],["ヘアピン","今回の走行は進入で遅れたものの立ち上がりが良く、進入時の約0.4秒差が出口では約0.26秒差まで縮小した。","進入速度だけでなく、向きを変えてからの立ち上がりと出口速度を評価する。"],["ダンロップコーナー","最初のクリッピングポイントを丁寧に取り、切り返し後をより直線的に立ち上がるラインが、13コーナーまでの区間に有利と分析。","複合コーナーでは前半の単独最速より、後半を直線的に抜けるラインを優先する。"],["13コーナー〜スープラコーナー","アプローチからエイペックスまでは速くても、その後の加速で自己ベスト側に差を付けられた。記事ではスローイン・ファストアウトと整理。","旋回中の速度だけでなく、エイペックス後の加速開始と次コーナーまでの速度維持を評価する。"],["最終コーナー","コーナー進入よりも脱出後のストレート区間が長いため、進入を抑えても立ち上がり速度を優先する考え方を示している。","ホームストレートに向けた出口速度とスリップストリーム機会を重視する。"],["セクター比較","第1セクターはほぼ同じ、第2セクターは今回が約0.3秒速く、第3セクターは自己ベストが約0.4秒速かった。","コーナー単体・セクター単体の評価と、ラップ全体の評価を分けて表示する。"],["全体の結論","記事の結論は「スローイン・ファストアウト」を徹底すること。","将来のAIライン設計や走行アドバイスでは、進入速度だけでなく出口速度と次の直線までを評価する。"]]};
+
+const fujiVisualTelemetryReference = {"caption":"2019.4.19 86レース FSW FP 2'04\"66 谷口","summary":"距離目盛り付きコース図1枚と、全体・区間別の速度／縦G／横G／スロットル／ブレーキのグラフ5枚。","gameUse":"コースの距離位置とセクション別の速度変化を照合し、富士の攻略ガイドと将来のAIライン設計の定性的参考にする。","images":[{"title":"距離目盛り付きコース全体図","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/422/541c2c26f8.jpg?ct=341c2632c8a8"},{"title":"全体・速度／加速度／操作量","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/351/6dc85c1e65.jpg?ct=d3cdf54fd5ad"},{"title":"TGR〜コカ・コーラ（600〜1,600m）","distance":"600〜1,600m","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/347/01f86ec584.jpg?ct=4256b5af4f82"},{"title":"100R〜ADVAN（1,400〜2,400m）","distance":"1,400〜2,400m","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/348/cec6cedc0f.jpg?ct=4256b5af4f82"},{"title":"ダンロップ〜レクサス（2,400〜3,400m）","distance":"2,400〜3,400m","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/349/014e967694.jpg?ct=d3cdf54fd5ad"},{"title":"パナソニック（3,400〜4,400m）","distance":"3,400〜4,400m","url":"https://cdn.snsimg.carview.co.jp/minkara/userstorage/000/074/946/350/1535e8fb69.jpg?ct=d3cdf54fd5ad"}],"sections":[{"name":"TGR〜コカ・コーラ","distance":"600〜1,600m","detail":"TGR付近で高速域から強く減速し、最低速度を経て加速。その後、コカ・コーラ付近にも減速と再加速がある。","gameUse":"第1コーナー進入とコカ・コーラ出口を含め、区間全体の速度推移で評価する。"},{"name":"100R〜ADVAN","distance":"1,400〜2,400m","detail":"100Rの旋回区間を経て、ADVAN進入で速度が落ち、コーナー後に加速へ移る。横Gの変化も同じ距離軸に表示されている。","gameUse":"長い旋回中の横Gを維持した後、ブレーキングで荷重を移し、ADVAN出口から再加速する流れを参考にする。"},{"name":"ダンロップ〜レクサス","distance":"2,400〜3,400m","detail":"ダンロップ、13コーナー、レクサス付近に複数の速度低下と再加速がある。","gameUse":"単一コーナーの最小速度だけでなく、連続する切り返しと次のコーナーへの速度のつながりを評価する。"},{"name":"パナソニック〜ホームストレート","distance":"3,400〜4,400m","detail":"パナソニック付近で速度が落ちた後、距離の進行に合わせてホームストレートで速度が上昇する。","gameUse":"最終コーナーの出口速度を重視し、立ち上がりから長い加速区間へつながる走行評価に使う。"}],"caveat":"画像に記された走行は86レースのデータでありGT500のテレメトリーではありません。画像グラフからの読取りなので生データのような精密数値やGT500用固定ブレーキングポイントとして扱わず、走行の傾向と距離位置の参考に限定します。"};
+
+// Driver-view video reference supplied by the user. This is visual/cockpit guidance only, not GT500 performance telemetry.
+const fujiDriverViewReference = {
+  title: '【カマタクTV】ラリードライバーが富士スピードウェイを走ったら!!',
+  recording: 'ユーザー提供の画面録画（約141.7秒）。録画開始時に元動画プレイヤーは約2:39 / 4:59を表示。',
+  observations: [
+    ['コックピット視点', '右ハンドル車の運転席後方寄りから前方を撮影。ステアリング、ドライバーのヘルメットと腕、ダッシュボード、シフトレバー、フロントガラス越しのコースが見える。', '視点の高さ・前後位置・視野角、ハンドルや手・ヘルメットの画面内配置を決める参考にする。'],
+    ['操舵とコーナー進入', '連続フレームでステアリングの切り増し・保持・戻しと、前方路面・コース端の流れが確認できる。', 'コーナーに入るときの視線の先とカメラのヨー／ロール／ピッチを控えめに表現する。'],
+    ['シフト操作', 'ドライバーがシフトレバー付近へ手を伸ばす場面が見える。', '車内の手や操作系の見せ方の参考に限定し、GT500の変速機構・シフト方式の根拠にはしない。'],
+    ['コース脇の視覚情報', '路面端、縁石、ランオフ、ガードレール、フェンス、ピット・観客席などが車載視点から見える。', '3Dコース周辺の背景配置、視距離、縁石やガードレールとの距離感の検証に使う。'],
+    ['速度制限の字幕', '映像中に「直線ではスピードリミッターが作動して180km/hしかでない」という字幕が表示される。', '映像内の車両・走行条件に関する表示として保存し、GT500の最高速度・加速性能には流用しない。']
+  ],
+  caveat: '映像は元動画の途中からの画面録画で、1周全体ではない。GPS座標、各フレームの距離位置、連続車速、ブレーキ踏力、スロットル開度、操舵角は取得できない。コーナー位置を断定せず、ドライバー視点の見え方と操作の視覚表現に限定して利用する。'
+};
+
+// Centerline sketches transcribed approximately from the three user-supplied track maps.
+const tracks = [
+  {id:'course-a',kicker:'TWIN RING MOTEGI',name:'ツインリンクもてぎ フルコース',desc:'提供資料のコース諸元を反映。走行ラインはコース図からの概略試作',length:'4,801.379m',lengthMeters:4801.379,specs:{title:'ツインリンクもてぎ コース諸元',displayRows:[['フルコース','4,801.379 m'],['西コース','1,490.361 m'],['東コース','3,422.115 m'],['最大直線長','762 m'],['幅員','12〜15 m'],['周回方向','時計回り'],['コーナー数','右8・左6'],['縦断勾配','4.916%〜4.650%'],['横断勾配','2%〜6%'],['最大高低差','30.4 m'],['標高','180 m']]},width:42,points:[[.24,.12],[.38,.09],[.46,.10],[.52,.20],[.59,.30],[.64,.31],[.68,.27],[.73,.29],[.75,.39],[.71,.49],[.79,.48],[.91,.31],[.95,.34],[.90,.42],[.76,.57],[.63,.72],[.55,.83],[.49,.72],[.45,.62],[.37,.63],[.31,.55],[.25,.39],[.20,.25],[.24,.12]]},
+  {id:'course-b',kicker:'SUZUKA CIRCUIT',name:'鈴鹿サーキット フルコース',desc:'四輪5,807m・18コーナー。公式諸元を反映し、コース線形は概略レイアウト',length:'5,807m',lengthMeters:5807,specs:{title:'鈴鹿サーキット コース諸元',sourceLabel:'公式公開情報を参照',displayRows:[['四輪フルコース','5,807 m'],['二輪フルコース','5,821 m'],['東コース','2,243 m'],['西コース','3,475 m'],['周回方向','時計回り'],['幅員','10〜16 m（公式ガイド表記）'],['コーナー数','四輪18／二輪20'],['メインストレート','約800 m'],['最大高低差','52 m']],sections:[['ホームストレート〜1・2コーナー','ホームストレートからの強いブレーキングが勝負所。並走進入と立ち上がりの位置取りが重要。'],['S字コーナー','左右に切り返す連続コーナー。荷重移動を滑らかに保ち、リズムを崩さず走る必要がある。'],['逆バンク〜ダンロップ','旋回中のライン選択と、次の区間へ向けた速度維持がポイント。'],['デグナーカーブ','進入の判断と縁石の使い方が難しいテクニカル区間。'],['ヘアピン〜200R','低速コーナーで減速し、出口から次の高速区間へ加速する。'],['スプーンカーブ','複合コーナー。前半から後半へのライン取りと出口速度が西ストレートに影響する。'],['西ストレート〜130R','高速区間。130Rへの進入では車両の安定性とライン取りが重要。'],['カシオトライアングル（シケイン）','強い減速を伴う追い越し・ブレーキング勝負のポイント。'],['最終コーナー','ホームストレートへ向けた立ち上がり速度を重視する。']],note:'鈴鹿サーキット公式コースガイド、JAF、SUPER FORMULA公式情報を参照。幅員は資料により表記差があります。コース中心線の測量座標・各コーナー位置・標高プロファイルは未登録のため、表示中の線形は概略レイアウトです。'},width:38,points:[[.09,.46],[.11,.38],[.19,.35],[.27,.38],[.36,.40],[.42,.36],[.47,.42],[.49,.55],[.56,.58],[.61,.53],[.64,.35],[.64,.20],[.70,.11],[.76,.19],[.81,.29],[.88,.26],[.94,.16],[.96,.09],[.90,.08],[.82,.14],[.75,.11],[.69,.07],[.61,.17],[.58,.36],[.53,.48],[.48,.52],[.43,.61],[.47,.72],[.55,.75],[.60,.67],[.57,.59],[.48,.59],[.40,.53],[.31,.51],[.22,.55],[.14,.53]]},
+  {id:'course-c',kicker:'FUJI SPEEDWAY',name:'富士スピードウェイ',desc:'1,475mのホームストレートと17コーナー。提供された施設全景図をもとにした概略レイアウト',length:'4,563m',lengthMeters:4563,specs:{title:'富士スピードウェイ コース諸元',displayRows:[['コース全長','4,563 m'],['ショートカット','4,526 m'],['全幅','15〜25 m'],['コーナー数','17（左6・右11）'],['直線数','8'],['最長直線','1,475 m'],['最大下り勾配','10.05%'],['最大上り勾配','8.88%']],sections:[['メインストレート','1,475mのホームストレート。パナソニックオートモーティブコーナーの立ち上がり速度が最高速に影響し、スリップストリームを使った追い越しの舞台になる。'],['TGRコーナー（第1コーナー）','最大のオーバーテイクポイント。複数台が並走して進入するブレーキング勝負とライン取りが見どころ。'],['第2コーナー','TGRコーナーのブレーキング後、急角度で下る10%勾配を右に回り込み、緩いコーナーを加速しながら抜ける。'],['コカ・コーラコーナー','出口が見づらく、アクセルを開けるタイミングが難しい。TGRコーナーからのバトルが続くこともある。'],['100R〜ADVANコーナー','100R出口まで横Gが続き、ADVANコーナーへのブレーキングで横Gの向きが変化する。下って上る難しい区間。'],['ADVANコーナー','フルブレーキングから300R・ダンロップの高速区間へつなぐ。短いブレーキングとロスの少ない立ち上がりが重要。'],['300R','少し上ってからダンロップコーナーへ下る複合コーナー。スムーズな加速がポイント。'],['ダンロップコーナー','コース内で標高が最も低い地点。シケイン形状を抜けると上りのテクニカルセクションが始まる。'],['第13コーナー〜GR Supraコーナー','高速区間とは異なり、アクセルコントロールとライン取りでタイムロスを抑える。'],['GR GTコーナー','複数の走行ラインがあり、ライン選択によってコースオフやタイムロスにつながる難しいコーナー。'],['パナソニックオートモーティブコーナー','出口速度が長いホームストレートの最高速に影響するため、速度を落とさない丁寧なライントレースが重要。']],drivingDataReference:fujiDrivingDataReference,visualTelemetryReference:fujiVisualTelemetryReference,driverViewReference:fujiDriverViewReference,note:'数値・コーナー説明はユーザー提供資料を転記。メインストレートの追い越し、各コーナーの勾配・走行特性を攻略メモとして登録。区間のGPS座標、正確な高低差プロファイル、各コーナーの実測位置は未提供のため未設定。'},width:44,points:[[.10,.28],[.12,.19],[.21,.16],[.31,.17],[.37,.19],[.40,.25],[.46,.25],[.50,.18],[.57,.14],[.68,.11],[.78,.12],[.86,.17],[.92,.28],[.93,.42],[.90,.59],[.86,.69],[.82,.64],[.84,.49],[.85,.35],[.82,.31],[.78,.38],[.75,.58],[.70,.69],[.63,.70],[.59,.61],[.58,.48],[.54,.46],[.51,.58],[.49,.73],[.44,.78],[.39,.71],[.37,.55],[.34,.43],[.29,.42],[.26,.55],[.21,.64],[.15,.62],[.11,.50],[.10,.28]]}
+];
+
+let selectedTrack = tracks[0];
+let selectedCar = cars[0];
+let mode = 'ai';
+let socket = null;
+let myPlayerId = null;
+let room = null;
+let isHost = false;
+let peerStates = new Map();
+let game = null;
+let startingRace = false;
+let paused = false;
+window.GT500Cars = cars;
+let touchInput = {left:false,right:false,gas:false,brake:false};
+
+function trackCanvasPath(ctx, track, w, h, offsetX=0, offsetY=0, scale=1) {
+  const pts = track.points.map(([x,y])=>[offsetX+x*w*scale,offsetY+y*h*scale]);
+  ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); return pts;
+}
+function drawTrack(ctx, track, w, h, small=false) {
+  ctx.save();
+  ctx.fillStyle = '#d9dfd5'; ctx.fillRect(0,0,w,h);
+  // Surrounding greenery and paddock texture.
+  for(let i=0;i<90;i++){
+    const x=(i*83%997)/997*w, y=(i*137%991)/991*h;
+    ctx.fillStyle=i%3===0?'#c3d1bd':'#cbd6c4'; ctx.globalAlpha=.32;
+    ctx.beginPath();ctx.arc(x,y,2+(i%4),0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  const pts=trackCanvasPath(ctx,track,w,h);
+  const path=()=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));};
+  ctx.lineCap='round';ctx.lineJoin='round';
+  path();ctx.strokeStyle='#566f77';ctx.lineWidth=track.width+12;ctx.stroke();
+  path();ctx.strokeStyle='#f3f0df';ctx.lineWidth=track.width+5;ctx.stroke();
+  path();ctx.strokeStyle='#41494e';ctx.lineWidth=track.width;ctx.stroke();
+  path();ctx.strokeStyle='#555d62';ctx.lineWidth=track.width-7;ctx.stroke();
+  path();ctx.strokeStyle='#626b6f';ctx.lineWidth=1;ctx.setLineDash([4,8]);ctx.stroke();ctx.setLineDash([]);
+  // Start line near the first segment.
+  const [a,b]=pts;const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  ctx.save();ctx.translate(a[0]+Math.cos(ang)*10,a[1]+Math.sin(ang)*10);ctx.rotate(ang);ctx.fillStyle='#f7f7f2';ctx.fillRect(-3,-track.width*.48,6,track.width*.96);ctx.fillStyle='#25292c';for(let k=0;k<5;k++)for(let j=0;j<2;j++)if((k+j)%2===0)ctx.fillRect(-3+k*1.2,-track.width*.48+j*track.width*.48,1.2,track.width*.48);ctx.restore();
+  ctx.restore();
+}
+function paintTrackPreviews(){
+  document.querySelectorAll('.track-preview canvas').forEach(c=>{const t=tracks.find(x=>x.id===c.dataset.track);if(!t)return;const ctx=c.getContext('2d');drawTrack(ctx,t,c.width,c.height,true);});
+}
+function renderTrackSpecs(){
+  const panel=$('track-spec-panel');
+  const s=selectedTrack.specs;
+  if(!s){panel.innerHTML='<div class="track-spec-empty">このコースの実測諸元は未登録です。コース長・幅・高低差の資料を追加すると、ここに反映できます。</div>';return;}
+  const rows=s.displayRows||[];
+  const sectionHtml=s.sections?.length?`<div class="track-section-heading"><span class="eyebrow">CORNER GUIDE</span><strong>コーナー・攻略ポイント</strong></div><div class="track-section-list">${s.sections.map(([name,description],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${description}</p></div></article>`).join('')}</div>`:'';
+  const d=s.drivingDataReference;
+  const drivingDataHtml=d?`<div class="track-section-heading"><span class="eyebrow">DRIVING DATA STUDY</span><strong>実走GPSデータからの走り方メモ</strong></div><div class="track-data-context"><p><strong>${d.title}</strong> — ${d.author}（${d.publishedAt}）</p><p>${d.method}</p><p>${d.conditions}</p></div><div class="track-section-list">${d.lessons.map(([name,observation,application],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${observation}</p><p class="track-data-application">ゲームへの反映：${application}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${d.caveat}</p><p class="track-spec-note"><a href="${d.url}" target="_blank" rel="noopener noreferrer">参考記事を開く：${d.title}</a></p>`:'';
+  const v=s.visualTelemetryReference;
+  const visualTelemetryHtml=v?`<div class="track-section-heading"><span class="eyebrow">TRACK MAP & TELEMETRY</span><strong>距離付きコース図・区間別走行グラフ</strong></div><div class="track-data-context"><p><strong>${v.caption}</strong></p><p>${v.summary}</p><p>ゲームへの用途：${v.gameUse}</p></div><div class="track-reference-gallery">${v.images.map(img=>`<a class="track-reference-card" href="${img.url}" target="_blank" rel="noopener noreferrer"><img src="${img.url}" alt="${img.title}" loading="lazy"><span>${img.title}</span>${img.distance?`<small>${img.distance}</small>`:''}</a>`).join('')}</div><div class="track-section-list">${v.sections.map((item,i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${item.name}（${item.distance}）</strong><p>${item.detail}</p><p class="track-data-application">ゲームへの活用：${item.gameUse}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${v.caveat}</p>`:'';
+  const p=s.driverViewReference;
+  const driverViewHtml=p?`<div class="track-section-heading"><span class="eyebrow">ONBOARD DRIVER VIEW</span><strong>ドライバー視点映像の観察メモ</strong></div><div class="track-data-context"><p><strong>${p.title}</strong></p><p>${p.recording}</p><p>ゲームへの用途：コックピット視点、操舵の見え方、コース脇の視覚情報の参考</p></div><div class="track-section-list">${p.observations.map(([name,detail,application],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${detail}</p><p class="track-data-application">ゲームへの活用：${application}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${p.caveat}</p>`:'';
+  panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
+}
+function renderTracks(){
+  $('track-grid').innerHTML=tracks.map((t,i)=>`<button class="track-card ${t.id===selectedTrack.id?'selected':''}" data-track="${t.id}"><span class="select-mark">✓</span><span class="track-preview"><canvas width="500" height="220" data-track="${t.id}"></canvas></span><span class="track-card-body"><span class="track-number">${t.kicker} / ${String(i+1).padStart(2,'0')}</span><strong class="track-title">${t.name}</strong><span class="track-desc">${t.desc}</span></span></button>`).join('');
+  document.querySelectorAll('.track-card').forEach(el=>el.addEventListener('click',()=>{selectedTrack=tracks.find(t=>t.id===el.dataset.track);renderTracks();if(room&&isHost)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
+  paintTrackPreviews();
+  renderTrackSpecs();
+}
+function renderCars(){
+  $('car-grid').innerHTML=cars.map(c=>`<button class="car-card ${c.id===selectedCar.id?'selected':''}" data-car="${c.id}" style="--car-color:${c.color}"><span class="car-art"><span class="car-number">${c.no}</span><span class="mini-car"></span><span class="car-maker">${c.manufacturer.toUpperCase()}</span></span><strong class="car-name">${c.name}</strong><span class="car-team">${c.team}</span><span class="car-drivers">${c.drivers}</span><span class="car-spec">${c.tire} · ${c.model}</span></button>`).join('');
+  document.querySelectorAll('.car-card').forEach(el=>el.addEventListener('click',()=>{selectedCar=cars.find(c=>c.id===el.dataset.car);renderCars();$('selected-car-label').textContent=`選択中：No.${selectedCar.no} ${selectedCar.name}`;if(room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
+}
+function setMode(next){mode=next;$('ai-mode-card').classList.toggle('selected',mode==='ai');$('online-mode-card').classList.toggle('selected',mode==='online');$('online-panel').classList.toggle('hidden',mode!=='online');$('launch-note').textContent=mode==='ai'?'AI対戦：選択した車両で14台のAIに挑戦します。':'オンライン対戦：ルーム接続後、ホストがレースを開始します。';$('launch-race').disabled=mode==='online'&&(!room||!isHost);}
+$('ai-mode-card').addEventListener('click',()=>setMode('ai'));
+$('online-mode-card').addEventListener('click',()=>{setMode('online');connectSocket();});
+function playerName(){return $('player-name').value.trim()||'Player';}
+function setConnection(text,live=false){$('connection-label').textContent=text;document.querySelector('.status-dot').classList.toggle('live',live);$('socket-badge').textContent=live?'接続済み':'未接続';$('socket-badge').classList.toggle('connected',live);}
+function connectSocket(){
+  if(socket&&socket.readyState===WebSocket.OPEN)return;
+  const protocol=location.protocol==='https:'?'wss:':'ws:';
+  const url=(location.protocol==='file:')?'ws://localhost:8080':`${protocol}//${location.host}`;
+  try{socket=new WebSocket(url);}catch(e){setConnection('オンラインサーバーに接続できません');$('lobby-info').textContent='サーバーに接続できません。公開済みサーバー、またはローカルでNode.jsサーバーを起動してください。';return;}
+  socket.addEventListener('open',()=>{setConnection('オンラインサーバー接続中',true);$('lobby-info').textContent='接続しました。ルームを作成するか、招待コードを入力してください。';});
+  socket.addEventListener('message',event=>{let m;try{m=JSON.parse(event.data)}catch{return;}handleServerMessage(m);});
+  socket.addEventListener('close',()=>{setConnection('オンライン未接続');$('lobby-info').textContent='サーバーとの接続が切れました。オンラインルームに再接続してください。';room=null;isHost=false;renderLobby();setMode(mode);});
+  socket.addEventListener('error',()=>{setConnection('接続エラー');$('lobby-info').textContent='オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。';});
+}
+function send(payload){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
+function handleServerMessage(m){
+  if(m.type==='connected'){myPlayerId=m.playerId;return;}
+  if(m.type==='error'){$('lobby-info').textContent=m.message;return;}
+  if(m.type==='room:created'||m.type==='room:joined'){room=m.room;isHost=!!m.host;setMode('online');renderLobby();$('lobby-info').textContent=m.type==='room:created'?'ルームを作成しました。コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。';return;}
+  if(m.type==='room:update'){room=m.room;renderLobby();return;}
+  if(m.type==='room:left'){room=null;isHost=false;renderLobby();setMode(mode);return;}
+  if(m.type==='player:state'){if(game&&m.state.id!==myPlayerId)peerStates.set(m.state.id,{...m.state,received:performance.now()});return;}
+  if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
+  if(m.type==='race:started'){room=m.room;renderLobby();if(!game)startRace(true);return;}
+  if(m.type==='race:finish'){return;}
+}
+function renderLobby(){
+  const online=!!room;$('leave-room').disabled=!online;$('start-online').disabled=!online||!isHost;$('launch-race').disabled=mode==='online'&&(!online||!isHost);
+  if(!online){$('lobby-players').innerHTML='';return;}
+  $('lobby-info').innerHTML=`<b>ROOM ${room.code}</b>　${room.status==='racing'?'レース中':'待機中'}　/　${room.players.length} / 15 人`;
+  $('room-code').value=room.code;
+  $('lobby-players').innerHTML=room.players.map(p=>`<span class="player-chip ${p.id===room.players[0]?.id?'host':''}">${escapeHtml(p.name)} · No.${cars.find(c=>c.id===p.carId)?.no||'?'}</span>`).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('create-room').addEventListener('click',()=>{connectSocket();const go=()=>send({type:'room:create',name:playerName(),carId:selectedCar.id,trackId:selectedTrack.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
+$('join-room').addEventListener('click',()=>{connectSocket();const code=$('room-code').value.trim().toUpperCase();if(code.length!==5){$('lobby-info').textContent='5文字のルームコードを入力してください。';return;}const go=()=>send({type:'room:join',code,name:playerName(),carId:selectedCar.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
+$('leave-room').addEventListener('click',()=>{send({type:'room:leave'});room=null;isHost=false;peerStates.clear();renderLobby();setMode(mode);});
+$('start-online').addEventListener('click',()=>{if(!isHost||!room)return;selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;send({type:'race:start',trackId:selectedTrack.id});});
+$('launch-race').addEventListener('click',()=>{if(mode==='ai')startRace(false);else if(room&&isHost){send({type:'race:start',trackId:selectedTrack.id});}});
+
+function nearestOnTrack(x,y,track){
+  const pts=track.points.map(([px,py])=>[px*1200,py*720]);let best={d:Infinity,x:0,y:0,index:0,t:0,progress:0};let cumulative=0;let total=0;for(let i=0;i<pts.length-1;i++)total+=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);
+  for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],dx=bx-ax,dy=by-ay;const segLen=Math.hypot(dx,dy),len=dx*dx+dy*dy;const t=len?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len)):0;const qx=ax+t*dx,qy=ay+t*dy;const d=Math.hypot(x-qx,y-qy);if(d<best.d)best={d,x:qx,y:qy,index:i,t,angle:Math.atan2(dy,dx),progress:total?(cumulative+segLen*t)/total:0};cumulative+=segLen;}
+  return best;
+}
+function sampleAt(track,progress){const pts=track.points.map(([x,y])=>[x*1200,y*720]);const segs=[];let total=0;for(let i=0;i<pts.length-1;i++){const len=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);segs.push({a:pts[i],b:pts[i+1],len,start:total});total+=len;}let d=((progress%1)+1)%1*total;const s=segs.find(z=>d<=z.start+z.len)||segs[segs.length-1];const t=s.len?(d-s.start)/s.len:0;return{x:s.a[0]+(s.b[0]-s.a[0])*t,y:s.a[1]+(s.b[1]-s.a[1])*t,angle:Math.atan2(s.b[1]-s.a[1],s.b[0]-s.a[0]),total};}
+async function startRace(fromOnline){
+  if(game||startingRace)return;
+  startingRace=true;
+  try{
+    if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+    $('setup-screen').classList.add('hidden');$('race-screen').classList.remove('hidden');
+    $('race-track-kicker').textContent=selectedTrack.kicker+' · '+selectedTrack.length;
+    $('race-track-name').textContent=selectedTrack.name;
+    $('race-note').textContent='3Dコース読み込み中…';
+    await window.GT500Race3D.loadCourse(selectedTrack.id);
+    peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+    const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
+    const ai=[];const aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
+    for(let i=0;i<aiCount;i++){
+      const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];
+      const progress=(.001+(i+1)*18/window.GT500Race3D.length)%1;
+      ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:68,lap:1,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane:(i%2?1:-1)*(2.0+(i%3)*.35)});
+    }
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:.001,lane:0,speed:0,lap:1,offTrack:0,finish:false};
+    game={track:selectedTrack,player,ai,laps,difficulty,started:performance.now(),last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false};
+    $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でライン変更。';
+    requestAnimationFrame(loop);
+    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0)$('countdown').textContent='GO!';else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+    if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
+  }catch(e){
+    console.error('3D race start failed; switching to 2D fallback',e);
+    startRace2DFallback(fromOnline,e.message);
+  }finally{startingRace=false;}
+}
+function startRace2DFallback(fromOnline,reason){
+  if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+  peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+  const laps=Number($('laps').value),difficulty=Number($('ai-level').value),initial=sampleAt(selectedTrack,.005);
+  const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,x:initial.x,y:initial.y,angle:initial.angle,speed:0,progress:.005,lap:1,offTrack:0,steer:0,finish:false,place:1};
+  const ai=[],aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
+  for(let i=0;i<aiCount;i++){const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];ai.push({id:`ai-${i}`,name:car.team,car,progress:((i+1)*.006)%1,speed:0,lap:1,finish:false,aiSkill:difficulty*(.94+(i%5)*.025),lane:(i%2?1:-1)*(10+(i%3)*4)});}
+  game={track:selectedTrack,player,ai,laps,difficulty,started:performance.now(),last:performance.now(),elapsed:0,fromOnline,is3d:false,finished:false};
+  $('race-note').textContent='WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
+  requestAnimationFrame(loop);
+  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0)$('countdown').textContent='GO!';else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+}
+function endRace(message='レースを終了しました。'){
+  if(!game)return;game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
+  if(message&&mode==='online')$('lobby-info').textContent=message;
+}
+function finishRace(){if(!game||game.finished)return;game.finished=true;$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
+$('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
+$('pause-race').addEventListener('click',()=>{paused=!paused;$('pause-race').textContent=paused?'再開':'一時停止';if(!paused&&game){game.last=performance.now();requestAnimationFrame(loop);}});
+function formatTime(ms){const t=Math.max(0,ms)/1000;const m=Math.floor(t/60),s=Math.floor(t%60),mill=Math.floor((t%1)*1000);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
+const keys=new Set();window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
+bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
+function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
+function updatePlayer(dt){
+  if(game?.is3d){
+    const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
+    const steer=(inp.right?1:0)-(inp.left?1:0);
+    p.speed += (inp.gas?27*p.car.speed:0)*dt;
+    p.speed -= (inp.brake?43:1.0)*dt;
+    if(inp.hand)p.speed-=52*dt;
+    p.speed=Math.max(0,Math.min(93,p.speed));
+    if(steer)p.lane+=steer*dt*(4.2+Math.min(p.speed*.025,1.8));
+    else p.lane*=Math.pow(.90,dt*60);
+    const edge=width*.55;p.lane=Math.max(-edge,Math.min(edge,p.lane));
+    if(Math.abs(p.lane)>width*.43){p.speed=Math.max(0,p.speed-22*dt);p.offTrack=Math.min(1,(p.offTrack||0)+dt);}
+    else p.offTrack=Math.max(0,(p.offTrack||0)-dt*2);
+    const old=p.progress;p.progress=(p.progress+p.speed*dt/window.GT500Race3D.length)%1;
+    if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;if(p.lap>game.laps)finishRace();}
+    return;
+  }
+  const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
+  speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
+  const steer=(inp.right?1:0)-(inp.left?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
+  const nearAfter=nearestOnTrack(p.x,p.y,game.track);const onAfter=nearAfter.d<game.track.width*.56;if(!onAfter){speed*=Math.pow(.78,dt*60);p.offTrack=Math.min(1,p.offTrack+dt);}else p.offTrack=Math.max(0,p.offTrack-dt*2);
+  p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;if(old>.85&&projected<.15&&p.speed>30){p.lap++;if(p.lap>game.laps)finishRace();}
+  if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
+}
+function updateAI(dt){
+  if(game?.is3d){
+    for(const a of game.ai){if(a.finish)continue;
+      const here=window.GT500Race3D.sampleAt(a.progress),ahead=window.GT500Race3D.sampleAt(a.progress+.0025);
+      const h0=Math.atan2(here.tangent[0],here.tangent[1]),h1=Math.atan2(ahead.tangent[0],ahead.tangent[1]);
+      const turn=Math.abs(Math.atan2(Math.sin(h1-h0),Math.cos(h1-h0)));
+      const target=Math.max(48,Math.min(91,(80*a.aiSkill)*(1-Math.min(.34,turn*1.45))));
+      a.speed+=(target-a.speed)*Math.min(1,dt*1.8);
+      const old=a.progress;a.progress=(a.progress+a.speed*dt/window.GT500Race3D.length)%1;
+      if(old>.90&&a.progress<.10)a.lap++;
+      if(a.lap>game.laps)a.finish=true;
+    }
+    return;
+  }
+  for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps)a.finish=true;}}
+function drawCar(ctx,x,y,angle,car,num,ghost=false){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=ghost?.84:1;ctx.shadowColor='#0008';ctx.shadowBlur=7;ctx.fillStyle='#080d12';ctx.fillRect(-13,-9,8,4);ctx.fillRect(6,-9,8,4);ctx.fillRect(-13,5,8,4);ctx.fillRect(6,5,8,4);ctx.shadowBlur=0;ctx.fillStyle=car.color;ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(9,-7);ctx.lineTo(-7,-7);ctx.lineTo(-14,-4);ctx.lineTo(-16,0);ctx.lineTo(-14,4);ctx.lineTo(-7,7);ctx.lineTo(9,7);ctx.closePath();ctx.fill();ctx.fillStyle=car.accent;ctx.fillRect(-8,-5,13,10);ctx.fillStyle='#172732';ctx.beginPath();ctx.moveTo(4,-5);ctx.lineTo(10,-3);ctx.lineTo(12,0);ctx.lineTo(10,3);ctx.lineTo(4,5);ctx.closePath();ctx.fill();ctx.fillStyle='#f5f6ee';ctx.fillRect(-15,-2,3,4);ctx.fillStyle='#fbfbf4';ctx.font='bold 6px sans-serif';ctx.textAlign='center';ctx.fillText(num||car.no,-1,2);ctx.fillStyle='#111';ctx.fillRect(-12,-8,5,2);ctx.fillRect(-12,6,5,2);ctx.restore();}
+function drawRace(){
+  if(game?.is3d){
+    window.GT500Race3D.render(game,peerStates,$('camera-mode').value);
+    const p=game.player;
+    const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length;
+    $('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;
+    $('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;
+    $('time-value').textContent=formatTime(game.elapsed);
+    $('speed-value').textContent=Math.round(p.speed*3.6);
+    return;
+  }
+  const canvas=$('race-canvas'),ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);drawTrack(ctx,game.track,1200,720);
+  // Trackside barriers and pit/paddock marks.
+  ctx.save();ctx.globalAlpha=.35;ctx.fillStyle='#647b83';ctx.fillRect(40,30,150,22);ctx.fillRect(1000,610,145,24);ctx.restore();
+  const p=game.player;const showOverview=$('camera-mode').value==='overview';let ox=0,oy=0;if(!showOverview){ox=Math.max(-80,Math.min(80,600-p.x));oy=Math.max(-55,Math.min(55,360-p.y));}
+  ctx.save();ctx.translate(ox,oy);
+  for(const a of game.ai){const pos=sampleAt(game.track,a.progress);const nx=-Math.sin(pos.angle)*a.lane,ny=Math.cos(pos.angle)*a.lane;drawCar(ctx,pos.x+nx,pos.y+ny,pos.angle,a.car,a.car.no);}
+  for(const peer of peerStates.values()){const age=performance.now()-peer.received;if(age>5000)continue;const pc=cars.find(c=>c.id===peer.carId)||cars[0];drawCar(ctx,peer.x,peer.y,peer.angle,pc,'P');}
+  drawCar(ctx,p.x,p.y,p.angle,p.car,p.car.no);
+  ctx.restore();
+  // Small track minimap indicator.
+  const pos=sampleAt(game.track,p.progress);ctx.save();ctx.fillStyle='#14202b';ctx.fillRect(14,14,190,115);ctx.globalAlpha=.8;ctx.translate(20,20);ctx.scale(.14,.14);const miniPts=game.track.points.map(([x,y])=>[x*1200,y*720]);ctx.beginPath();miniPts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#899a8d';ctx.lineWidth=24;ctx.stroke();ctx.fillStyle='#ff514d';ctx.beginPath();ctx.arc(pos.x,pos.y,17,0,Math.PI*2);ctx.fill();ctx.restore();
+  const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length;$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=Math.round(p.speed*1.2);
+}
+let lastBroadcast=0;
+function loop(now){if(!game||paused)return;const dt=Math.min(.04,(now-game.last)/1000||.016);game.last=now;game.elapsed=now-game.started;if(!game.finished){updatePlayer(dt);updateAI(dt);}drawRace();if(game.fromOnline&&now-lastBroadcast>50){lastBroadcast=now;const p=game.player;send({type:'player:state',state:{x:p.x||0,y:p.y||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0}});}if(game.finished)return;requestAnimationFrame(loop);}
+$('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
+$('back-to-menu').addEventListener('click',()=>{endRace();});
+
+renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');

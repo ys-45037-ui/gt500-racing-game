@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>GT500 Circuit Racer — Prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">GT</span><div><strong>GT500 CIRCUIT RACER</strong><small>ONLINE RACING PROTOTYPE</small></div></div>
+    <div class="top-status"><span class="status-dot"></span><span id="connection-label">オフライン（AI走行可能）</span></div>
+  </header>
+
+  <main class="shell">
+    <section id="setup-screen" class="setup-screen">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">THREE CIRCUITS · FIFTEEN TEAMS</p>
+          <h1>走りたいコースへ。<br><em>勝負は、ここから。</em></h1>
+          <p class="hero-text">画像をもとにした3コースの初期レイアウト、2025年公式エントリーリスト準拠のGT500 15台、AIレース、オンラインルーム機能を備えた試作版です。</p>
+        </div>
+        <div class="hero-car" aria-hidden="true"><div class="speed-line"></div><div class="hero-car-shape"><span></span></div><b>RACE<br>READY</b></div>
+      </div>
+
+      <div class="section-head"><div><p class="eyebrow">01 / CIRCUIT</p><h2>コースを選択</h2></div><span class="muted">3 COURSES</span></div>
+      <div class="track-grid" id="track-grid"></div>
+      <div class="track-spec-panel" id="track-spec-panel"></div>
+
+      <div class="section-head"><div><p class="eyebrow">02 / GARAGE</p><h2>マシンを選択</h2></div><span class="muted">2025 OFFICIAL GRID · 15 CARS</span></div>
+      <div class="garage-tools"><span>車両を選んでください</span><span id="selected-car-label">選択中：No.1 au TOM'S GR Supra</span></div>
+      <div class="car-grid" id="car-grid"></div>
+
+      <div class="section-head"><div><p class="eyebrow">03 / RACE MODE</p><h2>レース設定</h2></div></div>
+      <div class="mode-layout">
+        <div class="mode-card selected" id="ai-mode-card"><div class="mode-icon">AI</div><div><h3>AI対戦</h3><p>自分の1台とAI最大14台でレース</p></div><span class="mode-check">✓</span></div>
+        <div class="mode-card" id="online-mode-card"><div class="mode-icon online">◎</div><div><h3>オンライン対戦</h3><p>ルームコードで友達と最大15人対戦</p></div><span class="mode-check">✓</span></div>
+      </div>
+
+      <div id="online-panel" class="online-panel hidden">
+        <div class="online-panel-head"><div><p class="eyebrow">ONLINE LOBBY</p><h3>友達とレース</h3></div><span id="socket-badge" class="pill">未接続</span></div>
+        <div class="online-fields">
+          <label>ドライバー名<input id="player-name" maxlength="18" value="Player 1" autocomplete="nickname"></label>
+          <div class="room-actions"><button class="btn btn-primary" id="create-room">ルームを作成</button><div class="join-group"><input id="room-code" maxlength="5" placeholder="ルームコード" aria-label="ルームコード"><button class="btn btn-secondary" id="join-room">参加</button></div></div>
+        </div>
+        <div id="lobby-info" class="lobby-info">ルームを作成するか、友達から受け取ったコードを入力してください。</div>
+        <div id="lobby-players" class="lobby-players"></div>
+        <div class="lobby-footer"><button class="btn btn-ghost" id="leave-room" disabled>退出</button><button class="btn btn-primary" id="start-online" disabled>ホストとしてレース開始</button></div>
+      </div>
+
+      <div class="race-options">
+        <label>周回数<select id="laps"><option value="3">3周（テスト）</option><option value="5" selected>5周</option><option value="10">10周</option><option value="20">20周</option></select></label>
+        <label>AI難易度<select id="ai-level"><option value="0.82">イージー</option><option value="1" selected>ノーマル</option><option value="1.12">ハード</option><option value="1.22">プロ</option></select></label>
+        <label>表示視点<select id="camera-mode"><option value="follow" selected>追従カメラ</option><option value="overview">コース全景</option></select></label>
+      </div>
+      <div class="launch-row"><p id="launch-note">AI対戦：選択した車両で14台のAIに挑戦します。</p><button class="btn btn-launch" id="launch-race">レース開始 <span>→</span></button></div>
+      <p class="disclaimer">※3D走行モードの初期試作です。富士は提供GPX由来、もてぎ・鈴鹿は概略トレースです。車両・地形・施設・物理は仮表現で、公式3Dモデルや精密測量データではありません。</p>
+    </section>
+
+    <section id="race-screen" class="race-screen hidden">
+      <div class="race-header"><div><p class="eyebrow" id="race-track-kicker">CIRCUIT A</p><h2 id="race-track-name">West / East Course</h2></div><div class="race-hud"><div><small>LAP</small><strong id="lap-value">1 / 5</strong></div><div><small>POSITION</small><strong id="position-value">1 / 15</strong></div><div><small>TIME</small><strong id="time-value">00:00.000</strong></div></div></div>
+      <div class="game-frame"><canvas id="race-canvas" width="1200" height="720" aria-label="3D追従カメラのレース画面"></canvas><div class="canvas-help" id="canvas-help">W / ↑ アクセル　S / ↓ ブレーキ　A D / ← → ライン変更</div><div class="countdown hidden" id="countdown">3</div><div class="finish-overlay hidden" id="finish-overlay"><div><p class="eyebrow">CHEQUERED FLAG</p><h2 id="finish-title">RACE FINISHED</h2><p id="finish-subtitle">レースお疲れさまでした。</p><button class="btn btn-primary" id="back-to-menu">メニューへ戻る</button></div></div></div>
+      <div class="race-bottom"><div class="speedometer"><strong id="speed-value">0</strong><span>km/h</span></div><div class="race-controls"><button class="btn btn-secondary" id="pause-race">一時停止</button><button class="btn btn-ghost" id="quit-race">レース終了</button></div><div class="touch-controls"><button id="touch-left">◀</button><button id="touch-brake">BRAKE</button><button id="touch-gas">GAS</button><button id="touch-right">▶</button></div></div>
+      <div class="race-note" id="race-note">試作版の物理モデル：速度依存ステアリング、グリップ、路外抵抗、AIライン追従。</div>
+    </section>
+  </main>
+  <footer><span>GT500 CIRCUIT RACER · EARLY PROTOTYPE</span><span>Built for private testing</span></footer>
+  <script src="race3d.js"></script>
+  <script src="data/gt500_2025_grid.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

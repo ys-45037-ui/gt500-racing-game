@@ -276,7 +276,28 @@ function drawRace(){
   const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length;$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=Math.round(p.speed*1.2);
 }
 let lastBroadcast=0;
-function loop(now){if(!game||paused)return;const dt=Math.min(.04,(now-game.last)/1000||.016);game.last=now;game.elapsed=now-game.started;if(!game.finished){updatePlayer(dt);updateAI(dt);}drawRace();if(game.fromOnline&&now-lastBroadcast>50){lastBroadcast=now;const p=game.player;send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0}});}if(game.finished)return;requestAnimationFrame(loop);}
+function loop(now){
+  if(!game||paused)return;
+  try{
+    const dt=Math.min(.04,(now-game.last)/1000||.016);
+    game.last=now;game.elapsed=now-game.started;
+    if(!game.finished){updatePlayer(dt);updateAI(dt);}
+    drawRace();
+    if(game.fromOnline&&now-lastBroadcast>50){
+      lastBroadcast=now;const p=game.player;
+      send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0}});
+    }
+    if(game.finished)return;
+    requestAnimationFrame(loop);
+  }catch(error){
+    console.error('Race frame failed:',error);
+    paused=true;
+    $('finish-overlay').classList.remove('hidden');
+    $('finish-title').textContent='画面描画エラー';
+    $('finish-subtitle').textContent='原因：'+(error?.message||String(error))+' ／ メニューへ戻って再試行してください。';
+    $('race-note').textContent='描画処理を停止しました。ブラウザの開発者コンソールにも詳細を記録しました。';
+  }
+}
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
 $('back-to-menu').addEventListener('click',()=>{endRace();});
 

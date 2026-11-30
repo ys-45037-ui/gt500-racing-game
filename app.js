@@ -199,7 +199,7 @@ function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.
 function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
-    const steer=(inp.right?1:0)-(inp.left?1:0);
+    const steer=(inp.left?1:0)-(inp.right?1:0);
     p.speed += (inp.gas?27*p.car.speed:0)*dt;
     p.speed -= (inp.brake?43:1.0)*dt;
     if(inp.hand)p.speed-=52*dt;
@@ -230,7 +230,7 @@ function updatePlayer(dt){
     return;  }
   const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
-  const steer=(inp.right?1:0)-(inp.left?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
+  const steer=(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
   const nearAfter=nearestOnTrack(p.x,p.y,game.track);const onAfter=nearAfter.d<game.track.width*.56;if(!onAfter){speed*=Math.pow(.78,dt*60);p.offTrack=Math.min(1,p.offTrack+dt);}else p.offTrack=Math.max(0,p.offTrack-dt*2);
   p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;if(old>.85&&projected<.15&&p.speed>30){p.lap++;if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}

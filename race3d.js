@@ -126,6 +126,25 @@
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
   }
+  function projectPosition(x,z) {
+    const pts=currentCourse.path,n=pts.length;
+    let bestDistance=Infinity,bestProgress=0,bestLane=0,bestY=0;
+    for(let i=0;i<n;i++){
+      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
+      const len2=dx*dx+dz*dz||1;
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
+      const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distance=Math.hypot(ex,ez);
+      if(distance<bestDistance){
+        const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
+        bestDistance=distance;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;
+      }
+    }
+    return {progress:bestProgress,lane:bestLane,distance:bestDistance,y:bestY};
+  }
+  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0) {
+    const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y+extraHeight,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  }
   function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0) {
     const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=extraHeight;
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
@@ -133,15 +152,18 @@
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
-    const p=game.player, here=sampleAt(p.progress), aspect=canvas.width/Math.max(1,canvas.height);
+    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
+    const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;
     } else {
       const back=13, ahead=10;
-      eye=[here.pos[0]-here.tangent[0]*back,here.pos[1]+6.4,here.pos[2]-here.tangent[1]*back];
-      target=[here.pos[0]+here.tangent[0]*ahead,here.pos[1]+1.5,here.pos[2]+here.tangent[1]*ahead];fogNear=90;fogFar=620;
+      const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
+      const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
+      eye=[px-fx*back,playerY+6.4,pz-fz*back];
+      target=[px+fx*ahead,playerY+1.5,pz+fz*ahead];fogNear=90;fogFar=620;
     }
     if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
     else {for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*.16;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*.16;}}
@@ -155,9 +177,9 @@
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car)drawVehicle(car,peer.progress,Number(peer.lane)||0,.24,Number(peer.heading)||0);
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,.24);else drawVehicle(car,peer.progress,Number(peer.lane)||0,.24,Number(peer.heading)||0);}
     }
-    drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);
+    if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,playerY,p.z,playerYaw,.28);else drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);
   }
-  window.GT500Race3D={loadCourse,sampleAt,render,get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

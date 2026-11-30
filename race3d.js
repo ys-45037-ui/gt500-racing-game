@@ -126,10 +126,10 @@
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
   }
-  function drawVehicle(car, progress, lane, extraHeight=0) {
+  function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0) {
     const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=extraHeight;
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw+headingOffset));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
@@ -155,9 +155,9 @@
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car)drawVehicle(car,peer.progress,Number(peer.lane)||0,.24);
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car)drawVehicle(car,peer.progress,Number(peer.lane)||0,.24,Number(peer.heading)||0);
     }
-    drawVehicle(p.car,p.progress,p.lane||0,.28);
+    drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);
   }
   window.GT500Race3D={loadCourse,sampleAt,render,get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

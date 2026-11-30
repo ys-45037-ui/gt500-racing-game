@@ -6,7 +6,7 @@ import { WebSocketServer, WebSocket } from './mini-ws.mjs';
 import crypto from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC = path.join(__dirname, 'public');
+const PUBLIC = __dirname;
 const PORT = Number(process.env.PORT || 8080);
 const MAX_PLAYERS = 15;
 const rooms = new Map();

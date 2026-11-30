@@ -1,0 +1,169 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer, WebSocket } from './mini-ws.mjs';
+import crypto from 'node:crypto';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(__dirname, 'public');
+const PORT = Number(process.env.PORT || 8080);
+const MAX_PLAYERS = 15;
+const rooms = new Map();
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp'
+};
+
+const server = http.createServer((req, res) => {
+  const requestPath = decodeURIComponent(new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname);
+  const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
+  const filePath = path.resolve(PUBLIC, relative);
+  if (!filePath.startsWith(PUBLIC + path.sep) && filePath !== path.join(PUBLIC, 'index.html')) {
+    res.writeHead(403); res.end('Forbidden'); return;
+  }
+  fs.readFile(filePath, (error, data) => {
+    if (error) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': contentTypes[path.extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(data);
+  });
+});
+
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const safeSend = (ws, payload) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); };
+const publicRoom = (room) => ({
+  code: room.code,
+  trackId: room.trackId,
+  status: room.status,
+  players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, carId: p.carId, ready: p.ready }))
+});
+const broadcastRoom = (room, payload, exceptId = null) => {
+  for (const p of room.players.values()) if (p.id !== exceptId) safeSend(p.ws, payload);
+};
+const sendRoomUpdate = (room) => broadcastRoom(room, { type: 'room:update', room: publicRoom(room) });
+const removePlayer = (ws) => {
+  const roomCode = ws.roomCode;
+  if (!roomCode) return;
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  room.players.delete(ws.playerId);
+  ws.roomCode = null;
+  if (room.players.size === 0) rooms.delete(roomCode);
+  else {
+    if (room.hostId === ws.playerId) room.hostId = room.players.keys().next().value;
+    sendRoomUpdate(room);
+    broadcastRoom(room, { type: 'player:left', playerId: ws.playerId });
+  }
+};
+const makeRoomCode = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code;
+  do { code = Array.from({ length: 5 }, () => chars[crypto.randomInt(chars.length)]).join(''); } while (rooms.has(code));
+  return code;
+};
+
+wss.on('connection', (ws) => {
+  ws.playerId = crypto.randomUUID();
+  ws.roomCode = null;
+  safeSend(ws, { type: 'connected', playerId: ws.playerId });
+
+  ws.on('message', (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { safeSend(ws, { type: 'error', message: '通信データを読み取れませんでした。' }); return; }
+    if (!msg || typeof msg.type !== 'string') return;
+
+    if (msg.type === 'room:create') {
+      removePlayer(ws);
+      const code = makeRoomCode();
+      const room = {
+        code,
+        hostId: ws.playerId,
+        trackId: String(msg.trackId || 'course-a').slice(0, 24),
+        status: 'lobby',
+        players: new Map()
+      };
+      const player = {
+        id: ws.playerId, ws,
+        name: String(msg.name || 'Player').slice(0, 18),
+        carId: String(msg.carId || 'au-toms').slice(0, 24),
+        ready: true
+      };
+      room.players.set(player.id, player);
+      rooms.set(code, room);
+      ws.roomCode = code;
+      safeSend(ws, { type: 'room:created', room: publicRoom(room), host: true });
+      return;
+    }
+
+    if (msg.type === 'room:join') {
+      removePlayer(ws);
+      const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+      const room = rooms.get(code);
+      if (!room) { safeSend(ws, { type: 'error', message: 'そのルームコードは見つかりません。' }); return; }
+      if (room.players.size >= MAX_PLAYERS) { safeSend(ws, { type: 'error', message: 'このルームは満員です（最大15人）。' }); return; }
+      if (room.status === 'racing') { safeSend(ws, { type: 'error', message: 'このレースはすでに始まっています。' }); return; }
+      const player = {
+        id: ws.playerId, ws,
+        name: String(msg.name || 'Player').slice(0, 18),
+        carId: String(msg.carId || 'au-toms').slice(0, 24),
+        ready: true
+      };
+      room.players.set(player.id, player);
+      ws.roomCode = code;
+      safeSend(ws, { type: 'room:joined', room: publicRoom(room), host: false });
+      broadcastRoom(room, { type: 'player:joined', player: { id: player.id, name: player.name, carId: player.carId } }, player.id);
+      sendRoomUpdate(room);
+      return;
+    }
+
+    const room = ws.roomCode ? rooms.get(ws.roomCode) : null;
+    if (!room) { safeSend(ws, { type: 'error', message: '先にオンラインルームへ接続してください。' }); return; }
+    const player = room.players.get(ws.playerId);
+    if (!player) return;
+
+    if (msg.type === 'player:profile') {
+      player.name = String(msg.name || player.name).slice(0, 18);
+      player.carId = String(msg.carId || player.carId).slice(0, 24);
+      sendRoomUpdate(room);
+      return;
+    }
+    if (msg.type === 'race:start') {
+      if (room.hostId !== ws.playerId) { safeSend(ws, { type: 'error', message: 'レースを開始できるのはホストだけです。' }); return; }
+      room.trackId = String(msg.trackId || room.trackId).slice(0, 24);
+      room.status = 'racing';
+      broadcastRoom(room, { type: 'race:started', room: publicRoom(room), startedAt: Date.now() });
+      return;
+    }
+    if (msg.type === 'race:finish') {
+      broadcastRoom(room, { type: 'race:finish', playerId: ws.playerId, result: msg.result || {} });
+      return;
+    }
+    if (msg.type === 'player:state') {
+      const state = msg.state || {};
+      const numberFields = ['x', 'y', 'angle', 'speed', 'lap', 'progress', 'lane'];
+      const clean = {};
+      for (const key of numberFields) {
+        const value = Number(state[key]);
+        if (Number.isFinite(value)) clean[key] = Math.max(-100000, Math.min(100000, value));
+      }
+      clean.timestamp = Date.now();
+      clean.id = ws.playerId;
+      clean.name = player.name;
+      clean.carId = player.carId;
+      broadcastRoom(room, { type: 'player:state', state: clean }, ws.playerId);
+      return;
+    }
+    if (msg.type === 'room:leave') {
+      removePlayer(ws);
+      safeSend(ws, { type: 'room:left' });
+    }
+  });
+
+  ws.on('close', () => removePlayer(ws));
+  ws.on('error', () => removePlayer(ws));
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`GT500 Online Racer prototype listening on :${PORT}`);
+});

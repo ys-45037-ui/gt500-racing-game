@@ -1,0 +1,9 @@
+{
+  "name": "gt500-online-racer-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A browser-based GT500-style racing prototype with AI rivals and WebSocket online rooms.",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=20" }
+}

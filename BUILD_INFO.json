@@ -1,0 +1,28 @@
+{
+  "project": "GT500 Circuit Racer",
+  "version": "3D Driving Prototype v2",
+  "build_date": "2026-11-30",
+  "renderer": "WebGL 1.0 (browser native; no external rendering library)",
+  "courses": ["富士スピードウェイ", "モビリティリゾートもてぎ", "鈴鹿サーキット"],
+  "implemented": [
+    "3D circuit mesh loading",
+    "3D follow camera and overview camera",
+    "low-poly player and AI cars",
+    "keyboard and touch driving input",
+    "AI lap progression",
+    "lap, position, time, speed HUD",
+    "existing lobby and WebSocket position relay retained"
+  ],
+  "verification": {
+    "javascript_syntax": "passed (node --check)",
+    "browser_smoke_test": "passed in Chromium with WebGL software renderer; all three course assets loaded; player throttle moved; no page or console errors",
+    "2d_fallback": "passed by simulating WebGL loading failure",
+    "online_end_to_end": "not revalidated with two separate live clients in this build"
+  },
+  "limitations": [
+    "visual blockout rather than surveyed track replica",
+    "Fuji centerline originates from a 92-point GPX; Motegi and Suzuka are schematic traces",
+    "arcade handling and simplified low-poly cars",
+    "no collision system or server-authoritative online simulation"
+  ]
+}

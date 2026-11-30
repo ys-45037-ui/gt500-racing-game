@@ -105,7 +105,7 @@
     const id=COURSE_IDS[trackId] || trackId;
     if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
     const [meshResp,pathResp]=await Promise.all([
-      fetch(`3d/assets/courses/${id}_mesh.bin`), fetch('3d/assets/race_paths.json')
+      fetch(`${id}_mesh.bin`), fetch('race_paths.json')
     ]);
     if(!meshResp.ok) throw new Error(`${id}の3Dコースメッシュを読み込めません (${meshResp.status})`);
     if(!pathResp.ok) throw new Error(`3D走行ラインを読み込めません (${pathResp.status})`);

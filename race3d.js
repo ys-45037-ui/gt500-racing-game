@@ -2119,21 +2119,19 @@
     pushTriangle(data,[-.018,1.295,-.54],[.018,1.295,-.54],[0,1.43,-.64],parseHex('#28343c'));
     boxData(data,[0,.82,1.52],[.10,.035,.46],car.accent);
     boxData(data,[0,.79,-1.62],[.12,.035,.38],car.accent);
-    // Front splitter, rear diffuser and GT wing.
-    boxData(data,[0,.16,2.22],[2.22,.10,.42],'#111820');
-    boxData(data,[0,.16,-2.15],[1.90,.15,.42],'#111820');
-    const wingY=isHonda?1.48:isNissan?1.31:1.20;
-    boxData(data,[0,wingY,-2.23],[isHonda?2.55:2.42,.105,.34],car.accent);
-    for(const x of [-.86,.86]){
-      const supportY=isHonda?1.20:isNissan?1.02:.93;
-      boxData(data,[x,supportY,-2.13],[.105,wingY-supportY+.08,.14],'#252f37');
-      boxData(data,[x,.98,-2.22],[.17,.62,.16],'#303c44');
-    }
-    if(isHonda){
-      // Wide hatchback wing end plates stand taller and farther apart.
-      for(const side of [-1,1])boxData(data,[side*1.22,1.44,-2.22],[.075,.42,.36],'#141b20');
-    }else if(isNissan){
-      for(const side of [-1,1])boxData(data,[side*1.12,1.29,-2.22],[.07,.31,.30],'#141b20');
+    // Keep the Civic's nose and tail free of the temporary protruding aero kit.
+    if(!isHonda){
+      // Front splitter, rear diffuser and GT wing.
+      boxData(data,[0,.16,2.22],[2.22,.10,.42],'#111820');
+      boxData(data,[0,.16,-2.15],[1.90,.15,.42],'#111820');
+      const wingY=isNissan?1.31:1.20;
+      boxData(data,[0,wingY,-2.23],[2.42,.105,.34],car.accent);
+      for(const x of [-.86,.86]){
+        const supportY=isNissan?1.02:.93;
+        boxData(data,[x,supportY,-2.13],[.105,wingY-supportY+.08,.14],'#252f37');
+        boxData(data,[x,.98,-2.22],[.17,.62,.16],'#303c44');
+      }
+      if(isNissan)for(const side of [-1,1])boxData(data,[side*1.12,1.29,-2.22],[.07,.31,.30],'#141b20');
     }
     // Wheels are independent animated meshes so rotation and front steering remain visible.
     // Sculpted wheel-arch lips: segmented curved fender edges follow the tire radius.
@@ -2196,9 +2194,7 @@
         boxData(data,[side*.98,.22,-.05],[.10,.17,2.65],'#111820');
         boxData(data,[side*1.035,.145,-.05],[.025,.025,2.62],'#c63a42');
       }
-      // Broad, low grille and tall outer cooling ducts emphasize the Type R's flat nose.
-      boxData(data,[0,.56,2.315],[1.56,.30,.10],'#080d12');
-      for(const side of [-1,1])boxData(data,[side*.79,.55,2.24],[.20,.34,.13],'#111820');
+      // Front-end bumper pieces are omitted during the Civic body simplification stage.
       // Rear hatch shut-line and high-mounted spoiler bridge.
       pushQuad(data,[-.80,.99,-2.12],[.80,.99,-2.12],[.84,.99,-2.19],[-.84,.99,-2.19],parseHex('#242f36'));
     }else{
@@ -2309,12 +2305,13 @@
       sideTextOnBody(side,.79,.92,String(car.no||''),.050,'#151a20',.48);
       // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
       // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
-      const bodyLuma=parseHex(car.color||'#d8d8d8').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
-      const logoInk=car.logoColor||(bodyLuma>.48?'#111820':'#f7f7f2');
-      const logoKeyline=bodyLuma>.48?'#f7f7f2':'#111820';
-      // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
-      sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
-      sideTextOnBody(side,.806,-.214,String(car.logo||''),.025,logoInk,1.02);
+      if(!isHonda){
+        const bodyLuma=parseHex(car.color||'#d8d8d8').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
+        const logoInk=car.logoColor||(bodyLuma>.48?'#111820':'#f7f7f2');
+        const logoKeyline=bodyLuma>.48?'#f7f7f2':'#111820';
+        sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
+        sideTextOnBody(side,.806,-.214,String(car.logo||''),.025,logoInk,1.02);
+      }
       // Entry-specific sponsor signatures add real team identity beyond the number panel.
       if(no==='16')sideTextOnBody(side,.655,-1.36,"WAKO S",.030,'#f4f5f5',.82);
       if(no==='39'){
@@ -2325,26 +2322,27 @@
       boxData(data,[side*(sideSkinX(-1.25,.39)+.022),.39,-1.25],[.032,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*(sideSkinX(1.52,.43)+.022),.43,1.52],[.032,.10,.48],car.tertiary||'#aeb8bd');
     }
-    // Floating-free hood wordmark: sit just above the painted surface with a small dark keyline.
-    surfaceTopText(0,1.505,String(car.logo||''),.041,'#111820',1.12);
-    surfaceTopText(0,1.495,String(car.logo||''),.041,'#f7f7f2',1.12);
+    // No raised team-name wordmark on the simplified Civic bonnet.
+    if(!isHonda){
+      surfaceTopText(0,1.505,String(car.logo||''),.041,'#111820',1.12);
+      surfaceTopText(0,1.495,String(car.logo||''),.041,'#f7f7f2',1.12);
+    }
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
-    // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.
-    if(isHonda)boxData(data,[0,.47,2.12],[1.42,.20,.20],'#111820');
-    else if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');
-    else boxData(data,[0,.43,2.18],[1.32,.12,.20],car.secondary||'#20262d');
-    // Deep front cooling aperture, mesh-like intake vanes and a layered splitter edge.
-    boxData(data,[0,.535,2.285],[1.38,.245,.075],'#0b1117');
-    for(let vane=0;vane<7;vane++){
-      const x=-.55+vane*.183;
-      boxData(data,[x,.535,2.326],[.022,.155,.018],'#758188');
+    // Front intake and rear undertray add-ons are disabled on the simplified Civic.
+    if(!isHonda){
+      if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');
+      else boxData(data,[0,.43,2.18],[1.32,.12,.20],car.secondary||'#20262d');
+      boxData(data,[0,.535,2.285],[1.38,.245,.075],'#0b1117');
+      for(let vane=0;vane<7;vane++){
+        const x=-.55+vane*.183;
+        boxData(data,[x,.535,2.326],[.022,.155,.018],'#758188');
+      }
+      boxData(data,[0,.405,2.33],[2.30,.045,.16],'#151d23');
+      boxData(data,[0,.365,2.38],[2.42,.035,.11],secondary);
+      boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
+      boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
     }
-    boxData(data,[0,.405,2.33],[2.30,.045,.16],'#151d23');
-    boxData(data,[0,.365,2.38],[2.42,.035,.11],secondary);
-    // Centerline rain light and rear undertray diffuser lip.
-    boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
-    boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
     // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
     const frontZ=isNissan?2.53:2.49,rearZ=-2.45;
     for(const side of [-1,1]){
@@ -2468,11 +2466,12 @@
       // Main sponsor lettering is deliberately large, like the real 2025 liveries.
       // Two offset layers create a contrasting keyline rather than tiny pixel text.
       if(!hasImageLivery){
-        const mainLogoColor=car.logoColor||primaryInk;
-        const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
-        const logoOutline=baseLuma>.47?decalDark:decalLight;
-        sideTextOnBody(side,.735,-.47,String(car.logo||''),.074,logoOutline,2.34,.038);
-        sideTextOnBody(side,.735,-.47,String(car.logo||''),.068,mainLogoColor,2.28,.024);
+        if(!isHonda){
+          const mainLogoColor=car.logoColor||primaryInk;
+          const logoOutline=baseLuma>.47?decalDark:decalLight;
+          sideTextOnBody(side,.735,-.47,String(car.logo||''),.074,logoOutline,2.34,.038);
+          sideTextOnBody(side,.735,-.47,String(car.logo||''),.068,mainLogoColor,2.28,.024);
+        }
         sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
         sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
         sideTextOnBody(side,.345,-.76,tireMark,.014,decalLight,.92);
@@ -2484,7 +2483,7 @@
       }
     }
     // The image atlas replaces raised hood lettering on the six Supra entries.
-    if(!hasImageLivery){
+    if(!hasImageLivery&&!isHonda){
       surfaceTopText(0,1.48,String(car.logo||''),.078,car.logoColor||primaryInk,2.30);
       surfaceTopText(0,2.02,manufacturerMark,.040,decalLight,1.00);
     }
@@ -2518,38 +2517,41 @@
         cylinderZ(data,side*.91,.815,z,.018,.018,'#b8c1c4');
       }
     }
-    // Deepen the lower front cooling package with separated side ducts and vertical fences.
-    for(const side of [-1,1]){
-      boxData(data,[side*.79,.535,2.315],[.31,.265,.085],decalDark);
-      pushQuad(data,[side*.64,.405,2.345],[side*.98,.405,2.345],
-        [side*.91,.60,2.345],[side*.69,.60,2.345],parseHex(car.secondary||'#20262d'));
-      for(let vane=0;vane<3;vane++){
-        boxData(data,[side*(.72+vane*.105),.525,2.365],[.018,.115,.018],tertiary);
+    // The Civic's front cooling extensions, rear wing flap and diffuser fences are omitted.
+    if(!isHonda){
+      // Deepen the lower front cooling package with separated side ducts and vertical fences.
+      for(const side of [-1,1]){
+        boxData(data,[side*.79,.535,2.315],[.31,.265,.085],decalDark);
+        pushQuad(data,[side*.64,.405,2.345],[side*.98,.405,2.345],
+          [side*.91,.60,2.345],[side*.69,.60,2.345],parseHex(car.secondary||'#20262d'));
+        for(let vane=0;vane<3;vane++){
+          boxData(data,[side*(.72+vane*.105),.525,2.365],[.018,.115,.018],tertiary);
+        }
       }
+      const aeroWingY=isNissan?1.31:1.20;
+      pushQuad(data,[-1.20,aeroWingY+.067,-2.345],[1.20,aeroWingY+.067,-2.345],
+        [1.20,aeroWingY+.105,-2.105],[-1.20,aeroWingY+.105,-2.105],parseHex(car.accent));
+      pushQuad(data,[-1.18,aeroWingY+.108,-2.34],[1.18,aeroWingY+.108,-2.34],
+        [1.18,aeroWingY+.11,-2.29],[-1.18,aeroWingY+.11,-2.29],parseHex(car.secondary||'#20262d'));
+      for(const side of [-1,1]){
+        pushQuad(data,[side*1.17,aeroWingY-.20,-2.32],[side*1.25,aeroWingY-.20,-2.32],
+          [side*1.25,aeroWingY+.24,-2.12],[side*1.17,aeroWingY+.24,-2.12],parseHex(car.accent));
+        boxData(data,[side*.91,1.17,-2.18],[.09,.32,.11],decalDark);
+      }
+      for(const x of [-1.02,-.78,-.52,-.26,0,.26,.52,.78,1.02]){
+        boxData(data,[x,.145,-2.13],[.038,.205,.52],x===0?car.accent:'#303b43');
+      }
+      boxData(data,[0,.31,-2.385],[.25,.12,.035],decalDark);
+      boxData(data,[0,.32,-2.407],[.15,.055,.018],'#ff4249');
     }
-    // Wing receives a shaped trailing flap, taller sculpted endplates and reinforced mounts.
-    const aeroWingY=isHonda?1.48:isNissan?1.31:1.20;
-    pushQuad(data,[-1.20,aeroWingY+.067,-2.345],[1.20,aeroWingY+.067,-2.345],
-      [1.20,aeroWingY+.105,-2.105],[-1.20,aeroWingY+.105,-2.105],parseHex(car.accent));
-    pushQuad(data,[-1.18,aeroWingY+.108,-2.34],[1.18,aeroWingY+.108,-2.34],
-      [1.18,aeroWingY+.11,-2.29],[-1.18,aeroWingY+.11,-2.29],parseHex(car.secondary||'#20262d'));
-    for(const side of [-1,1]){
-      pushQuad(data,[side*1.17,aeroWingY-.20,-2.32],[side*1.25,aeroWingY-.20,-2.32],
-        [side*1.25,aeroWingY+.24,-2.12],[side*1.17,aeroWingY+.24,-2.12],parseHex(car.accent));
-      boxData(data,[side*.91,1.17,-2.18],[.09,.32,.11],decalDark);
-    }
-    // Wider diffuser fences and a center rain-light bezel are visible from low rear angles.
-    for(const x of [-1.02,-.78,-.52,-.26,0,.26,.52,.78,1.02]){
-      boxData(data,[x,.145,-2.13],[.038,.205,.52],x===0?car.accent:'#303b43');
-    }
-    boxData(data,[0,.31,-2.385],[.25,.12,.035],decalDark);
-    boxData(data,[0,.32,-2.407],[.15,.055,.018],'#ff4249');
     // Roof-edge antenna base and tow-point accents make the bodywork feel finished.
     boxData(data,[0,1.445,-.58],[.095,.022,.14],decalDark);
-    for(const side of [-1,1]){
+    if(!isHonda)for(const side of [-1,1]){
       boxData(data,[side*.89,.255,2.30],[.08,.07,.16],car.accent);
       boxData(data,[side*.46,.24,-2.405],[.11,.06,.045],'#b9c3c7');
     }
+    // The Civic skips the bolt-on nose/tail fascia blocks while its clean shell is rebuilt.
+    if(!isHonda){
     // Distinctive, forward-facing GT500 nose assembly. The former lamps and intake
     // sat behind the body cap; these pieces sit beyond the nose for clear front views.
     const noseFace=frontZ+.025;
@@ -2639,6 +2641,8 @@
     if(!hasImageLivery)rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
     if(!hasImageLivery)vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
+    }
+
     
     }
     let sideLivery=null,nissanLowerSideLivery=null,nissanMiddleSideLivery=null,nissanUpperSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;

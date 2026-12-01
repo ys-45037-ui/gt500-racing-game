@@ -13,6 +13,9 @@
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
+  const LIVERY_PANEL_UPLOAD=new Float32Array(30);
+  const LIVERY_SIDE_ROWS=5,LIVERY_SIDE_COLS=25;
+  const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const LIVERY_VERTEX_SHADER=`
@@ -1492,6 +1495,7 @@
     const isToyota=maker==='toyota'||model.includes('supra');
     const isNissan=maker==='nissan'||model.includes('nissan')||model.includes('z nismo');
     const isHonda=maker==='honda'||model.includes('civic');
+    const hasImageLivery=isToyota&&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isHonda ? [
@@ -2010,25 +2014,27 @@
       }
       // Main sponsor lettering is deliberately large, like the real 2025 liveries.
       // Two offset layers create a contrasting keyline rather than tiny pixel text.
-      const mainLogoColor=car.logoColor||primaryInk;
-      const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
-      const logoOutline=baseLuma>.47?decalDark:decalLight;
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.074,logoOutline,2.34,.038);
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.068,mainLogoColor,2.28,.024);
-      // Sponsor and tyre supplier micro-markings around the lower rear quarter.
-      sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
-      sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
-      sideTextOnBody(side,.345,-.76,tireMark,.014,decalLight,.92);
-      // Small homologation / service labels near the number panel and wheel arch.
-      boxData(data,[side*1.018,.73,.40],[.018,.17,.34],decalLight);
-      sideTextOnBody(side,.735,.40,manufacturerMark,.018,decalDark,.30);
+      if(!hasImageLivery){
+        const mainLogoColor=car.logoColor||primaryInk;
+        const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
+        const logoOutline=baseLuma>.47?decalDark:decalLight;
+        sideTextOnBody(side,.735,-.47,String(car.logo||''),.074,logoOutline,2.34,.038);
+        sideTextOnBody(side,.735,-.47,String(car.logo||''),.068,mainLogoColor,2.28,.024);
+        sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
+        sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
+        sideTextOnBody(side,.345,-.76,tireMark,.014,decalLight,.92);
+        boxData(data,[side*1.018,.73,.40],[.018,.17,.34],decalLight);
+        sideTextOnBody(side,.735,.40,manufacturerMark,.018,decalDark,.30);
+      }
       for(const z of [-1.82,-1.68,1.83]){
         boxData(data,[side*1.015,.30,z],[.025,.055,.10],car.tertiary||'#aeb8bd');
       }
     }
-    // Hood branding is large enough to read from the front three-quarter camera.
-    surfaceTopText(0,1.48,String(car.logo||''),.078,car.logoColor||primaryInk,2.30);
-    surfaceTopText(0,2.02,manufacturerMark,.040,decalLight,1.00);
+    // The image atlas replaces raised hood lettering on the six Supra entries.
+    if(!hasImageLivery){
+      surfaceTopText(0,1.48,String(car.logo||''),.078,car.logoColor||primaryInk,2.30);
+      surfaceTopText(0,2.02,manufacturerMark,.040,decalLight,1.00);
+    }
     // Windshield banner follows the actual rake of each car's laminated front screen.
     const windshieldWord=(label,scale,color,maxWidth=.82,centerZ=.69)=>{
       let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
@@ -2178,11 +2184,29 @@
     boxData(data,[0,.38,tailFace-.23],[.16,.055,.018],'#ff4249');
     boxData(data,[0,.60,tailFace-.11],[.98,.18,.12],decalDark);
     rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
-    vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
+    if(!hasImageLivery)vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
+    let sideLivery=null;
+    if(hasImageLivery){
+      const rows=5,cols=25,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
+      sideLivery=[-1,1].map(side=>{
+        const points=new Float32Array(rows*cols*3);
+        let cursor=0;
+        for(let row=0;row<rows;row++){
+          const y=yMin+(yMax-yMin)*row/(rows-1);
+          for(let col=0;col<cols;col++){
+            const z=zMin+(zMax-zMin)*col/(cols-1);
+            points[cursor++]=side*(sideSkinX(z,y)+.009);
+            points[cursor++]=y;
+            points[cursor++]=z;
+          }
+        }
+        return points;
+      });
+    }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -2764,19 +2788,33 @@
     }
     return state.texture;
   }
-  function drawLiveryPanel(corners,uvRect){
-    const [u0,v0,u1,v1]=uvRect,[a,b,c,d]=corners;
-    const vertices=new Float32Array([
-      ...a,u0,v0, ...b,u1,v0, ...c,u1,v1,
-      ...a,u0,v0, ...c,u1,v1, ...d,u0,v1
-    ]);
+  function uploadLiveryVertices(vertices,count){
     gl.bindBuffer(gl.ARRAY_BUFFER,liveryBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STREAM_DRAW);
     gl.enableVertexAttribArray(liveryLoc.position);
     gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
     gl.enableVertexAttribArray(liveryLoc.uv);
     gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
-    gl.drawArrays(gl.TRIANGLES,0,6);
+    gl.drawArrays(gl.TRIANGLES,0,count);
+  }
+  function drawLiveryPanel(corners,uvRect){
+    const [u0,v0,u1,v1]=uvRect,[a,b,c,d]=corners,v=LIVERY_PANEL_UPLOAD;
+    v.set([...a,u0,v0,...b,u1,v0,...c,u1,v1,...a,u0,v0,...c,u1,v1,...d,u0,v1]);
+    uploadLiveryVertices(v,6);
+  }
+  function drawLiverySide(points,uvRect,reverse=false){
+    const [u0,v0,u1,v1]=uvRect,v=LIVERY_SIDE_UPLOAD,rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS;
+    let at=0;
+    const vertex=(row,col)=>{
+      const i=(row*cols+col)*3,u=reverse?u1-(u1-u0)*col/(cols-1):u0+(u1-u0)*col/(cols-1);
+      const vv=v0+(v1-v0)*row/(rows-1);
+      v[at++]=points[i];v[at++]=points[i+1];v[at++]=points[i+2];v[at++]=u;v[at++]=vv;
+    };
+    for(let row=0;row<rows-1;row++)for(let col=0;col<cols-1;col++){
+      vertex(row,col);vertex(row,col+1);vertex(row+1,col+1);
+      vertex(row,col);vertex(row+1,col+1);vertex(row+1,col);
+    }
+    uploadLiveryVertices(v,at/5);
   }
   function drawCarLiveryDecals(car,position,yaw){
     const texture=ensureLiveryTexture(car);
@@ -2792,14 +2830,16 @@
     gl.depthMask(false);
     const sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
       roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
-    for(const side of [-1,1]){
-      const x=side*1.055;
-      drawLiveryPanel([[x,.79,2.12],[x,.79,-2.12],[x,.39,-2.12],[x,.39,2.12]],sideUV);
+    const mesh=getCarBuffer(car);
+    if(mesh.sideLivery){
+      drawLiverySide(mesh.sideLivery[0],sideUV,true);
+      drawLiverySide(mesh.sideLivery[1],sideUV,false);
     }
-    drawLiveryPanel([[-.79,1.155,2.04],[.79,1.155,2.04],[.79,1.155,.62],[-.79,1.155,.62]],hoodUV);
-    drawLiveryPanel([[-.56,1.385,.52],[.56,1.385,.52],[.56,1.385,-.62],[-.56,1.385,-.62]],roofUV);
-    drawLiveryPanel([[-.78,.76,2.535],[.78,.76,2.535],[.78,.28,2.535],[-.78,.28,2.535]],frontUV);
-    drawLiveryPanel([[.78,.73,-2.535],[-.78,.73,-2.535],[-.78,.29,-2.535],[.78,.29,-2.535]],rearUV);
+    // Smaller, lower-profile panels keep the decals inside the body silhouette.
+    drawLiveryPanel([[-.70,1.105,1.96],[.70,1.105,1.96],[.70,1.105,.78],[-.70,1.105,.78]],hoodUV);
+    drawLiveryPanel([[-.48,1.285,.43],[.48,1.285,.43],[.48,1.285,-.55],[-.48,1.285,-.55]],roofUV);
+    drawLiveryPanel([[-.68,.69,2.505],[.68,.69,2.505],[.68,.34,2.505],[-.68,.34,2.505]],frontUV);
+    drawLiveryPanel([[.68,.69,-2.505],[-.68,.69,-2.505],[-.68,.34,-2.505],[.68,.34,-2.505]],rearUV);
     gl.depthMask(true);gl.disable(gl.BLEND);
     gl.useProgram(program);
   }

@@ -23,5 +23,5 @@
 .rpm-track span{display:block;width:12%;height:100%;background:linear-gradient(90deg,#48c9bd 0%,#c7db68 72%,#e58b46 100%);transition:width .12s linear}
 .rpm-track span.near-redline{background:#f05b57}
 .rpm-caption{display:block;color:#758d9b;font:700 8px var(--display);letter-spacing:1.5px;margin-top:4px}
-.track-minimap{position:absolute;top:12px;left:12px;width:190px;height:auto;aspect-ratio:220/154;border:1px solid #8fa3a9;border-radius:4px;box-shadow:0 5px 18px #06101870;pointer-events:none}
-@media(max-width:640px){.track-minimap{width:130px;top:8px;left:8px}.speedometer{min-width:120px}.speed-readout .gear-readout{margin-left:2px}}
+.game-frame canvas.track-minimap{position:absolute;top:12px;left:12px;width:190px;height:auto;aspect-ratio:220/154;border:1px solid #8fa3a9;border-radius:4px;box-shadow:0 5px 18px #06101870;pointer-events:none}
+@media(max-width:640px){.game-frame canvas.track-minimap{width:130px;top:8px;left:8px}.speedometer{min-width:120px}.speed-readout .gear-readout{margin-left:2px}}

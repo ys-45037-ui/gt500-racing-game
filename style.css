@@ -152,3 +152,8 @@
 .race-telemetry .telemetry-tire-track i.tyre-cold{background:#65aee0}
 .race-telemetry .telemetry-tire-track i.tyre-hot{background:#ef7358}
 .race-telemetry .telemetry-tire-foot b{font:800 8px var(--display);color:#c8d5d8;font-variant-numeric:tabular-nums}
+
+
+/* Live slipstream indicator */
+.race-telemetry .telemetry-draft{display:none;width:max-content;margin-top:6px;padding:3px 6px;border:1px solid #468f8d;border-radius:2px;background:#123c3b;color:#9cf2df;font:800 7px var(--display);letter-spacing:1.1px;box-shadow:0 0 12px #35c9a122}
+.race-telemetry .telemetry-draft.active{display:block}

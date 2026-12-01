@@ -2333,10 +2333,10 @@
         // Fixed eye point just behind the steering wheel; no seat geometry is drawn
         // in the forward-facing cockpit view, preventing the seat from entering the image.
         const roadLift=currentCourse.id==='motegi'?.85:.48;
-        const driverEyeLongitudinal=.10;
-        const driverEyeHeight=1.52;
+        const driverEyeLongitudinal=-.15;
+        const driverEyeHeight=1.62;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
-        target=[px+fx*54,playerY+roadLift+1.20,pz+fz*54];
+        target=[px+fx*54,playerY+roadLift+1.62,pz+fz*54];
         fogNear=55;fogFar=760;fov=74;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
@@ -2489,18 +2489,8 @@
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(p.x)?p.x:here.pos[0],roadY,Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
     }
     else if(p.car){
-      // The player car retains its contact shadow in cockpit view.
-      drawVehicleShadow(Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,
-        Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
-      // Dedicated first-person cockpit mesh is drawn in the same world orientation as the car.
-      const base=[Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]];
-      const cockpit=getCockpitBuffer(p.car);
-      bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix(base,playerYaw));
-      gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
-      const desiredSteer=Math.max(-1,Math.min(1,Number(p.controls?.steer)||0))*.58;
-      cockpitSteerSmooth+=(desiredSteer-cockpitSteerSmooth)*.28;
-      drawSteeringWheel(p.car,base,playerYaw,cockpitSteerSmooth);
+      // Strict forward-only driver camera: do not draw any player-car interior geometry.
+      // This prevents seat, headrest, dashboard or steering-column meshes from entering the view.
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
     updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta);

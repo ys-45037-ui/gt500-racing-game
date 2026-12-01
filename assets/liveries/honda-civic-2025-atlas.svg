@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="896" viewBox="0 0 1200 896">
+<defs>
+ <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef1f1"/><stop offset=".48" stop-color="#b7c0c7"/><stop offset="1" stop-color="#f4f3ef"/></linearGradient>
+ <filter id="edge"><feGaussianBlur stdDeviation=".6"/></filter>
+</defs>
+<g transform="translate(0 0)" id="civic-8">
+  <rect width="600" height="448" fill="#f04a16"/>
+  <path d="M0 0H600V448H0Z" fill="#f04a16"/>
+  
+   <path d="M0 0H600V160H0Z" fill="#f04a16"/>
+   <path d="M0 0H170L74 160H0Z" fill="#d92213"/>
+   <path d="M600 0H510L390 160H600Z" fill="#17191d"/>
+   <path d="M0 118L600 20V58L0 156Z" fill="#17191d"/>
+   <path d="M0 104L600 6V20L0 118Z" fill="#f2a21b"/>
+   <path d="M0 140L600 42V54L0 152Z" fill="#f7f1e9"/>
+   <path d="M118 18L238 0L150 160H56Z" fill="#ec2d17" opacity=".8"/>
+   <path d="M435 0L600 0V96L515 110Z" fill="#d71c14"/>
+   <rect x="30" y="47" width="78" height="66" rx="4" fill="#fff" stroke="#111318" stroke-width="5"/>
+   <text x="69" y="96" text-anchor="middle" font-size="43" font-weight="900" fill="#111318">8</text>
+   <text x="330" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="72" font-style="italic" font-weight="900" fill="#111318" letter-spacing="1">ARTA</text>
+   <text x="331" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="900" fill="#16191c" letter-spacing="3">AUTOBACS  /  MUGEN</text>
+   <path d="M492 112L576 93L559 143L470 157Z" fill="#101318"/>
+   <text x="528" y="137" text-anchor="middle" font-size="15" font-weight="900" fill="#f5eee5">GT500</text>
+  <path d="M12 180L230 180L250 205L20 205Z" fill="#111318"/>
+  <path d="M270 180L588 180L572 205L286 205Z" fill="#d91f16"/>
+  <g transform="translate(15 214)">
+    <rect width="230" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H58L0 158Z" fill="#111318"/>
+    <path d="M230 0H170L230 158Z" fill="#111318"/>
+    <path d="M0 118L230 45V62L0 142Z" fill="#d91f16"/>
+    <path d="M0 137L230 64V78L0 158Z" fill="#f7f1e9" opacity=".9"/>
+    <rect x="83" y="28" width="65" height="57" rx="4" fill="#f7f1e9" stroke="#111318" stroke-width="3"/>
+    <text x="115" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="#111318">8</text>
+    <text x="115" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#111318">ARTA</text>
+    <text x="115" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" fill="#211a17">AUTOBACS  /  MUGEN</text>
+  </g>
+  <g transform="translate(265 214)">
+    <rect width="155" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H155L128 158H27Z" fill="#d91f16" opacity=".85"/>
+    <path d="M0 0H22L0 95Z" fill="#111318"/>
+    <path d="M155 0H133L155 95Z" fill="#111318"/>
+    <text x="77" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="900" fill="#f7f1e9">8</text>
+    <text x="77" y="126" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#111318">HONDA</text>
+  </g>
+  <g transform="translate(435 214)">
+    <rect width="150" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H150L120 158H30Z" fill="#111318"/>
+    <path d="M0 0H18L0 110Z" fill="#d91f16"/>
+    <path d="M150 0H132L150 110Z" fill="#d91f16"/>
+    <text x="75" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="45" font-weight="900" fill="#f7f1e9">8</text>
+    <text x="75" y="123" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#f7f1e9">HRC</text>
+  </g>
+  <g transform="translate(15 382)">
+    <rect width="230" height="50" rx="4" fill="#111318"/>
+    <path d="M0 0H80L30 50H0Z" fill="#d91f16"/>
+    <text x="126" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-style="italic" font-weight="900" fill="#f7f1e9">ARTA</text>
+  </g>
+  <g transform="translate(263 382)">
+    <rect width="322" height="50" rx="4" fill="#f04a16" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H66L30 50H0Z" fill="#d91f16"/>
+    <path d="M322 0H266L300 50H322Z" fill="#111318"/>
+    <text x="160" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#111318">HONDA  •  GT500  •  8</text>
+  </g>
+ </g><g transform="translate(600 0)" id="civic-17">
+  <rect width="600" height="448" fill="#74172b"/>
+  <path d="M0 0H600V448H0Z" fill="#74172b"/>
+  
+   <path d="M0 0H600V160H0Z" fill="#76172d"/>
+   <path d="M0 0H142L258 160H164Z" fill="#16151a"/>
+   <path d="M0 0L600 100V126L0 28Z" fill="#d7d9df"/>
+   <path d="M0 24L600 122V141L0 44Z" fill="#fff" opacity=".96"/>
+   <path d="M600 0H540L430 160H560Z" fill="#21151d"/>
+   <path d="M0 128L600 32V54L0 150Z" fill="#a6abb5"/>
+   <path d="M0 143L600 48V65L0 160Z" fill="#f7f3f5"/>
+   <path d="M252 0L326 0L206 160H130Z" fill="#9e9da6" opacity=".85"/>
+   <rect x="30" y="47" width="78" height="66" rx="4" fill="#fff" stroke="#22161c" stroke-width="5"/>
+   <text x="69" y="96" text-anchor="middle" font-size="41" font-weight="900" fill="#74172b">17</text>
+   <text x="340" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-style="italic" font-weight="900" fill="#fff">Astemo</text>
+   <text x="340" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-weight="900" letter-spacing="2" fill="#f7f1f4">REAL RACING</text>
+   <path d="M470 10L600 31L534 93L445 76Z" fill="#fff" opacity=".9"/>
+  <path d="M12 180L230 180L250 205L20 205Z" fill="#171318"/>
+  <path d="M270 180L588 180L572 205L286 205Z" fill="#aab0b8"/>
+  <g transform="translate(15 214)">
+    <rect width="230" height="158" rx="8" fill="#74172b" stroke="#171318" stroke-width="3"/>
+    <path d="M0 0H58L0 158Z" fill="#171318"/>
+    <path d="M230 0H170L230 158Z" fill="#171318"/>
+    <path d="M0 118L230 45V62L0 142Z" fill="#aab0b8"/>
+    <path d="M0 137L230 64V78L0 158Z" fill="#f0edef" opacity=".9"/>
+    <rect x="83" y="28" width="65" height="57" rx="4" fill="#f0edef" stroke="#171318" stroke-width="3"/>
+    <text x="115" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="#171318">17</text>
+    <text x="115" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" font-style="italic" font-weight="900" fill="#fff">Astemo</text>
+    <text x="115" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" fill="#f3edf0">REAL RACING</text>
+  </g>
+  <g transform="translate(265 214)">
+    <rect width="155" height="158" rx="8" fill="#74172b" stroke="#171318" stroke-width="3"/>
+    <path d="M0 0H155L128 158H27Z" fill="#aab0b8" opacity=".85"/>
+    <path d="M0 0H22L0 95Z" fill="#171318"/>
+    <path d="M155 0H133L155 95Z" fill="#171318"/>
+    <text x="77" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="900" fill="#f0edef">17</text>
+    <text x="77" y="126" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#171318">HONDA</text>
+  </g>
+  <g transform="translate(435 214)">
+    <rect width="150" height="158" rx="8" fill="#74172b" stroke="#171318" stroke-width="3"/>
+    <path d="M0 0H150L120 158H30Z" fill="#171318"/>
+    <path d="M0 0H18L0 110Z" fill="#aab0b8"/>
+    <path d="M150 0H132L150 110Z" fill="#aab0b8"/>
+    <text x="75" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="45" font-weight="900" fill="#f0edef">17</text>
+    <text x="75" y="123" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#f0edef">HRC</text>
+  </g>
+  <g transform="translate(15 382)">
+    <rect width="230" height="50" rx="4" fill="#171318"/>
+    <path d="M0 0H80L30 50H0Z" fill="#aab0b8"/>
+    <text x="126" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-style="italic" font-weight="900" fill="#f0edef">Astemo</text>
+  </g>
+  <g transform="translate(263 382)">
+    <rect width="322" height="50" rx="4" fill="#74172b" stroke="#171318" stroke-width="3"/>
+    <path d="M0 0H66L30 50H0Z" fill="#aab0b8"/>
+    <path d="M322 0H266L300 50H322Z" fill="#171318"/>
+    <text x="160" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#fff">HONDA  •  GT500  •  17</text>
+  </g>
+ </g><g transform="translate(0 448)" id="civic-64">
+  <rect width="600" height="448" fill="#f4f3ee"/>
+  <path d="M0 0H600V448H0Z" fill="#f4f3ee"/>
+  
+   <path d="M0 0H600V160H0Z" fill="#f4f3ee"/>
+   <path d="M0 0H140L285 160H166Z" fill="#16171b"/>
+   <path d="M0 0L600 120V142L0 24Z" fill="#c82135"/>
+   <path d="M0 15L600 136V154L0 35Z" fill="#111318"/>
+   <path d="M600 0H500L392 160H530Z" fill="#111318"/>
+   <path d="M0 126L600 25V45L0 148Z" fill="#c82135"/>
+   <path d="M52 0L178 0L70 160H0V92Z" fill="#fff"/>
+   <path d="M420 0L600 0V76L502 118Z" fill="#e0dfe0"/>
+   <rect x="30" y="47" width="78" height="66" rx="4" fill="#fff" stroke="#111318" stroke-width="5"/>
+   <text x="69" y="96" text-anchor="middle" font-size="42" font-weight="900" fill="#111318">64</text>
+   <text x="340" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-style="italic" font-weight="900" fill="#c32135">Modulo</text>
+   <text x="340" y="109" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" font-style="italic" fill="#16171b">NAKAJIMA RACING</text>
+   <path d="M468 10L590 30L532 97L447 75Z" fill="#16171b"/>
+  <path d="M12 180L230 180L250 205L20 205Z" fill="#111318"/>
+  <path d="M270 180L588 180L572 205L286 205Z" fill="#c81f31"/>
+  <g transform="translate(15 214)">
+    <rect width="230" height="158" rx="8" fill="#f4f3ee" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H58L0 158Z" fill="#111318"/>
+    <path d="M230 0H170L230 158Z" fill="#111318"/>
+    <path d="M0 118L230 45V62L0 142Z" fill="#c81f31"/>
+    <path d="M0 137L230 64V78L0 158Z" fill="#fff" opacity=".9"/>
+    <rect x="83" y="28" width="65" height="57" rx="4" fill="#fff" stroke="#111318" stroke-width="3"/>
+    <text x="115" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="#111318">64</text>
+    <text x="115" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#c32135">Modulo</text>
+    <text x="115" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" fill="#16171b">NAKAJIMA RACING</text>
+  </g>
+  <g transform="translate(265 214)">
+    <rect width="155" height="158" rx="8" fill="#f4f3ee" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H155L128 158H27Z" fill="#c81f31" opacity=".85"/>
+    <path d="M0 0H22L0 95Z" fill="#111318"/>
+    <path d="M155 0H133L155 95Z" fill="#111318"/>
+    <text x="77" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="900" fill="#fff">64</text>
+    <text x="77" y="126" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#111318">HONDA</text>
+  </g>
+  <g transform="translate(435 214)">
+    <rect width="150" height="158" rx="8" fill="#f4f3ee" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H150L120 158H30Z" fill="#111318"/>
+    <path d="M0 0H18L0 110Z" fill="#c81f31"/>
+    <path d="M150 0H132L150 110Z" fill="#c81f31"/>
+    <text x="75" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="45" font-weight="900" fill="#fff">64</text>
+    <text x="75" y="123" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#fff">HRC</text>
+  </g>
+  <g transform="translate(15 382)">
+    <rect width="230" height="50" rx="4" fill="#111318"/>
+    <path d="M0 0H80L30 50H0Z" fill="#c81f31"/>
+    <text x="126" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-style="italic" font-weight="900" fill="#fff">Modulo</text>
+  </g>
+  <g transform="translate(263 382)">
+    <rect width="322" height="50" rx="4" fill="#f4f3ee" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H66L30 50H0Z" fill="#c81f31"/>
+    <path d="M322 0H266L300 50H322Z" fill="#111318"/>
+    <text x="160" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#c32135">HONDA  •  GT500  •  64</text>
+  </g>
+ </g><g transform="translate(600 448)" id="civic-100">
+  <rect width="600" height="448" fill="#bfc8d0"/>
+  <path d="M0 0H600V448H0Z" fill="#bfc8d0"/>
+  
+   <path d="M0 0H600V160H0Z" fill="#c4cbd0"/>
+   <path d="M0 0H600L482 160H365Z" fill="#15386d"/>
+   <path d="M0 0L600 116V138L0 24Z" fill="#f07b27"/>
+   <path d="M0 18L600 134V150L0 34Z" fill="#f6f3ed"/>
+   <path d="M0 0H126L272 160H168Z" fill="#173a72"/>
+   <path d="M600 0H514L410 160H545Z" fill="#123466"/>
+   <path d="M0 138L600 34V55L0 158Z" fill="#f07b27"/>
+   <path d="M250 0L340 0L220 160H150Z" fill="#f1f1ed"/>
+   <rect x="30" y="47" width="88" height="66" rx="4" fill="#fff" stroke="#172e50" stroke-width="5"/>
+   <text x="74" y="96" text-anchor="middle" font-size="38" font-weight="900" fill="#142b52">100</text>
+   <text x="353" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="58" font-style="italic" font-weight="900" fill="#ed7428">STANLEY</text>
+   <text x="353" y="109" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" font-style="italic" fill="#17386d">TEAM KUNIMITSU</text>
+   <path d="M468 8L600 30L535 95L452 75Z" fill="#14386f"/>
+  <path d="M12 180L230 180L250 205L20 205Z" fill="#102d57"/>
+  <path d="M270 180L588 180L572 205L286 205Z" fill="#f27b24"/>
+  <g transform="translate(15 214)">
+    <rect width="230" height="158" rx="8" fill="#bfc8d0" stroke="#102d57" stroke-width="3"/>
+    <path d="M0 0H58L0 158Z" fill="#102d57"/>
+    <path d="M230 0H170L230 158Z" fill="#102d57"/>
+    <path d="M0 118L230 45V62L0 142Z" fill="#f27b24"/>
+    <path d="M0 137L230 64V78L0 158Z" fill="#f3f4f3" opacity=".9"/>
+    <rect x="83" y="28" width="65" height="57" rx="4" fill="#f3f4f3" stroke="#102d57" stroke-width="3"/>
+    <text x="115" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="900" fill="#102d57">100</text>
+    <text x="115" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#e96c20">STANLEY</text>
+    <text x="115" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" fill="#14366b">TEAM KUNIMITSU</text>
+  </g>
+  <g transform="translate(265 214)">
+    <rect width="155" height="158" rx="8" fill="#bfc8d0" stroke="#102d57" stroke-width="3"/>
+    <path d="M0 0H155L128 158H27Z" fill="#f27b24" opacity=".85"/>
+    <path d="M0 0H22L0 95Z" fill="#102d57"/>
+    <path d="M155 0H133L155 95Z" fill="#102d57"/>
+    <text x="77" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="900" fill="#f3f4f3">100</text>
+    <text x="77" y="126" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#102d57">HONDA</text>
+  </g>
+  <g transform="translate(435 214)">
+    <rect width="150" height="158" rx="8" fill="#bfc8d0" stroke="#102d57" stroke-width="3"/>
+    <path d="M0 0H150L120 158H30Z" fill="#102d57"/>
+    <path d="M0 0H18L0 110Z" fill="#f27b24"/>
+    <path d="M150 0H132L150 110Z" fill="#f27b24"/>
+    <text x="75" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="32" font-weight="900" fill="#f3f4f3">100</text>
+    <text x="75" y="123" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#f3f4f3">HRC</text>
+  </g>
+  <g transform="translate(15 382)">
+    <rect width="230" height="50" rx="4" fill="#102d57"/>
+    <path d="M0 0H80L30 50H0Z" fill="#f27b24"/>
+    <text x="126" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-style="italic" font-weight="900" fill="#f3f4f3">STANLEY</text>
+  </g>
+  <g transform="translate(263 382)">
+    <rect width="322" height="50" rx="4" fill="#bfc8d0" stroke="#102d57" stroke-width="3"/>
+    <path d="M0 0H66L30 50H0Z" fill="#f27b24"/>
+    <path d="M322 0H266L300 50H322Z" fill="#102d57"/>
+    <text x="160" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#e96c20">HONDA  •  GT500  •  100</text>
+  </g>
+ </g>
+<path d="M600 0V896M0 448H1200" stroke="#7c858e" stroke-width="1.5" opacity=".5"/>
+</svg>

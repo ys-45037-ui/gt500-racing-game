@@ -1255,7 +1255,8 @@
     }
   }
   function getWheelBuffer(car){
-    const key=String(car.id)+'|'+String(car.accent||'#c5cbd0');
+    // Wheel, rotor and spoke geometry is identical across the grid; keep one GPU copy.
+    const key='shared-gt500-wheel';
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
     // Slick tyre carcass, stepped sidewall, metallic barrel, brake disc and ten-spoke rim.
@@ -1412,7 +1413,8 @@
     return m;
   }
   function getBrakeLightBuffer(car){
-    const key=String(car.id)+'|'+String(car.accent||'#d6dce0');
+    // Brake lamp geometry uses the same fixed LED palette for every entry.
+    const key='shared-gt500-brake-lights';
     if(brakeLightBuffers.has(key))return brakeLightBuffers.get(key);
     const d=[];
     // Two LED brake clusters sit on the rear fascia and brighten independently of the livery.
@@ -1801,6 +1803,35 @@
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
+  }
+  function prepareCars(list=window.GT500Cars||[],driverCar=null){
+    if(!gl||gl.isContextLost?.())return Promise.resolve(false);
+    const cars=Array.isArray(list)?list.filter(Boolean):[];
+    if(cars.length){
+      getWheelBuffer(cars[0]);
+      getBrakeLightBuffer(cars[0]);
+    }
+    if(driverCar){
+      getCockpitBuffer(driverCar);
+      getSteeringWheelBuffer(driverCar);
+    }
+    const pending=cars.filter(car=>{
+      const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;
+      return !carBuffers.has(key);
+    });
+    if(!pending.length)return Promise.resolve(true);
+    return new Promise((resolve,reject)=>{
+      let index=0;
+      const prepareNext=()=>{
+        try{
+          if(gl.isContextLost?.())throw new Error('車両準備中にWebGLコンテキストが失われました');
+          getCarBuffer(pending[index++]);
+          if(index<pending.length)requestAnimationFrame(prepareNext);
+          else resolve(true);
+        }catch(error){reject(error);}
+      };
+      requestAnimationFrame(prepareNext);
+    });
   }
   const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','regionalScenery'];
   function clearGlErrors(){
@@ -2695,5 +2726,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

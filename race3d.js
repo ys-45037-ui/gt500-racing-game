@@ -2637,10 +2637,10 @@
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     
     }
-    let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
+    let sideLivery=null,nissanLowerSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
       const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.16,zMin=-2.43,zMax=2.49;
-      sideLivery=[-1,1].map(side=>{
+      const buildSideLivery=yLimit=>[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
         for(let row=0;row<rows;row++){
@@ -2650,15 +2650,14 @@
             // floating above the short nose or clipping into the roof line.
             const profile=bodyProfileAt(z);
             const fullSideTop=Math.max(yMin+.20,profile.top-.035);
-            // For Nissan Z, keep the artwork strictly below the door crease.
-            // Supra image-wrap geometry remains unchanged.
-            const yMax=isNissan?Math.min(.50,fullSideTop):fullSideTop;
+            // Keep a separate, precisely bounded lower strip for the new side artwork.
+            const yMax=yLimit===null?fullSideTop:Math.min(yLimit,fullSideTop);
             const y=yMin+(yMax-yMin)*row/(rows-1);
             const surface=sideSkinX(z,y),epsilon=.003;
             const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
             const dxDz=(sideSkinX(z+epsilon,y)-sideSkinX(z-epsilon,y))/(2*epsilon);
-            // Offset along the true outward surface normal so the enlarged artwork
-            // stays visibly on the outside of the rolled fender and shoulder.
+            // Offset along the true outward surface normal so the artwork stays on the
+            // outside of the rolled fender and shoulder.
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
@@ -2670,6 +2669,9 @@
         }
         return points;
       });
+      // Restore the full-height side wrap, then overlay a separate lower band on Nissan Z.
+      sideLivery=buildSideLivery(null);
+      if(isNissan)nissanLowerSideLivery=buildSideLivery(.50);
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
         const points=new Float32Array(rowCount*colCount*3);let cursor=0;
         for(let row=0;row<rowCount;row++){
@@ -2699,7 +2701,7 @@
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -3295,7 +3297,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-front-lower-only-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-upper-wrap-restored-lower-front-custom-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3396,12 +3398,20 @@
           (teamX+x0)/1200,1-(teamY+y1)/896,
           (teamX+x1)/1200,1-(teamY+y0)/896
         ];
-        // Only the two lower side strips are wrapped on Nissan Z; upper door,
-        // hood, roof, deck and rear body remain untouched.
-        drawLiverySide(mesh.sideLivery[0],crop(14,40,586,80),true);
-        drawLiverySide(mesh.sideLivery[1],crop(14,154,586,194),false);
-        // A narrow, logo-led strip follows only the painted lower front bumper margin.
+        // Restore the earlier full team wrap on the upper sides, hood, roof and rear deck.
+        drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
+        drawLiverySide(mesh.sideLivery[1],crop(14,114,586,221),false);
+        drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
+        drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
+        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
+        if(mesh.nissanLowerSideLivery){
+          drawLiverySide(mesh.nissanLowerSideLivery[0],crop(14,40,586,80),true);
+          drawLiverySide(mesh.nissanLowerSideLivery[1],crop(14,154,586,194),false);
+        }
+        // Keep the newly designed strip limited to the lower front bumper margin.
         drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,393));
+        // Restore the previous rear-end team panel as part of the full-body wrap.
+        drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];

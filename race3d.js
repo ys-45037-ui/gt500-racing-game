@@ -459,9 +459,13 @@
       // Align the pit frontage with the main straight and keep the entire complex well outside the circuit.
       const axisStart=at(430,1,half+78).road,axisEnd=at(800,1,half+78).road;
       const axisLen=Math.hypot(axisEnd[0]-axisStart[0],axisEnd[2]-axisStart[2])||1;
-      pit.forward=[(axisEnd[0]-axisStart[0])/axisLen,(axisEnd[2]-axisStart[2])/axisLen];
+      const straightForward=[(axisEnd[0]-axisStart[0])/axisLen,(axisEnd[2]-axisStart[2])/axisLen];
+      const straightRight=[straightForward[1],-straightForward[0]];
+      // Turn the Motegi pit complex 18 degrees outward, away from the circuit.
+      const pitAngle=0.314,co=Math.cos(pitAngle),si=Math.sin(pitAngle);
+      pit.forward=[straightForward[0]*co+straightRight[0]*si,straightForward[1]*co+straightRight[1]*si];
       pit.right=[pit.forward[1],-pit.forward[0]];
-      pit.pos=[pit.road[0]+pit.right[0]*(half+78),pit.y,pit.road[2]+pit.right[1]*(half+78)];
+      pit.pos=[pit.road[0]+straightRight[0]*(half+78),pit.y,pit.road[2]+straightRight[1]*(half+78)];
       // Keep the pit complex and garage frontage far beyond the track edge, parallel to the main straight.
       orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');

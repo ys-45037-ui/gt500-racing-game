@@ -1518,7 +1518,7 @@
       const t=Math.max(0,Math.min(1,(y-rollY)/Math.max(.001,p.top-rollY)));
       return upperSide+(p.tw*.5-upperSide)*t;
     };
-    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceOffset=.018)=>{
+    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceOffset=.085)=>{
       // Project each glyph onto the actual body cross-section, with adjustable
       // height above the paint for the contrasting outline layer.
       vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth,
@@ -1983,8 +1983,8 @@
       const mainLogoColor=car.logoColor||primaryInk;
       const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
       const logoOutline=baseLuma>.47?decalDark:decalLight;
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.086,logoOutline,2.72,.034);
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.078,mainLogoColor,2.64,.018);
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.086,logoOutline,2.72,.125);
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.078,mainLogoColor,2.64,.095);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
       sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
       sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
@@ -2110,8 +2110,7 @@
         [.48,.39,noseFace+.09],[-.48,.39,noseFace+.09],parseHex('#05090d'));
       for(let slat=0;slat<7;slat++)boxData(data,[-.48+slat*.16,.49,noseFace+.15],[.018,.16,.02],'#748188');
     }
-    boxData(data,[0,.47,noseFace+.105],[.96,.18,.12],decalDark);
-    frontFaceText(0,.47,noseFace+.17,manufacturerMark,.040,decalLight,1.06);
+    // No raised manufacturer logo plate on the nose; keep the front fascia clean.
     // Separate rear fascia, tail lamps and diffuser, beyond the rear body cap.
     const tailFace=rearZ-.05;
     boxData(data,[0,.545,tailFace],[1.92,.43,.14],'#10161c');

@@ -612,7 +612,7 @@
       const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
       for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
         const z0=centerZ-fullWidth/2+(k*6+col)*cell,z1=z0+cell*.88;
-        const y0=centerY+(3-row)*cell,y1=y0+cell*.88,x=side*1.012;
+        const y0=centerY+(3-row)*cell,y1=y0+cell*.88,x=side*1.035;
         const p1=[x,y0,z0],p2=[x,y0,z1],p3=[x,y1,z1],p4=[x,y1,z0];
         if(side>0)pushQuad(data,p4,p3,p2,p1,parseHex(color));else pushQuad(data,p1,p2,p3,p4,parseHex(color));
       }
@@ -668,8 +668,8 @@
     }
     boxData(data,[0,1.055,.38],[.22,.025,1.75],car.accent);
     boxData(data,[0,1.058,.38],[.075,.028,1.65],car.secondary||'#20262d');
-    bitmapText(data,[0,1.065,1.18],[1,0],String(car.logo||''),.085,'#111820',1);
-    bitmapText(data,[0,1.265,-.02],[1,0],String(car.no||''),.13,'#f7f5ee',1);
+    bitmapText(data,[0,1.075,1.18],[1,0],String(car.logo||''),.085,'#111820',1);
+    bitmapText(data,[0,1.28,-.02],[1,0],String(car.no||''),.13,'#f7f5ee',1);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.
     if(isHonda)boxData(data,[0,.47,2.12],[1.42,.20,.20],'#111820');
     else if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');

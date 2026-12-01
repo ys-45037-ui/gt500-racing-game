@@ -162,6 +162,7 @@ function setMode(next){
     online:'オンライン対戦：ルーム接続後、ホストがレースを開始します。'
   };
   $('launch-note').textContent=notes[mode]||notes.ai;
+  $('ai-level').disabled=mode==='timeattack';
   $('launch-race').disabled=mode==='online'&&(!room||!isHost);
 }
 $('ai-mode-card').addEventListener('click',()=>setMode('ai'));

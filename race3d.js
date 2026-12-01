@@ -188,13 +188,13 @@
         mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x),f.y);
     }
     void main(){
-      vec2 p=(vUv-0.5)*2.0;
+      vec2 p=(vUv-vec2(0.5))*2.0;
       float radius=length(p);
       float softEdge=1.0-smoothstep(0.24,1.0,radius);
       float irregular=0.78+0.22*noise21(vUv*5.8+vec2(uTime*.13,uTime*.07));
       float alpha=softEdge*irregular*vColor.a;
       if(alpha<0.008)discard;
-      vec3 cloud=vColor.rgb*(0.92+noise21(vUv*8.0+uTime*.08)*0.12);
+      vec3 cloud=vColor.rgb*(0.92+noise21(vUv*8.0+vec2(uTime*.08))*0.12);
       gl_FragColor=vec4(cloud,alpha);
     }
   `;

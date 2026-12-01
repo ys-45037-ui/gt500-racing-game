@@ -248,7 +248,7 @@ async function startRace(fromOnline){
     }
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
-    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
       offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
@@ -553,9 +553,18 @@ function updatePlayer(dt){
     const speedNow=Math.hypot(p.vx,p.vz);
     const previousSpeed=speedNow;
     p.controls={throttle:inp.gas?1:0,brake:inp.brake?1:0,steer,handbrake:inp.hand?1:0};
-    // Limit cornering yaw by a tire-grip estimate instead of rotating the car at an arbitrary rate.
+    // Tire temperature and wear gently alter the available grip: cold/hot or worn
+    // tires need more care, while a warmed tire remains responsive.
+    const tireTemp=Number.isFinite(p.tireTemp)?p.tireTemp:70;
+    const tireWear=Math.max(0,Math.min(1,Number(p.tireWear)||0));
+    const tireTempPenalty=Math.max(0,Math.abs(tireTemp-88)-7);
+    const tireTempGrip=Math.max(.82,1-tireTempPenalty*.0032);
+    const tireWearGrip=Math.max(.78,1-tireWear*.38);
+    const tireGrip=tireTempGrip*tireWearGrip;
+    p.tireGrip=tireGrip;
+    // Limit cornering yaw by tire grip instead of rotating the car at an arbitrary rate.
     const lowSpeedAssist=1+.08*Math.max(0,1-speedNow/38);
-    const yawLimit=Math.min(.97,(3.575*9.81)/Math.max(12,speedNow))*lowSpeedAssist;
+    const yawLimit=Math.min(.97,(3.575*9.81)/Math.max(12,speedNow))*lowSpeedAssist*tireGrip;
     const yawRate=steer*yawLimit*(inp.hand?1.35:1);
     p.yawRate=yawRate;
     p.headingWorld+=yawRate*dt;
@@ -574,8 +583,17 @@ function updatePlayer(dt){
     const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
+    const slipAngle=Math.atan2(Math.abs(lateral),Math.max(8,Math.abs(forward)));
+    const targetTireTemp=Math.max(42,Math.min(118,
+      64+Math.min(24,speedNow*.23)+Math.min(24,slipAngle*105)
+      +(inp.brake?4:0)+(inp.hand?6:0)-(offBefore>0?14:0)
+    ));
+    p.tireTemp=tireTemp+(targetTireTemp-tireTemp)*Math.min(1,dt*.055);
+    const wearRate=dt*(.000022+slipAngle*.00042+(offBefore>0?.00035:0)
+      +(inp.hand?.00060:0)+(inp.brake&&speedNow>60?.00012:0));
+    p.tireWear=Math.min(1,tireWear+wearRate);
     // Asphalt grips strongly; gravel lets the rear slide and needs more steering correction.
-    const lateralGrip=(offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2)*(inp.hand?.48:1);
+    const lateralGrip=(offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2)*(inp.hand?.48:1)*tireGrip;
     lateral*=Math.exp(-lateralGrip*dt);
     p.vx=sn*forward+cs*lateral;
     p.vz=cs*forward-sn*lateral;
@@ -736,11 +754,21 @@ function drawCockpitOverlay(enabled,player){
   ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('DRIVER VIEW',w*.035,h*.075);
   cockpitOverlayReady=true;
 }
-function updateRaceTelemetry(kmh,gear,rpmRatio){
+function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
   $('hud-speed-value').textContent=kmh;
   $('hud-gear-value').textContent=gear;
   $('hud-rpm-fill').style.width=(12+rpmRatio*88)+'%';
   $('hud-rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
+  const temp=Number.isFinite(Number(tireTemp))?Number(tireTemp):70;
+  const wear=Math.max(0,Math.min(1,Number(tireWear)||0));
+  const tireValue=$('hud-tyre-value'),tireFill=$('hud-tyre-fill'),wearValue=$('hud-tyre-wear');
+  if(tireValue)tireValue.textContent=Math.round(temp)+'°C';
+  if(tireFill){
+    tireFill.style.width=(Math.max(0,Math.min(100,(temp-45)/65*100)))+'%';
+    tireFill.classList.toggle('tyre-cold',temp<72);
+    tireFill.classList.toggle('tyre-hot',temp>108);
+  }
+  if(wearValue)wearValue.textContent=Math.round(wear*100)+'%';
 }
 let lastRaceHudUpdate=0;
 function drawRace(){
@@ -762,7 +790,7 @@ function drawRace(){
       const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
       $('gear-value').textContent=gear;
       $('rpm-fill').style.width=(12+rpmRatio*88)+'%';
-      updateRaceTelemetry(kmh,gear,rpmRatio);
+      updateRaceTelemetry(kmh,gear,rpmRatio,p.tireTemp,p.tireWear);
       $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
     }
     drawTrackMiniMap();
@@ -783,7 +811,7 @@ function drawRace(){
   ctx.restore();
   // Small track minimap indicator.
   const pos=sampleAt(game.track,p.progress);ctx.save();ctx.fillStyle='#14202b';ctx.fillRect(14,14,190,115);ctx.globalAlpha=.8;ctx.translate(20,20);ctx.scale(.14,.14);const miniPts=game.track.points.map(([x,y])=>[x*1200,y*720]);ctx.beginPath();miniPts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#899a8d';ctx.lineWidth=24;ctx.stroke();ctx.fillStyle='#ff514d';ctx.beginPath();ctx.arc(pos.x,pos.y,17,0,Math.PI*2);ctx.fill();ctx.restore();
-  const kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;updateRaceHud();$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55);drawTrackMiniMap();
+  const kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;updateRaceHud();$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55,p.tireTemp,p.tireWear);drawTrackMiniMap();
 }
 let lastBroadcast=0;
 let adaptiveRenderScale=1;

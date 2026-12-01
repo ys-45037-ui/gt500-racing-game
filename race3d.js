@@ -20,7 +20,7 @@
   const skidMarkSegments=[];
   let skidMarkLast=[null,null],skidMarkBuffer=null,skidMarkUploadAt=0,skidMarkVertexCount=0,skidMarkGpuAllocated=false;
   const skidMarkUploadData=new Float32Array(1500*6*10);
-  let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0;
+  let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0, cameraFrameTime = 0;
 
   const VERT = `
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
@@ -129,8 +129,13 @@
       vec3 reflectedDirection=reflect(-v,n);
       float reflectionHeight=clamp(reflectedDirection.y*0.5+0.5,0.0,1.0);
       vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),reflectionHeight);
-      vec3 environmentSpecular=environmentTint*F*(0.18+0.48*(1.0-roughness));
-      vec3 color=ambient+direct+environmentSpecular+clearcoat;
+      // Broad sky reflections and a restrained grazing-angle Fresnel response give the
+      // painted bodywork more depth without adding another texture or render pass.
+      float viewFresnel=pow(1.0-ndv,5.0);
+      vec3 environmentSpecular=environmentTint*F*(0.24+0.62*(1.0-roughness));
+      vec3 edgeReflection=environmentTint*mix(vec3(0.018),albedo*0.20,metalness)
+        *viewFresnel*(0.22+0.38*(1.0-roughness));
+      vec3 color=ambient+direct+environmentSpecular+edgeReflection+clearcoat;
       // Very fine metallic flakes catch the sun only at grazing specular angles.
       float flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
       float flakeHighlight=pow(max(dot(reflect(-l,n),v),0.0),36.0);
@@ -2331,17 +2336,46 @@
         const roadLift=currentCourse.id==='motegi'?.85:.48;
         eye=[px+fx*.22,playerY+roadLift+1.62,pz+fz*.22];
         target=[px+fx*54,playerY+roadLift+1.12,pz+fz*54];
-        fogNear=55;fogFar=760;fov=76;
+        fogNear=55;fogFar=760;fov=76+speedRatio*1.4;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
         eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
-        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
+        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
       }
     }
-    // Keep the horizon level while steering; do not roll the camera with chassis slip.
+    // A small suspension/head response communicates braking, acceleration and surface texture.
+    // Camera roll remains locked to the horizon so steering never tilts the whole image.
+    const cameraNow=performance.now();
+    const cameraDelta=cameraFrameTime?Math.min(.08,Math.max(0,(cameraNow-cameraFrameTime)/1000)):1/60;
+    cameraFrameTime=cameraNow;
+    if(cameraMode!=='overview'){
+      const accel=clamp(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=clamp(-accel/18,0,1);
+      const powerSquat=clamp(accel/12,0,1);
+      const vibration=(.0025+speedRatio*.0065+clamp(p.offTrack,0,1)*.018)
+        *(Math.sin(cameraNow*.038)+Math.sin(cameraNow*.067)*.28);
+      const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
+      const lateralLoad=clamp((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
+      const lateralShift=-lateralLoad*.11;
+      eye[0]+=rightX*lateralShift-Math.sin(playerYaw)*accel*.003;
+      eye[2]+=rightZ*lateralShift-Math.cos(playerYaw)*accel*.003;
+      eye[1]+=vibration-brakeDive*.045+powerSquat*.022;
+      target[1]+=vibration*.55-brakeDive*.018+powerSquat*.009;
+    }
+    // Exponential smoothing is frame-rate independent, so camera response feels consistent
+    // on both 60 Hz integrated GPUs and high-refresh displays.
     const cameraUp=[0,1,0];
-    if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
-    else {const follow=cameraMode==='driver'?.24:.16;for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;}}
+    if(!cameraSmooth || lastCameraMode!==cameraMode){
+      cameraSmooth={eye:eye.slice(),target:target.slice()};
+      lastCameraMode=cameraMode;
+    }else{
+      const followTime=cameraMode==='driver'?.085:.125;
+      const follow=1-Math.exp(-cameraDelta/followTime);
+      for(let i=0;i<3;i++){
+        cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;
+        cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;
+      }
+    }
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // Procedural daylight sky: layered atmospheric gradient, soft cloud field and sun glow.

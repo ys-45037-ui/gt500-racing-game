@@ -128,23 +128,88 @@
     }
   }
   function buildTrackDetails(course){
-    const pts=course.path,n=pts.length,half=course.width*(course.id==='motegi'?.49:.42);
+    const pts=course.path,n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:.48,data=[];
     const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
     let travelled=0;
     const offset=(p,dx,dz,distance)=>[p[0]+dx*distance,p[1]+lift+.035,p[2]+dz*distance];
     for(let i=0;i<n;i++){
-      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]),h2=Math.atan2(dz,dx);
+      const turn=Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));
+      const curvature=turn/Math.max(1,(len+Math.hypot(a[0]-prev[0],a[2]-prev[2]))*.5);
       const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
       for(const side of [-1,1]){
-        const innerA=offset(a,rx*side,rz*side,half-.14),innerB=offset(b,rx*side,rz*side,half-.14);
-        const outerA=offset(a,rx*side,rz*side,half+.72),outerB=offset(b,rx*side,rz*side,half+.72);
-        pushQuad(data,innerA,innerB,outerB,outerA,color);
+        // Continuous painted edge line, with red/white rumble strips restricted to corner sections.
+        if(curvature>.004){
+          const innerA=offset(a,rx*side,rz*side,half-.14),innerB=offset(b,rx*side,rz*side,half-.14);
+          const outerA=offset(a,rx*side,rz*side,half+.72),outerB=offset(b,rx*side,rz*side,half+.72);
+          pushQuad(data,innerA,innerB,outerB,outerA,color);
+        }
         const lineA=offset(a,rx*side,rz*side,half-.28),lineB=offset(b,rx*side,rz*side,half-.28);
         const lineA2=offset(a,rx*side,rz*side,half-.17),lineB2=offset(b,rx*side,rz*side,half-.17);
         pushQuad(data,lineA,lineB,lineB2,lineA2,line);
       }
       travelled+=len;
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
+  function buildFujiBrakingBoards(course){
+    if(course.id!=='fuji')return null;
+    const pts=course.path,n=pts.length,total=course.length,dist=[0],curvature=[];
+    for(let i=0;i<n;i++){
+      const a=pts[i],b=pts[(i+1)%n];
+      dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));
+      const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
+      const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]),h2=Math.atan2(next[0]-a[0],next[2]-a[2]);
+      const turn=Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));
+      const span=(Math.hypot(a[0]-prev[0],a[2]-prev[2])+Math.hypot(next[0]-a[0],next[2]-a[2]))*.5;
+      curvature.push(turn/Math.max(1,span));
+    }
+    const peaks=[];
+    for(let i=0;i<n;i++)if(curvature[i]>.018&&curvature[i]>=curvature[(i+n-1)%n]&&curvature[i]>=curvature[(i+1)%n])peaks.push({i,d:dist[i],c:curvature[i]});
+    peaks.sort((a,b)=>b.c-a.c);
+    const corners=[];
+    for(const peak of peaks){
+      if(corners.every(p=>Math.min(Math.abs(p.d-peak.d),total-Math.abs(p.d-peak.d))>180))corners.push(peak);
+    }
+    const data=[],black=parseHex('#141b20'),white=parseHex('#f4f4e9');
+    const rect=(center,right,lateral,y,w,h,color)=>{
+      const at=(u,v)=>[center[0]+right[0]*u,y+v,center[2]+right[1]*u];
+      pushQuad(data,at(lateral-w*.5,-h*.5),at(lateral+w*.5,-h*.5),at(lateral+w*.5,h*.5),at(lateral-w*.5,h*.5),color);
+    };
+    const digits={
+      0:['a','b','c','d','e','f'],1:['b','c'],5:['a','f','g','c','d']
+    };
+    const drawDigit=(center,right,cx,baseY,digit)=>{
+      const w=.34,h=.62,t=.052,mid=baseY+h*.5;
+      const segs={
+        a:[cx,mid+h*.5-t*.5,w,t],g:[cx,mid,w,t],d:[cx,mid-h*.5+t*.5,w,t],
+        f:[cx-w*.5+t*.5,mid+h*.25,t,h*.5],b:[cx+w*.5-t*.5,mid+h*.25,t,h*.5],
+        e:[cx-w*.5+t*.5,mid-h*.25,t,h*.5],c:[cx+w*.5-t*.5,mid-h*.25,t,h*.5]
+      };
+      for(const name of digits[digit]||[])rect(center,right,segs[name][0],segs[name][1],segs[name][2],segs[name][3],white);
+    };
+    for(const corner of corners)for(const marker of [150,100,50]){
+      const wanted=(corner.d-marker+total)%total;
+      let lo=0,hi=n;while(lo+1<hi){const m=(lo+hi)>>1;if(dist[m]<=wanted)lo=m;else hi=m;}
+      const a=pts[lo],b=pts[(lo+1)%n],t=(wanted-dist[lo])/Math.max(.001,dist[lo+1]-dist[lo]);
+      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,tx=dx/len,tz=dz/len;
+      const right=[tz,-tx],outside=[-tz,tx],offset=course.width*.5+6.2;
+      const center=[x+outside[0]*offset,y,z+outside[1]*offset];
+      // Two supports and a black sign face, all tied to the local track elevation.
+      for(const side of [-.72,.72]){
+        const px=center[0]+right[0]*side,pz=center[2]+right[1]*side;
+        boxData(data,[px,y+1.25,pz],[.11,2.5,.11],'#7b858b');
+      }
+      const faceY=y+2.18;
+      rect(center,right,0,faceY,.1,1.0,black);
+      const value=String(marker),start=-(value.length*.34+(value.length-1)*.10)*.5+.17;
+      for(let k=0;k<value.length;k++)drawDigit(center,right,start+k*.44,y+1.88,Number(value[k]));
     }
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
@@ -275,7 +340,7 @@
     cache.set(id,c);currentCourse=c;uploadCourse();return c;
   }
   function buildRoadOverlay(course){
-    const pts=course.path,n=pts.length,halfWidth=course.width*(course.id==='motegi'?.49:.42),lift=course.id==='motegi'?.85:.48;
+    const pts=course.path,n=pts.length,halfWidth=course.width*.5,lift=course.id==='motegi'?.85:.48;
     const data=[],color=[.27,.29,.31,1];
     const edges=pts.map((p,i)=>{
       const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
@@ -305,6 +370,7 @@
     if(!currentCourse.outerBarrier)currentCourse.outerBarrier=buildOuterBarrier(currentCourse);
     if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
     if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
+    if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
     cameraSmooth=null;lastCameraMode='';
   }
   function sampleAt(progress) {
@@ -394,6 +460,11 @@
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.trackDetails.count);
       gl.enable(gl.DEPTH_TEST);
+    }
+    if(currentCourse.brakingBoards){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.brakingBoards.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}

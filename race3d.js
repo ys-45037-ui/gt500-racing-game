@@ -3383,7 +3383,7 @@
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
         drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
-        drawLiveryPanel([[-.70,.76,2.462],[.70,.76,2.462],[.70,.29,2.462],[-.70,.29,2.462]],crop(15,378,245,440));
+        drawLiveryPanel([[-.70,.66,2.462],[.70,.66,2.462],[.70,.25,2.462],[-.70,.25,2.462]],crop(15,378,245,440));
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],

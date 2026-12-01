@@ -1933,6 +1933,7 @@
     const isToyota=maker==='toyota'||model.includes('supra');
     const isNissan=maker==='nissan'||model.includes('nissan')||model.includes('z nismo');
     const isHonda=maker==='honda'||model.includes('civic');
+    const isArta=isHonda&&String(car.no||'')==='8';
     const nissanTeamBodyColors={'3':'#087c70','12':'#0752ad','23':'#c51d2b','24':'#08458f'};
     const nissanTeamBodyColor=nissanTeamBodyColors[String(car.no||'')];
     const useNissanTeamBody=isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||''));
@@ -1951,7 +1952,17 @@
       ||(isHonda&&HONDA_CIVIC_LIVERY_NUMBERS.has(String(car.no||'')));
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
-    const bodySections=isHonda ? [
+    const bodySections=isArta ? [
+      // ARTA #8: slightly broader wheel shoulders, squarer front and fuller rear haunches.
+      {z:2.46,w:1.36,tw:.74,bottom:.14,shoulder:.58,top:.75},
+      {z:2.08,w:1.70,tw:1.09,bottom:.14,shoulder:.72,top:.90},
+      {z:1.35,w:2.02,tw:1.38,bottom:.14,shoulder:.87,top:1.07},
+      {z:.55,w:2.10,tw:1.49,bottom:.14,shoulder:.90,top:1.10},
+      {z:-.72,w:2.13,tw:1.50,bottom:.14,shoulder:.90,top:1.10},
+      {z:-1.55,w:2.09,tw:1.44,bottom:.15,shoulder:.87,top:1.06},
+      {z:-2.12,w:1.86,tw:1.22,bottom:.16,shoulder:.78,top:.98},
+      {z:-2.42,w:1.42,tw:.90,bottom:.16,shoulder:.65,top:.85}
+    ] : isHonda ? [
       {z:2.46,w:1.32,tw:.72,bottom:.14,shoulder:.56,top:.73},
       {z:2.08,w:1.65,tw:1.05,bottom:.14,shoulder:.70,top:.88},
       {z:1.35,w:1.96,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
@@ -2196,6 +2207,16 @@
         pushQuad(data,[side*.88,.81,-.92],[side*1.00,.80,-.92],[side*1.05,.99,-1.75],[side*.91,1.00,-1.75],car.color);
         boxData(data,[side*1.015,.57,-.34],[.055,.34,.72],'#151c22');
         for(let vent=0;vent<4;vent++)boxData(data,[side*1.048,.60,-.57+vent*.15],[.025,.035,.10],'#9aa8ac');
+        if(isArta){
+          // Five compact extractor slots sit over the front arch, following its shoulder.
+          for(let vent=0;vent<5;vent++){
+            const z=1.12+vent*.105;
+            boxData(data,[side*1.018,.865,z],[.026,.018,.065],'#111318');
+          }
+          // A narrow red blade traces the rear wheel shoulder without adding a bulky pod.
+          pushQuad(data,[side*.99,.87,-1.04],[side*1.045,.88,-1.04],
+            [side*1.035,.91,-1.78],[side*.98,.90,-1.78],parseHex('#d82017'));
+        }
         // Extended gloss-black side skirt with red Type-R lower pinstripe.
         boxData(data,[side*.98,.22,-.05],[.10,.17,2.65],'#111820');
         boxData(data,[side*1.035,.145,-.05],[.025,.025,2.62],'#c63a42');

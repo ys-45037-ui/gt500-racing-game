@@ -852,7 +852,7 @@
           orientedBox(data,seatPos,[.78,.22,1.05],forward,seatColor);
           const backPos=[seatPos[0]+right[0]*side*.37,seatPos[1]+.22,seatPos[2]+right[1]*side*.37];
           orientedBox(data,backPos,[.10,.38,.96],forward,'#40505a');
-          spectatorFigure(data,seatPos,forward,right,side,seat+row*seatCount+Math.floor(distance*3));
+          spectatorFigure(data,seatPos,forward,right,side,seat+row*seatCount+Math.floor(d*3));
         }
       }
       const roofCenter=[c[0]+right[0]*side*5,p.y+(isMotegi?5.6:7.3),c[2]+right[1]*side*5];

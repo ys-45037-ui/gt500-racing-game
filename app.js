@@ -555,6 +555,24 @@ function updatePlayer(dt){
     const speedNow=Math.hypot(p.vx,p.vz);
     const previousSpeed=speedNow;
     p.controls={throttle:inp.gas?1:0,brake:inp.brake?1:0,steer,handbrake:inp.hand?1:0};
+    // Drafting is strongest in the wake of a car directly ahead and fades with
+    // distance or lateral offset. Include fresh online cars as well as AI traffic.
+    let draftFactor=0;
+    const trackLength=window.GT500Race3D.length;
+    const considerDraft=other=>{
+      if(!other||!Number.isFinite(Number(other.progress)))return;
+      const gap=((Number(other.progress)-p.progress+1)%1)*trackLength;
+      if(gap<=3||gap>=28)return;
+      const laneGap=Math.abs((Number(other.lane)||0)-(Number(p.lane)||0));
+      if(laneGap>=5)return;
+      const strength=(1-(gap-3)/25)*(1-laneGap/5)*.085;
+      if(strength>draftFactor)draftFactor=strength;
+    };
+    for(const rival of game.ai||[])if(!rival.finish)considerDraft(rival);
+    const peerNow=performance.now();
+    for(const peer of peerStates.values())if(peerNow-(peer.received||0)<2500)considerDraft(peer);
+    p.draftStrength=draftFactor;
+    p.drafting=draftFactor>.015;
     // Tire temperature and wear gently alter the available grip: cold/hot or worn
     // tires need more care, while a warmed tire remains responsive.
     const tireTemp=Number.isFinite(p.tireTemp)?p.tireTemp:70;
@@ -577,10 +595,10 @@ function updatePlayer(dt){
     let forward=p.vx*sn+p.vz*cs;
     let lateral=p.vx*cs-p.vz*sn;
     const speedRatio=Math.min(1,speedNow/93);
-    const engine=inp.gas?11.2*p.car.speed*(1-.38*speedRatio):0;
+    const engine=inp.gas?11.2*p.car.speed*(1-.38*speedRatio)*(1+draftFactor):0;
     const braking=inp.brake?19.5:0;
     const handBrake=inp.hand?15:0;
-    const rollingDrag=.42+speedNow*.0028;
+    const rollingDrag=(.42+speedNow*.0028)*(1-draftFactor*.42);
     forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
 
     const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
@@ -795,6 +813,7 @@ function drawRace(){
       const kmh=Math.round(p.speed*3.6);
       $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
       updateRaceHud();
+      $('hud-draft-indicator')?.classList.toggle('active',!!p.drafting);
       $('time-value').textContent=formatTime(game.elapsed);
       $('speed-value').textContent=kmh;
       const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));

@@ -1823,6 +1823,9 @@
       const previous=currentCourse;
       disposeCourseGpuResources(previous);
       if(cache.get(previous.id)===previous)cache.delete(previous.id);
+      // Drop the previous full road buffer before allocating the next circuit.
+      if(courseBuffer&&gl){try{gl.deleteBuffer(courseBuffer);}catch{}}
+      courseBuffer=null;vertexCount=0;
     }
     currentCourse=nextCourse;
   }

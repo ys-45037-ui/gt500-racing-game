@@ -2691,7 +2691,7 @@
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
             // The ring sampler already provides 8 mm clearance; add a controlled 30–34 mm outer offset.
-            const offset=isNissan?.034:.030;
+            const offset=isNissan ? 0.034 : 0.030;
             points[cursor++]=surfacePoint[0]+nx*offset;
             points[cursor++]=surfacePoint[1]+ny*offset;
             points[cursor++]=surfacePoint[2]+nz*offset;

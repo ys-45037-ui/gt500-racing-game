@@ -1485,8 +1485,239 @@
     gl.uniformMatrix4fv(loc.model,false,steeringWheelMatrix(base,yaw,angle));
     gl.drawArrays(gl.TRIANGLES,0,wheel.count);
   }
+  function createLiveryShellRings(sections){
+    // Keep the paint surface on the exact same Catmull-Rom shell used by the body.
+    const values=sections.map(section=>[section.w,section.bottom,section.shoulder,section.tw,section.top,section.z]);
+    const sample=(p0,p1,p2,p3,t)=>{
+      const t2=t*t,t3=t2*t;
+      return p1.map((v,i)=>Math.max(-20,Math.min(20,.5*((2*v)+(-p0[i]+p2[i])*t
+        +(2*p0[i]-5*v+4*p2[i]-p3[i])*t2+(-p0[i]+3*v-3*p2[i]+p3[i])*t3))));
+    };
+    const dense=[];
+    for(let i=0;i<values.length-1;i++){
+      const p0=values[Math.max(0,i-1)],p1=values[i],p2=values[i+1],p3=values[Math.min(values.length-1,i+2)];
+      for(let j=0;j<12;j++)dense.push(sample(p0,p1,p2,p3,j/12));
+    }
+    dense.push(values[values.length-1]);
+    return dense.map(value=>{
+      const [w,bottom,shoulder,tw,top,z]=value;
+      const control=[
+        [-w*.5,bottom,z],[w*.5,bottom,z],[w*.5,shoulder,z],
+        [w*.5*.82,shoulder+(top-shoulder)*.56,z],[tw*.5,top,z],
+        [-tw*.5,top,z],[-w*.5*.82,shoulder+(top-shoulder)*.56,z],[-w*.5,shoulder,z]
+      ];
+      const smooth=[];
+      for(let k=0;k<control.length;k++){
+        const p0=control[(k+control.length-1)%control.length],p1=control[k];
+        const p2=control[(k+1)%control.length],p3=control[(k+2)%control.length];
+        for(let j=0;j<4;j++)smooth.push(sample(p0,p1,p2,p3,j/4));
+      }
+      return smooth;
+    });
+  }
+  function addAtlasTriangle(out,a,uvA,b,uvB,c,uvC){
+    out.push(a[0],a[1],a[2],uvA[0],uvA[1],
+      b[0],b[1],b[2],uvB[0],uvB[1],
+      c[0],c[1],c[2],uvC[0],uvC[1]);
+  }
+  function buildSupraAtlasSurface(bodySections,canopySections){
+    const out=[],sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
+      roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
+    const bodyRings=createLiveryShellRings(bodySections);
+    const canopyRings=createLiveryShellRings(canopySections);
+    const clamp01=value=>Math.max(0,Math.min(1,value));
+    const addQuad=(a,ua,b,ub,c,uc,d,ud)=>{
+      addAtlasTriangle(out,a,ua,b,ub,c,uc);
+      addAtlasTriangle(out,a,ua,c,uc,d,ud);
+    };
+    const sidePointUv=(point,side,k)=>{
+      const zT=clamp01((point[2]+1.82)/3.64);
+      const heightT=side>0?(k-4)/12:1-(k-20)/12;
+      const u=side>0
+        ?sideUV[0]+(sideUV[2]-sideUV[0])*zT
+        :sideUV[2]-(sideUV[2]-sideUV[0])*zT;
+      return [u,sideUV[1]+(sideUV[3]-sideUV[1])*clamp01(heightT)];
+    };
+    // The livery side strips replace the old floating 2D plates. Every paint
+    // triangle reuses the corresponding body-shell coordinates verbatim.
+    for(let i=0;i<bodyRings.length-1;i++){
+      for(const side of [-1,1]){
+        const first=side>0?4:20,last=side>0?16:32;
+        for(let k=first;k<last;k++){
+          const next=(k+1)%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
+            c=bodyRings[i+1][next],d=bodyRings[i][next];
+          const middleZ=(a[2]+b[2]+c[2]+d[2])*.25;
+          if(middleZ< -1.82||middleZ>1.82)continue;
+          addQuad(a,sidePointUv(a,side,k),b,sidePointUv(b,side,k),
+            c,sidePointUv(c,side,next),d,sidePointUv(d,side,next));
+        }
+      }
+    }
+    // Hood image follows the upper skin of the bonnet, not a separate flat plane.
+    const hoodAt=(point,profile)=>{
+      const xT=clamp01((point[0]/Math.max(.001,profile.tw*.5)+1)*.5);
+      const zT=clamp01((1.96-point[2])/(1.96-.72));
+      return [hoodUV[0]+(hoodUV[2]-hoodUV[0])*xT,
+        hoodUV[1]+(hoodUV[3]-hoodUV[1])*zT];
+    };
+    for(let i=0;i<bodyRings.length-1;i++){
+      const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
+      if(z<.72||z>1.96)continue;
+      for(let k=16;k<20;k++){
+        const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
+          c=bodyRings[i+1][next],d=bodyRings[i][next];
+        const profile=bodySections.reduce((best,item)=>Math.abs(item.z-z)<Math.abs(best.z-z)?item:best,bodySections[0]);
+        addQuad(a,hoodAt(a,profile),b,hoodAt(b,profile),c,hoodAt(c,profile),d,hoodAt(d,profile));
+      }
+    }
+    // Roof graphic sits on the canopy roof geometry; glazing remains separate.
+    const roofAt=(point,profile)=>{
+      const xT=clamp01((point[0]/Math.max(.001,profile.tw*.5)+1)*.5);
+      const zT=clamp01((.43-point[2])/(.43+.55));
+      return [roofUV[0]+(roofUV[2]-roofUV[0])*xT,
+        roofUV[1]+(roofUV[3]-roofUV[1])*zT];
+    };
+    for(let i=0;i<canopyRings.length-1;i++){
+      const z=(canopyRings[i][16][2]+canopyRings[i+1][16][2])*.5;
+      if(z<-.55||z>.43)continue;
+      const profile=canopySections.reduce((best,item)=>Math.abs(item.z-z)<Math.abs(best.z-z)?item:best,canopySections[0]);
+      for(let k=16;k<20;k++){
+        const next=k+1,a=canopyRings[i][k],b=canopyRings[i+1][k],
+          c=canopyRings[i+1][next],d=canopyRings[i][next];
+        addQuad(a,roofAt(a,profile),b,roofAt(b,profile),c,roofAt(c,profile),d,roofAt(d,profile));
+      }
+    }
+    const addCap=(ring,uvRect,reverse)=>{
+      const xs=ring.map(point=>point[0]),ys=ring.map(point=>point[1]);
+      const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+      const uv=point=>[
+        uvRect[0]+(uvRect[2]-uvRect[0])*clamp01((point[0]-minX)/Math.max(.001,maxX-minX)),
+        uvRect[1]+(uvRect[3]-uvRect[1])*clamp01((point[1]-minY)/Math.max(.001,maxY-minY))
+      ];
+      for(let k=1;k<ring.length-1;k++){
+        if(reverse)addAtlasTriangle(out,ring[0],uv(ring[0]),ring[k+1],uv(ring[k+1]),ring[k],uv(ring[k]));
+        else addAtlasTriangle(out,ring[0],uv(ring[0]),ring[k],uv(ring[k]),ring[k+1],uv(ring[k+1]));
+      }
+    };
+    // Front and rear fascia graphics conform to the real end-cap silhouettes.
+    addCap(bodyRings[0],frontUV,false);
+    addCap(bodyRings[bodyRings.length-1],rearUV,true);
+    return new Float32Array(out);
+  }
+  function buildSupraAtlasCarBuffer(car,key){
+    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
+      secondary=parseHex(car.secondary||'#20262d'),dark=parseHex('#10161c'),
+      glass=parseHex('#132633'),trim=parseHex('#283740');
+    // Dedicated Supra GT body profile: wider shoulders, a lower nose and a
+    // pronounced rear haunch. The paint and panels are generated from this shape.
+    const bodySections=[
+      {z:2.44,w:1.14,tw:.64,bottom:.15,shoulder:.53,top:.73},
+      {z:2.12,w:1.52,tw:.94,bottom:.14,shoulder:.68,top:.88},
+      {z:1.62,w:1.83,tw:1.20,bottom:.13,shoulder:.80,top:1.00},
+      {z:1.02,w:2.02,tw:1.39,bottom:.13,shoulder:.86,top:1.08},
+      {z:.35,w:2.09,tw:1.45,bottom:.13,shoulder:.89,top:1.10},
+      {z:-.55,w:2.10,tw:1.45,bottom:.13,shoulder:.89,top:1.09},
+      {z:-1.30,w:2.04,tw:1.36,bottom:.14,shoulder:.85,top:1.04},
+      {z:-1.88,w:1.91,tw:1.20,bottom:.15,shoulder:.79,top:.96},
+      {z:-2.22,w:1.66,tw:.96,bottom:.16,shoulder:.69,top:.86},
+      {z:-2.43,w:1.28,tw:.70,bottom:.17,shoulder:.55,top:.72}
+    ];
+    const canopySections=[
+      {z:1.02,w:1.08,tw:.72,bottom:.70,shoulder:.81,top:1.08},
+      {z:.50,w:1.14,tw:.95,bottom:.72,shoulder:.87,top:1.25},
+      {z:-.35,w:1.12,tw:.91,bottom:.71,shoulder:.84,top:1.23},
+      {z:-.91,w:1.18,tw:.80,bottom:.68,shoulder:.79,top:.99}
+    ];
+    sectionShell(data,bodySections,body);
+    sectionShell(data,canopySections,glass);
+    // Windscreen, side glazing and fastback rear glass are positioned in the
+    // same coordinate frame as the body and the image atlas.
+    pushQuad(data,[-.52,1.025,1.015],[.52,1.025,1.015],
+      [.43,1.205,.53],[-.43,1.205,.53],parseHex('#31505e'));
+    for(const side of [-1,1]){
+      const x=side*.845;
+      if(side>0)pushQuad(data,[x,.91,.49],[x,.91,-1.04],[x,1.12,-.91],[x,1.145,.53],trim);
+      else pushQuad(data,[x,.91,-1.04],[x,.91,.49],[x,1.145,.53],[x,1.12,-.91],trim);
+      // Satin-black A/B pillars define the glass aperture instead of covering the paint.
+      boxData(data,[side*.87,1.00,.48],[.055,.30,.12],'#111a21');
+      boxData(data,[side*.89,1.00,-.89],[.07,.30,.12],'#111a21');
+    }
+    pushQuad(data,[-.43,1.20,-.40],[.43,1.20,-.40],
+      [.59,.91,-1.80],[-.59,.91,-1.80],parseHex('#233d49'));
+    // Double-bubble roof ribs and short rear-deck transition.
+    for(const ridgeX of [-.235,.235]){
+      for(let segment=0;segment<8;segment++){
+        const z0=.43-segment*.11,z1=z0-.11;
+        const t0=segment/8,t1=(segment+1)/8;
+        const y0=1.245+.038*Math.sin(Math.PI*t0),y1=1.245+.038*Math.sin(Math.PI*t1);
+        pushQuad(data,[ridgeX-.105,y0,z0],[ridgeX+.105,y0,z0],
+          [ridgeX+.105,y1,z1],[ridgeX-.105,y1,z1],parseHex('#25333d'));
+      }
+    }
+    // Full-width front splitter, side skirts and a shaped rear diffuser.
+    boxData(data,[0,.16,2.22],[2.28,.10,.42],'#111820');
+    for(const side of [-1,1]){
+      boxData(data,[side*1.02,.205,-.08],[.13,.14,2.75],'#111820');
+      boxData(data,[side*1.065,.145,-.08],[.035,.025,2.58],car.accent);
+    }
+    boxData(data,[0,.16,-2.18],[1.96,.15,.44],'#111820');
+    for(const x of [-.86,-.58,-.29,0,.29,.58,.86]){
+      boxData(data,[x,.15,-2.14],[.045,.18,.48],x===0?car.accent:'#303b43');
+    }
+    // A properly aligned high GT wing: two mounts, a deep main plane and end plates.
+    const wingY=1.22;
+    boxData(data,[0,wingY,-2.23],[2.46,.10,.34],car.accent);
+    pushQuad(data,[-1.19,wingY+.045,-2.38],[1.19,wingY+.045,-2.38],
+      [1.19,wingY+.095,-2.12],[-1.19,wingY+.095,-2.12],secondary);
+    for(const side of [-1,1]){
+      boxData(data,[side*.88,1.02,-2.15],[.09,.42,.12],dark);
+      pushQuad(data,[side*1.14,1.02,-2.38],[side*1.22,1.02,-2.38],
+        [side*1.22,1.43,-2.12],[side*1.14,1.43,-2.12],accent);
+    }
+    // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
+    for(const side of [-1,1]){
+      boxData(data,[side*.70,.70,2.455],[.48,.12,.075],dark);
+      boxData(data,[side*.70,.715,2.493],[.36,.035,.018],'#dcebf0');
+      boxData(data,[side*.70,.68,-2.455],[.52,.12,.075],dark);
+      boxData(data,[side*.70,.69,-2.495],[.39,.028,.018],'#e4313c');
+      // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
+      for(let step=0;step<14;step++){
+        const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;
+        const p=(radius,a,z)=>[side*(.985+radius*.13),.38+radius*Math.sin(a),z+radius*Math.cos(a)];
+        const frontA=p(.46,a0,1.38),frontB=p(.46,a1,1.38);
+        const rearA=p(.46,a0,-1.40),rearB=p(.46,a1,-1.40);
+        pushQuad(data,frontA,frontB,
+          [frontB[0]+side*.025,frontB[1],frontB[2]],[frontA[0]+side*.025,frontA[1],frontA[2]],accent);
+        pushQuad(data,rearA,rearB,
+          [rearB[0]+side*.025,rearB[1],rearB[2]],[rearA[0]+side*.025,rearA[1],rearA[2]],accent);
+      }
+    }
+    boxData(data,[0,.30,-2.44],[.22,.10,.025],'#111820');
+    for(const side of [-1,1]){
+      boxData(data,[side*.89,.255,2.31],[.08,.07,.16],accent);
+      boxData(data,[side*.48,.24,-2.40],[.11,.06,.045],'#b9c3c7');
+    }
+    if(data.length===0||data.length%10!==0||!data.every(Number.isFinite)){
+      throw new Error('スープラの新規ボディメッシュに不正な頂点があります');
+    }
+    const bodyData=new Float32Array(data);
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bodyData,gl.STATIC_DRAW);
+    const atlasData=buildSupraAtlasSurface(bodySections,canopySections);
+    if(!atlasData.length||atlasData.length%15!==0||!atlasData.every(Number.isFinite)){
+      throw new Error('スープラの塗装用UVメッシュを生成できません');
+    }
+    const atlasBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,atlasBuffer);gl.bufferData(gl.ARRAY_BUFFER,atlasData,gl.STATIC_DRAW);
+    const result={buffer,count:bodyData.length/10,data:bodyData,atlasBuffer,atlasCount:atlasData.length/5,atlasData};
+    carBuffers.set(key,result);
+    return result;
+  }
   function getCarBuffer(car) {
     const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');if(carBuffers.has(key))return carBuffers.get(key);
+    const isAtlasSupra=(String(car.manufacturer||'').toLowerCase()==='toyota'||String(car.model||'').toLowerCase().includes('supra'))
+      &&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
+    if(isAtlasSupra)return buildSupraAtlasCarBuffer(car,key);
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
@@ -2868,16 +3099,25 @@
     const sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
       roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
     const mesh=getCarBuffer(car);
-    if(mesh.sideLivery){
+    if(mesh.atlasBuffer){
+      // The atlas triangles are coincident with the body shell by construction:
+      // no free-standing decal planes, no guessed offsets and no panel clipping.
+      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.atlasBuffer);
+      gl.enableVertexAttribArray(liveryLoc.position);
+      gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
+      gl.enableVertexAttribArray(liveryLoc.uv);
+      gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
+      gl.drawArrays(gl.TRIANGLES,0,mesh.atlasCount);
+    }else if(mesh.sideLivery){
       drawLiverySide(mesh.sideLivery[0],sideUV,true);
       drawLiverySide(mesh.sideLivery[1],sideUV,false);
       drawLiverySide(mesh.hoodLivery,hoodUV,false,9,25);
       drawLiverySide(mesh.roofLivery,roofUV,false,9,25);
     }
-    // Match the closed nose/tail caps of the body shell; the old panels sat 6-10 cm
-    // beyond the body and visibly hovered. These compact fascia maps stay inside each end.
-    drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);
-    drawLiveryPanel([[.62,.69,-2.422],[-.62,.69,-2.422],[-.62,.34,-2.422],[.62,.34,-2.422]],rearUV);
+    if(!mesh.atlasBuffer){
+      drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);
+      drawLiveryPanel([[.62,.69,-2.422],[-.62,.69,-2.422],[-.62,.34,-2.422],[.62,.34,-2.422]],rearUV);
+    }
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }

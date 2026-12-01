@@ -218,7 +218,7 @@ async function startRace(fromOnline){
     await window.GT500Race3D.loadCourse(selectedTrack.id);
     $('race-canvas')?.classList.remove('hidden');
     $('race-fallback-canvas')?.classList.add('hidden');
-    peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+    peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
     const startProgress=.001,gridLane=2.1,trackLength=window.GT500Race3D.length;
@@ -262,7 +262,7 @@ function startRace2DFallback(fromOnline,reason){
   $('race-canvas')?.classList.add('hidden');
   const fallbackCanvas=$('race-fallback-canvas');
   if(fallbackCanvas){fallbackCanvas.width=1200;fallbackCanvas.height=720;fallbackCanvas.classList.remove('hidden');}
-  peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+  peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
   const laps=Number($('laps').value),difficulty=Number($('ai-level').value),initial=sampleAt(selectedTrack,.005);
   const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,x:initial.x,y:initial.y,angle:initial.angle,speed:0,progress:.005,lap:1,offTrack:0,steer:0,finish:false,place:1};
   const ai=[],aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
@@ -457,7 +457,7 @@ function finalizeRace(){
   window.GT500Sound?.stop?.();syncSoundButton();renderRaceResults(results);
   $('finish-overlay').classList.remove('hidden');
   $('finish-title').textContent=results[0]?.isPlayer?'RACE WINNER':'RACE CLASSIFICATION';
-  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.laps} LAPS  ·  ${game.ai.length+1} CAR GRID`;
+  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.laps} LAPS  ·  ${results.length} CAR GRID`;
   $('race-note').textContent='チェッカーフラッグ。走行結果とベストラップを保存しました。';
   if(game.fromOnline)send({type:'race:finish',result:{time:game.player.finishTime||game.elapsed,lap:game.player.lap,position:results.find(x=>x.isPlayer)?.position}});
 }

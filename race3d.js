@@ -1666,8 +1666,8 @@
         target=[px+fx*54,playerY+roadLift+1.12,pz+fz*54];
         fogNear=55;fogFar=760;fov=76;
       } else {
-        const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;
-        eye=[px-fx*back,playerY+4.4+speedRatio*.75,pz-fz*back];
+        const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
+        eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
         target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
       }
     }

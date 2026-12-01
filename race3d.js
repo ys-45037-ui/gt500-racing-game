@@ -2674,7 +2674,7 @@
       // Full-height body wrap plus dedicated middle and lower side bands for Nissan Z.
       sideLivery=buildSideLivery(.16,null);
       if(isNissan){
-        nissanMiddleSideLivery=buildSideLivery(.49,.83);
+        nissanMiddleSideLivery=buildSideLivery(.40,.88);
         nissanLowerSideLivery=buildSideLivery(.16,.50);
       }
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
@@ -3302,7 +3302,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-mid-side-wrap-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-half-side-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3411,10 +3411,10 @@
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
         if(mesh.nissanMiddleSideLivery){
           const middleAtlasX=(no==='12'||no==='24')?600:0;
-          const middleAtlasY=(no==='23'||no==='24')?976:896;
+          const middleAtlasY=(no==='23'||no==='24')?1056:896;
           const middleSideUV=[
-            middleAtlasX/1200,1-(middleAtlasY+80)/1056,
-            (middleAtlasX+600)/1200,1-middleAtlasY/1056
+            middleAtlasX/1200,1-(middleAtlasY+160)/1216,
+            (middleAtlasX+600)/1200,1-middleAtlasY/1216
           ];
           drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
           drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);

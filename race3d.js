@@ -3329,7 +3329,7 @@
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
     const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202'
-      :isHonda?assetPath+'?v=honda-civic-team-wrap-20261202':assetPath;
+      :isHonda?assetPath+'?v=honda-civic-arta-refine-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){

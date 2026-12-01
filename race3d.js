@@ -1775,7 +1775,8 @@
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
       const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
-      const steer=Math.max(-.48,Math.min(.48,(p.controls?.steer||0)*.44));
+      const visualSteerScale=.52*(1-.78*speedRatio);
+      const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
       if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0,spin,steer);
       else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0,spin,steer);
     }

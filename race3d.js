@@ -621,8 +621,8 @@
     for(const x of [-1.04,1.04])for(const z of [-1.40,1.38]){
       cylinderX(data,x,.38,z,.395,.39,'#080c10');
       cylinderX(data,x,.38,z,.292,.405,'#252e35');
-      cylinderX(data,x,.195,z,.37,.42,'#aeb8bd');
-      cylinderX(data,x,.105,z,.105,.435,'#5a6871');
+      cylinderX(data,x,.38,z,.195,.42,'#aeb8bd');
+      cylinderX(data,x,.38,z,.105,.435,'#5a6871');
     }
     // Mirrors, canards, headlamps, tail lamps and side skirts.
     for(const side of [-1,1]){

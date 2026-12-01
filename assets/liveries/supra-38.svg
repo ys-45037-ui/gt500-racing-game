@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="2048" viewBox="0 0 1024 2048">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
  <defs>
   <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#174b98"/><stop offset="1" stop-color="#101721"/></linearGradient>
   <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -78,19 +78,5 @@
   <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#111923" stroke-width="8"/>
   <text x="940" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">38</text>
   <text x="865" y="420" font-family="Arial,sans-serif" font-size="54" font-weight="900" text-anchor="middle" fill="#fff">38</text>
- </g>
-
- <!-- Dedicated rear upper-deck team panel. Existing front, side, roof and fascia artwork above is unchanged. -->
- <g id="rear-upper-deck-38" stroke-linejoin="round">
-  <rect x="336" y="1024" width="352" height="256" rx="10" fill="#101721"/>
-  <path d="M336 1024H432L560 1280H464Z" fill="#f0d02c"/>
-  <path d="M592 1024H688V1280H640Z" fill="#174b98"/>
-  <path d="M336 1218 528 1024H588L396 1280H336Z" fill="#f4f2eb" opacity=".94"/>
-  <path d="M336 1040H688V1052H336Z" fill="#f4f2eb" opacity=".72"/>
-  <path d="M336 1252H688V1264H336Z" fill="#f0d02c" opacity=".95"/>
-  <text x="512" y="1138" font-family="Arial,sans-serif" font-size="34" font-weight="900" font-style="italic" text-anchor="middle" fill="#f4f2eb" stroke="#101721" stroke-width="1.5" paint-order="stroke">KeePer CERUMO</text>
-  <text x="512" y="1182" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#f4f2eb">TGR TEAM</text>
-  <rect x="460" y="1194" width="104" height="70" rx="5" fill="#f4f2eb" stroke="#101721" stroke-width="5"/>
-  <text x="512" y="1250" font-family="Arial,sans-serif" font-size="54" font-weight="900" text-anchor="middle" fill="#101721">38</text>
  </g>
 </svg>

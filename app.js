@@ -238,13 +238,42 @@ function updatePlayer(dt){
 }
 function updateAI(dt){
   if(game?.is3d){
-    for(const a of game.ai){if(a.finish)continue;
-      const here=window.GT500Race3D.sampleAt(a.progress),ahead=window.GT500Race3D.sampleAt(a.progress+.0025);
-      const h0=Math.atan2(here.tangent[0],here.tangent[1]),h1=Math.atan2(ahead.tangent[0],ahead.tangent[1]);
-      const turn=Math.abs(Math.atan2(Math.sin(h1-h0),Math.cos(h1-h0)));
-      const target=Math.max(48,Math.min(91,(80*a.aiSkill)*(1-Math.min(.34,turn*1.45))));
-      a.speed+=(target-a.speed)*Math.min(1,dt*1.8);
-      const old=a.progress;a.progress=(a.progress+a.speed*dt/window.GT500Race3D.length)%1;
+    const length=window.GT500Race3D.length;
+    const player=game.player;
+    for(const a of game.ai){
+      if(a.finish)continue;
+      const here=window.GT500Race3D.sampleAt(a.progress);
+      const mid=window.GT500Race3D.sampleAt(a.progress+.0035);
+      const far=window.GT500Race3D.sampleAt(a.progress+.008);
+      const heading=s=>Math.atan2(s.tangent[0],s.tangent[1]);
+      const turn1=Math.abs(Math.atan2(Math.sin(heading(mid)-heading(here)),Math.cos(heading(mid)-heading(here))));
+      const turn2=Math.abs(Math.atan2(Math.sin(heading(far)-heading(mid)),Math.cos(heading(far)-heading(mid))));
+      // Brake progressively for tighter corners, then regain speed on corner exit.
+      const corner=Math.min(1,turn1*2.8+turn2*1.5);
+      let target=Math.max(43,Math.min(91,80*a.aiSkill*(1-.48*corner)));
+      let nearest=null,nearestGap=Infinity;
+      const rivals=[...game.ai.filter(other=>other!==a&&!other.finish),player];
+      for(const other of rivals){
+        if(!other||other.finish||!Number.isFinite(other.progress))continue;
+        const gap=((other.progress-a.progress+1)%1)*length;
+        if(gap>2.5&&gap<nearestGap){nearest=other;nearestGap=gap;}
+      }
+      if(nearest&&nearestGap<58){
+        const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
+        const currentLane=Number.isFinite(a.lane)?a.lane:0;
+        const preferred=otherLane>=0?-4.25:4.25;
+        a.laneTarget=nearestGap<34?preferred:(a.laneTarget??currentLane);
+        if(nearestGap<22)target=Math.min(91,target+5.5);
+      }else{
+        a.laneTarget=0;
+      }
+      if(!Number.isFinite(a.lane))a.lane=0;
+      if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
+      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(nearest&&nearestGap<40?1.5:.65));
+      target=Math.max(39,target);
+      a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?3.2:1.65));
+      const old=a.progress;
+      a.progress=(a.progress+a.speed*dt/length)%1;
       if(old>.90&&a.progress<.10)a.lap++;
       if(a.lap>game.laps)a.finish=true;
     }

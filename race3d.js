@@ -282,7 +282,7 @@
     courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
-      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = Math.max(1, Math.floor(w * dpr)), H = Math.max(1, Math.floor(h * dpr));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -392,7 +392,7 @@
     });
     const normals=rings.map((ring,i)=>ring.map((point,k)=>{
       const before=rings[Math.max(0,i-1)][k],after=rings[Math.min(rings.length-1,i+1)][k];
-      const aroundA=ring[(k+7)%8],aroundB=ring[(k+1)%8];
+      const aroundA=ring[(k+ring.length-1)%ring.length],aroundB=ring[(k+1)%ring.length];
       const along=[after[0]-before[0],after[1]-before[1],after[2]-before[2]];
       const around=[aroundB[0]-aroundA[0],aroundB[1]-aroundA[1],aroundB[2]-aroundA[2]];
       let n=[along[1]*around[2]-along[2]*around[1],along[2]*around[0]-along[0]*around[2],along[0]*around[1]-along[1]*around[0]];
@@ -1187,6 +1187,7 @@
   const brakeLightBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
+  const IDENTITY_MATRIX=IDENTITY_MATRIX;
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0;
   let showroomGround=null,showroomPlatform=null;
@@ -1372,7 +1373,7 @@
     gl.drawArrays(gl.TRIANGLES,0,wheel.count);
   }
   function getCarBuffer(car) {
-    const key=car.id+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
+    const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
@@ -1731,6 +1732,7 @@
     }
     // Hood and roof highlights make the team accent visible from chase camera distance.
     boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);
+    if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
   }
@@ -1998,7 +2000,7 @@
     gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,skidMarkBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
     bindInterleaved(skidMarkBuffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+    gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
     gl.drawArrays(gl.TRIANGLES,0,vertices.length/10);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
@@ -2119,16 +2121,16 @@
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
-    bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     if(currentCourse.runoffAreas){
       bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.runoffAreas.count);
     }
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
     }
     // Draw asphalt after nearby scenery; depth testing remains enabled so distant objects stay correctly occluded.
@@ -2140,34 +2142,34 @@
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     if(currentCourse.outerBarrier){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.outerBarrier.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.outerBarrier.count);
     }
     if(currentCourse.startGrid){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.startGrid.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
     if(currentCourse.trackDetails){
       if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.trackDetails.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.trackDetails.count);
       gl.enable(gl.DEPTH_TEST);
     }
     if(currentCourse.brakingBoards){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.brakingBoards.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
     if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
     }
     if(currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.suzukaScenery.count);
     }
     // AI cars
@@ -2264,7 +2266,7 @@
     gl.uniform3f(loc.light,-.42,.86,.31);gl.uniform3f(loc.fog,.70,.79,.85);
     gl.uniform1f(loc.fogNear,110);gl.uniform1f(loc.fogFar,360);
     buildShowroomStage();
-    const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    const identity=IDENTITY_MATRIX;
     bindInterleaved(showroomGround.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,identity);gl.drawArrays(gl.TRIANGLES,0,showroomGround.count);
     bindInterleaved(showroomPlatform.buffer,40,gl.FLOAT,false,24);

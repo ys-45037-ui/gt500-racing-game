@@ -1547,101 +1547,26 @@
       a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix];
   }
   function buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings){
-    // SVG sheets are uploaded with UNPACK_FLIP_Y_WEBGL=true. Use the
-    // flipped V ranges so every mesh region samples its matching artwork:
-    // side (top strip), hood/roof (middle), front/rear fascia (bottom).
-    const out=[],sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
+    // Supra exterior is assembled from rigid, flat image panels.
+    // Each panel keeps the source artwork's aspect ratio: no UV warping,
+    // curved projection, or bending across the body profile.
+    const out=[];
+    const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
       roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
-    const clamp01=value=>Math.max(0,Math.min(1,value));
-    const addQuad=(a,ua,b,ub,c,uc,d,ud)=>{
-      addAtlasTriangle(out,a,ua,b,ub,c,uc);
-      addAtlasTriangle(out,a,ua,c,uc,d,ud);
+    const quad=(a,b,c,d,uv)=>{
+      addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
+      addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
     };
-    const sidePointUv=(point,side,k)=>{
-      const zT=clamp01((point[2]+2.43)/4.87);
-      // The printable side sticker is a 1000:192 strip. Match its aspect by
-      // using the central body-side span (ring 5..16 / 20..31), leaving the
-      // lower sill and shoulder transition for team-color body paint.
-      const heightT=side>0?(k-5)/11:1-(k-20)/11;
-      const u=side>0
-        ?sideUV[0]+(sideUV[2]-sideUV[0])*zT
-        :sideUV[2]-(sideUV[2]-sideUV[0])*zT;
-      return [u,sideUV[1]+(sideUV[3]-sideUV[1])*clamp01(heightT)];
-    };
-    // The livery side strips replace the old floating 2D plates. Every paint
-    // triangle reuses the corresponding body-shell coordinates verbatim.
-    for(let i=0;i<bodyRings.length-1;i++){
-      for(const side of [-1,1]){
-        const first=side>0?5:20,last=side>0?16:31;
-        for(let k=first;k<last;k++){
-          const nextK=k+1,next=nextK%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
-            c=bodyRings[i+1][next],d=bodyRings[i][next];
-          addQuad(a,sidePointUv(a,side,k),b,sidePointUv(b,side,k),
-            c,sidePointUv(c,side,nextK),d,sidePointUv(d,side,nextK));
-        }
-      }
-    }
-    // Hood image follows the upper skin of the bonnet, not a separate flat plane.
-    const hoodAt=(point,halfWidth)=>{
-      const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
-      const zT=clamp01((2.44-point[2])/(2.44-2.13));
-      return [hoodUV[0]+(hoodUV[2]-hoodUV[0])*xT,
-        hoodUV[1]+(hoodUV[3]-hoodUV[1])*zT];
-    };
-    for(let i=0;i<bodyRings.length-1;i++){
-      const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
-      if(z<2.13||z>2.44)continue;
-      for(let k=16;k<20;k++){
-        const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
-          c=bodyRings[i+1][next],d=bodyRings[i][next];
-        const halfA=Math.abs(bodyRings[i][16][0]),halfB=Math.abs(bodyRings[i+1][16][0]);
-        addQuad(a,hoodAt(a,halfA),b,hoodAt(b,halfB),c,hoodAt(c,halfB),d,hoodAt(d,halfA));
-      }
-    }
-    // Roof graphic sits on the canopy roof geometry; glazing remains separate.
-    const roofAt=(point,halfWidth)=>{
-      const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
-      const zT=clamp01((.43-point[2])/(.43+.59));
-      return [roofUV[0]+(roofUV[2]-roofUV[0])*xT,
-        roofUV[1]+(roofUV[3]-roofUV[1])*zT];
-    };
-    // Continue the roof's lower-edge motif across the rear deck so no large
-    // unpainted patch remains between the canopy and the rear fascia.
-    for(let i=0;i<bodyRings.length-1;i++){
-      const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
-      if(z< -2.25||z>-.55)continue;
-      const halfA=Math.abs(bodyRings[i][16][0]),halfB=Math.abs(bodyRings[i+1][16][0]);
-      for(let k=16;k<20;k++){
-        const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
-          c=bodyRings[i+1][next],d=bodyRings[i][next];
-        addQuad(a,roofAt(a,halfA),b,roofAt(b,halfB),c,roofAt(c,halfB),d,roofAt(d,halfA));
-      }
-    }
-    for(let i=0;i<canopyRings.length-1;i++){
-      const z=(canopyRings[i][16][2]+canopyRings[i+1][16][2])*.5;
-      if(z<-.59||z>.43)continue;
-      const halfA=Math.abs(canopyRings[i][16][0]),halfB=Math.abs(canopyRings[i+1][16][0]);
-      for(let k=16;k<20;k++){
-        const next=k+1,a=canopyRings[i][k],b=canopyRings[i+1][k],
-          c=canopyRings[i+1][next],d=canopyRings[i][next];
-        addQuad(a,roofAt(a,halfA),b,roofAt(b,halfB),c,roofAt(c,halfB),d,roofAt(d,halfA));
-      }
-    }
-    const addCap=(ring,uvRect,reverse)=>{
-      const xs=ring.map(point=>point[0]),ys=ring.map(point=>point[1]);
-      const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
-      const uv=point=>[
-        uvRect[0]+(uvRect[2]-uvRect[0])*clamp01((point[0]-minX)/Math.max(.001,maxX-minX)),
-        uvRect[1]+(uvRect[3]-uvRect[1])*clamp01((point[1]-minY)/Math.max(.001,maxY-minY))
-      ];
-      for(let k=1;k<ring.length-1;k++){
-        if(reverse)addAtlasTriangle(out,ring[0],uv(ring[0]),ring[k+1],uv(ring[k+1]),ring[k],uv(ring[k]));
-        else addAtlasTriangle(out,ring[0],uv(ring[0]),ring[k],uv(ring[k]),ring[k+1],uv(ring[k+1]));
-      }
-    };
-    // Front and rear fascia graphics conform to the real end-cap silhouettes.
-    addCap(bodyRings[0],frontUV,false);
-    addCap(bodyRings[bodyRings.length-1],rearUV,true);
+    // Side stickers: flat vertical planes, 4.70 x 0.94 (5:1 aspect).
+    quad([-1.075,.34,2.35],[-1.075,1.28,2.35],[-1.075,1.28,-2.35],[-1.075,.34,-2.35],sideUV);
+    quad([1.075,.34,-2.35],[1.075,1.28,-2.35],[1.075,1.28,2.35],[1.075,.34,2.35],sideUV);
+    // Hood sticker: flat horizontal plane, native wide/short proportions.
+    quad([-.68,.755,2.43],[.68,.755,2.43],[.68,.755,1.78],[-.68,.755,1.78],hoodUV);
+    // Roof sticker: flat plane, placed between the window frames.
+    quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.55],[-.61,1.285,-.55],roofUV);
+    // Front and rear stickers are flat upright fascia panels.
+    quad([-.61,.30,2.455],[.61,.30,2.455],[.61,1.05,2.455],[-.61,1.05,2.455],frontUV);
+    quad([.61,.30,-2.455],[-.61,.30,-2.455],[-.61,1.05,-2.455],[.61,1.05,-2.455],rearUV);
     return new Float32Array(out);
   }
   function sampleShellTopPoint(rings,z,across){
@@ -1747,7 +1672,8 @@
     // remain in this support mesh and are rendered over the image-built shell.
     const bodyRings=createLiveryShellRings(bodySections);
     const canopyRings=createLiveryShellRings(canopySections);
-    addSupraBonnetContinuation(data,bodyRings,car);
+    // All painted exterior areas are supplied by the flat image panels below.
+    // Do not add curved color bands beneath or between the sticker panels.
     // Windscreen and rear screen are separate glass panels; side windows are
     // sampled from the canopy's actual curved shell rather than placed at a
     // guessed constant X coordinate.

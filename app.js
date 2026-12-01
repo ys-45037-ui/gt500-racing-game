@@ -466,10 +466,23 @@ let lastBroadcast=0;
 function loop(now){
   if(!game||paused)return;
   try{
-    const dt=Math.min(.04,(now-game.last)/1000||.016);
+    const frameDt=Math.min(.10,Math.max(0,(now-game.last)/1000||.016));
     game.last=now;
     if(game.raceActive)game.elapsed=now-game.started;
-    if(!game.finished&&game.raceActive){updatePlayer(dt);updateAI(dt);}
+    if(!game.finished&&game.raceActive){
+      // Fixed 120 Hz simulation keeps steering, braking and AI consistent across different frame rates.
+      game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
+      const fixedDt=1/120;
+      let steps=0;
+      while(game.physicsAccumulator>=fixedDt&&steps<12&&!game.finished){
+        updatePlayer(fixedDt);
+        if(!game.finished)updateAI(fixedDt);
+        game.physicsAccumulator-=fixedDt;
+        steps++;
+      }
+      // Prevent a long background-tab pause from creating an unbounded catch-up spike.
+      if(steps===12&&game.physicsAccumulator>fixedDt*12)game.physicsAccumulator=fixedDt*12;
+    }
     if(game.raceActive)window.GT500Telemetry?.record(game,now);
     drawRace();
     if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){

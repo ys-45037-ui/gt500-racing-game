@@ -798,11 +798,37 @@
         }
       }
     };
+    const pitFacade=(pit,width,length,height,floors,bays)=>{
+      const face=[pit.pos[0]-pit.right[0]*(width*.5+.035),pit.y,pit.pos[2]-pit.right[1]*(width*.5+.035)];
+      const baySpan=length/bays;
+      for(let floor=0;floor<floors;floor++){
+        const y=pit.y+2.0+(floor+.5)*(height-2.5)/floors;
+        for(let bay=0;bay<bays;bay++){
+          const along=(bay-(bays-1)*.5)*baySpan;
+          const center=[face[0]+pit.forward[0]*along,y,face[2]+pit.forward[1]*along];
+          planeRect(data,center,pit.forward,baySpan*.76,1.32,bay%4===0?'#3f626e':'#294955',1);
+          const reflection=[center[0]+pit.forward[0]*(-baySpan*.16),y+.33,center[2]+pit.forward[1]*(-baySpan*.16)];
+          planeRect(data,reflection,pit.forward,baySpan*.34,.12,'#93acb4',1);
+          planeRect(data,[center[0],y-.73,center[2]],pit.forward,baySpan*.82,.09,'#8b999c',1);
+        }
+        planeRect(data,[face[0],y-1.0,face[2]],pit.forward,length,.10,'#d2d7d4',1);
+      }
+      // Roof plant, ventilation housings and service walkways break up the long roof silhouette.
+      for(let unit=0;unit<7;unit++){
+        const along=(unit-3)*22;
+        const center=[pit.pos[0]+pit.forward[0]*along+pit.right[0]*width*.19,
+          pit.y+height+.52,
+          pit.pos[2]+pit.forward[1]*along+pit.right[1]*width*.19];
+        orientedBox(data,center,[3.1,.95,5.5],pit.forward,'#66747a');
+        orientedBox(data,[center[0],center[1]+.49,center[2]],[3.4,.10,5.8],pit.forward,'#9ba5a5');
+      }
+    };
     if(course.id==='fuji'){
       // Main straight / pit complex, grandstands and timing bridge.
       const pit=at(120,1,half+24);
       orientedBox(data,[pit.pos[0],pit.y+6,pit.pos[2]],[28,12,178],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+12.3,pit.pos[2]],[30,.7,181],pit.forward,'#46565d');
+      pitFacade(pit,28,178,12,2,22);
       for(let bay=0;bay<18;bay++){
         const q=[pit.pos[0]+pit.forward[0]*(bay-8.5)*9,pit.y+1.5,pit.pos[2]+pit.forward[1]*(bay-8.5)*9];
         planeRect(data,q,pit.forward,7.6,2.2,bay%3?'#526975':'#9a3c3c',1);
@@ -837,6 +863,7 @@
       // Keep the pit complex and garage frontage far beyond the track edge, parallel to the main straight.
       orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');
+      pitFacade(pit,20,132,11,2,18);
       for(let bay=0;bay<14;bay++){
         const q=[pit.pos[0]+pit.forward[0]*(bay-6.5)*8.2,pit.y+1.35,pit.pos[2]+pit.forward[1]*(bay-6.5)*8.2];
         planeRect(data,q,pit.forward,6.8,2.0,bay%3?'#536b76':'#a43b3e',1);

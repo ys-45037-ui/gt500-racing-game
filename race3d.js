@@ -1125,29 +1125,56 @@
       {z:-1.70,w:1.78,tw:1.10,bottom:.15,shoulder:.75,top:.96},
       {z:-2.28,w:1.48,tw:.82,bottom:.16,shoulder:.65,top:.84}
     ],body);
-    // Cockpit canopy with sloped windscreen and rear window.
-    sectionShell(data,[
+    // Model-specific canopy profiles distinguish the compact Supra, long-roof Z and
+    // taller Civic GT silhouette instead of using one generic glasshouse for every entry.
+    const canopySections=isHonda ? [
+      {z:1.05,w:1.19,tw:.78,bottom:.71,shoulder:.85,top:1.06},
+      {z:.60,w:1.27,tw:1.03,bottom:.72,shoulder:.91,top:1.31},
+      {z:-.40,w:1.30,tw:1.03,bottom:.71,shoulder:.90,top:1.29},
+      {z:-1.02,w:1.22,tw:.82,bottom:.68,shoulder:.81,top:1.02}
+    ] : isNissan ? [
+      {z:1.10,w:1.10,tw:.72,bottom:.71,shoulder:.82,top:1.03},
+      {z:.58,w:1.16,tw:.90,bottom:.72,shoulder:.86,top:1.25},
+      {z:-.40,w:1.14,tw:.88,bottom:.71,shoulder:.84,top:1.22},
+      {z:-.96,w:1.20,tw:.76,bottom:.68,shoulder:.79,top:.98}
+    ] : [
       {z:1.02,w:1.12,tw:.72,bottom:.71,shoulder:.82,top:1.02},
       {z:.54,w:1.18,tw:.92,bottom:.72,shoulder:.86,top:1.24},
       {z:-.38,w:1.16,tw:.90,bottom:.71,shoulder:.84,top:1.22},
       {z:-.92,w:1.22,tw:.78,bottom:.68,shoulder:.79,top:.98}
-    ],glass);
-    // Separate windshield, side glazing and rear screen create a clearer GT silhouette.
-    pushQuad(data,[-.53,1.025,1.005],[.53,1.025,1.005],[.445,1.205,.57],[-.445,1.205,.57],parseHex('#31505e'));
+    ];
+    sectionShell(data,canopySections,glass);
+    // Laminated windscreen width and rake follow each manufacturer's roof profile.
+    const windshieldLower=isHonda ? {w:.61,y:1.045,z:1.025} : isNissan ? {w:.51,y:1.03,z:1.075} : {w:.53,y:1.025,z:1.005};
+    const windshieldUpper=isHonda ? {w:.56,y:1.275,z:.59} : isNissan ? {w:.435,y:1.215,z:.59} : {w:.445,y:1.205,z:.57};
+    pushQuad(data,[-windshieldLower.w,windshieldLower.y,windshieldLower.z],[windshieldLower.w,windshieldLower.y,windshieldLower.z],
+      [windshieldUpper.w,windshieldUpper.y,windshieldUpper.z],[-windshieldUpper.w,windshieldUpper.y,windshieldUpper.z],parseHex('#31505e'));
     // Layered laminated-glass reflections and low-profile wiper blades.
-    pushQuad(data,[-.43,1.076,.88],[-.34,1.076,.88],[-.405,1.177,.64],[-.475,1.177,.64],parseHex('#7893a1'));
-    pushQuad(data,[-.27,1.055,.93],[-.235,1.055,.93],[-.30,1.154,.69],[-.335,1.154,.69],parseHex('#557383'));
-    boxData(data,[0,1.045,.965],[.92,.014,.026],'#111a21');
-    boxData(data,[-.32,1.054,.94],[.035,.018,.12],'#171e24');
-    boxData(data,[.32,1.054,.94],[.035,.018,.12],'#171e24');
+    const screenWiperY=windshieldLower.y+.045,screenWiperZ=windshieldLower.z-.13;
+    pushQuad(data,[-windshieldLower.w*.80,screenWiperY,screenWiperZ],
+      [-windshieldLower.w*.66,screenWiperY,screenWiperZ],
+      [-windshieldUpper.w*.88,windshieldUpper.y-.025,windshieldUpper.z+.06],
+      [-windshieldUpper.w,windshieldUpper.y-.025,windshieldUpper.z+.06],parseHex('#7893a1'));
+    pushQuad(data,[-windshieldLower.w*.48,screenWiperY-.012,screenWiperZ],
+      [-windshieldLower.w*.40,screenWiperY-.012,screenWiperZ],
+      [-windshieldUpper.w*.58,windshieldUpper.y-.04,windshieldUpper.z+.08],
+      [-windshieldUpper.w*.66,windshieldUpper.y-.04,windshieldUpper.z+.08],parseHex('#557383'));
+    boxData(data,[0,windshieldLower.y+.02,windshieldLower.z-.045],[windshieldLower.w*1.72,.014,.026],'#111a21');
+    const canopySideX=isHonda ? .945 : .865;
     for(const side of [-1,1]){
-      const x=side*.865;
-      if(side>0)pushQuad(data,[x,.91,.48],[x,.91,-.67],[x,1.145,-.47],[x,1.145,.34],parseHex('#294655'));
-      else pushQuad(data,[x,.91,-.67],[x,.91,.48],[x,1.145,.34],[x,1.145,-.47],parseHex('#294655'));
+      const x=side*canopySideX;
+      const frontY=isHonda ? 1.195 : 1.145, rearY=isHonda ? 1.18 : 1.145;
+      const frontZ=isHonda ? .49 : .34, rearZ=isHonda ? -.58 : -.47;
+      if(side>0)pushQuad(data,[x,.91,isHonda ? .58 : .48],[x,.91,isHonda ? -.76 : -.67],[x,rearY,rearZ],[x,frontY,frontZ],parseHex('#294655'));
+      else pushQuad(data,[x,.91,isHonda ? -.76 : -.67],[x,.91,isHonda ? .58 : .48],[x,frontY,frontZ],[x,rearY,rearZ],parseHex('#294655'));
     }
-    pushQuad(data,[-.47,1.19,-.48],[.47,1.19,-.48],[.55,1.0,-.91],[-.55,1.0,-.91],parseHex('#233d49'));
-    // Roof cap and subtle accent panels.
-    boxData(data,[0,1.245,-.02],[.78,.055,.55],car.accent);
+    const rearGlassY=1.19,rearGlassZ=isHonda ? -1.02 : -.48,rearDeckY=isHonda ? .99 : 1.0;
+    const rearWidth=isHonda ? .52 : .47,rearDeckWidth=isHonda ? .59 : .55;
+    pushQuad(data,[-rearWidth,rearGlassY,rearGlassZ],[rearWidth,rearGlassY,rearGlassZ],
+      [rearDeckWidth,rearDeckY,-.91],[-rearDeckWidth,rearDeckY,-.91],parseHex('#233d49'));
+    // Roof cap follows each car's upper canopy station.
+    const roofY=isHonda ? 1.31 : isNissan ? 1.25 : 1.245;
+    boxData(data,[0,roofY,-.02],[isHonda ? .88 : .78,.055,.55],car.accent);
     // Compact roof antenna and its reinforced mounting pad.
     boxData(data,[0,1.285,-.52],[.12,.025,.16],'#182129');
     pushTriangle(data,[-.018,1.295,-.54],[.018,1.295,-.54],[0,1.43,-.64],parseHex('#28343c'));

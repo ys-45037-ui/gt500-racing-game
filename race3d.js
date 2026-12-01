@@ -2025,7 +2025,9 @@
         }
       }
     };
-    sectionShell(data,bodySections,body);
+    // Nissan Z outer and inner painted body shells are omitted entirely.
+    // Keep the separately authored canopy glazing, cockpit, lamps and aero parts.
+    if(!isNissan)sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
       {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
       {z:.42,w:1.30,tw:1.14,bottom:.72,shoulder:.97,top:1.40},

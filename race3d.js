@@ -2623,7 +2623,7 @@
     if(!hasImageLivery)rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
     if(!hasImageLivery)vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
-    let sideLivery=null,hoodLivery=null,roofLivery=null;
+    let sideLivery=null,hoodLivery=null,roofLivery=null,rearDeckLivery=null;
     if(hasImageLivery){
       const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
       sideLivery=[-1,1].map(side=>{
@@ -2675,10 +2675,12 @@
         return first;
       };
       roofLivery=topSurface(canopyProfileAt,.43,-.55);
+      // The rear deck receives its own UV island; all existing body panels keep their original geometry.
+      rearDeckLivery=topSurface(bodyProfileAt,-1.02,-1.92);
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery,rearDeckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -3344,8 +3346,9 @@
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
-    const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
-      roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
+    const sideUV=[.015,.628,.985,.784],hoodUV=[.02,.348,.66,.604],
+      roofUV=[.71,.348,.985,.604],frontUV=[.02,.016,.465,.308],rearUV=[.51,.016,.985,.308],
+      rearDeckUV=[.34,0,.66,.20];
     const mesh=getCarBuffer(car);
     if(mesh.atlasBuffer){
       // The atlas triangles are coincident with the body shell by construction:
@@ -3361,6 +3364,7 @@
       drawLiverySide(mesh.sideLivery[1],sideUV,false);
       drawLiverySide(mesh.hoodLivery,hoodUV,false,9,25);
       drawLiverySide(mesh.roofLivery,roofUV,false,9,25);
+      drawLiverySide(mesh.rearDeckLivery,rearDeckUV,false,9,25);
     }
     if(!mesh.atlasBuffer){
       drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);

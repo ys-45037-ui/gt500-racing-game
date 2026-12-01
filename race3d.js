@@ -1559,7 +1559,10 @@
     };
     const sidePointUv=(point,side,k)=>{
       const zT=clamp01((point[2]+2.43)/4.87);
-      const heightT=side>0?(k-4)/12:1-(k-20)/12;
+      // The printable side sticker is a 1000:192 strip. Match its aspect by
+      // using the central body-side span (ring 5..16 / 20..31), leaving the
+      // lower sill and shoulder transition for team-color body paint.
+      const heightT=side>0?(k-5)/11:1-(k-20)/11;
       const u=side>0
         ?sideUV[0]+(sideUV[2]-sideUV[0])*zT
         :sideUV[2]-(sideUV[2]-sideUV[0])*zT;
@@ -1569,7 +1572,7 @@
     // triangle reuses the corresponding body-shell coordinates verbatim.
     for(let i=0;i<bodyRings.length-1;i++){
       for(const side of [-1,1]){
-        const first=side>0?4:20,last=side>0?16:32;
+        const first=side>0?5:20,last=side>0?16:31;
         for(let k=first;k<last;k++){
           const nextK=k+1,next=nextK%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
             c=bodyRings[i+1][next],d=bodyRings[i][next];
@@ -1718,7 +1721,7 @@
     // pronounced rear haunch. The paint and panels are generated from this shape.
     const bodySections=[
       // The nose is narrowed to match the 460:354 front-sticker aspect.
-      {z:2.44,w:.82,tw:.50,bottom:.15,shoulder:.53,top:.73},
+      {z:2.44,w:.75,tw:.46,bottom:.15,shoulder:.53,top:.73},
       {z:2.12,w:1.52,tw:.94,bottom:.14,shoulder:.68,top:.88},
       {z:1.62,w:1.83,tw:1.20,bottom:.13,shoulder:.80,top:1.00},
       {z:1.02,w:2.02,tw:1.39,bottom:.13,shoulder:.86,top:1.08},
@@ -1728,7 +1731,7 @@
       {z:-1.88,w:1.91,tw:1.20,bottom:.15,shoulder:.79,top:.96},
       {z:-2.22,w:1.66,tw:.96,bottom:.16,shoulder:.69,top:.86},
       // The rear cap is narrowed to match the rear-sticker aspect.
-      {z:-2.43,w:.76,tw:.48,bottom:.17,shoulder:.55,top:.72}
+      {z:-2.43,w:.74,tw:.46,bottom:.17,shoulder:.55,top:.72}
     ];
     const canopySections=[
       {z:1.02,w:1.08,tw:.72,bottom:.70,shoulder:.81,top:1.08},
@@ -1799,10 +1802,10 @@
     }
     // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
     for(const side of [-1,1]){
-      boxData(data,[side*.285,.70,2.455],[.22,.12,.045],dark);
-      boxData(data,[side*.285,.715,2.481],[.17,.035,.018],'#dcebf0');
-      boxData(data,[side*.265,.68,-2.445],[.22,.12,.045],dark);
-      boxData(data,[side*.265,.69,-2.472],[.17,.028,.018],'#e4313c');
+      boxData(data,[side*.255,.70,2.455],[.20,.12,.045],dark);
+      boxData(data,[side*.255,.715,2.481],[.15,.035,.018],'#dcebf0');
+      boxData(data,[side*.245,.68,-2.445],[.20,.12,.045],dark);
+      boxData(data,[side*.245,.69,-2.472],[.15,.028,.018],'#e4313c');
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
       for(let step=0;step<14;step++){
         const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;

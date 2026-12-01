@@ -150,6 +150,8 @@ function renderTracks(){
 function renderCars(){
   $('car-grid').innerHTML=cars.map(c=>`<button class="car-card ${c.id===selectedCar.id?'selected':''}" data-car="${c.id}" style="--car-color:${c.color}"><span class="car-art"><span class="car-number">${c.no}</span><span class="mini-car"></span><span class="car-maker">${c.manufacturer.toUpperCase()}</span></span><strong class="car-name">${c.name}</strong><span class="car-team">${c.team}</span><span class="car-drivers">${c.drivers}</span><span class="car-spec">${c.tire} · ${c.model}</span></button>`).join('');
   document.querySelectorAll('.car-card').forEach(el=>el.addEventListener('click',()=>{selectedCar=cars.find(c=>c.id===el.dataset.car);renderCars();$('selected-car-label').textContent=`選択中：No.${selectedCar.no} ${selectedCar.name}`;window.GT500Race3D?.startShowroom(selectedCar);if(room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
+  const exportButton=$('export-car-glb');
+  if(exportButton&&!exportButton.dataset.bound){exportButton.dataset.bound='1';exportButton.addEventListener('click',()=>{const note=$('export-car-note');try{const result=window.GT500Race3D?.exportCarGLB?.(selectedCar);if(!result)throw new Error('3Dエクスポーターを初期化できません');if(note)note.textContent=`No.${selectedCar.no} のGLBを書き出しました（${result.vertexCount.toLocaleString()}頂点）`;}catch(error){if(note)note.textContent='書き出しに失敗しました：'+(error?.message||error);console.error(error);}});}
 }
 function setMode(next){
   mode=next;

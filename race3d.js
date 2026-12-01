@@ -1547,8 +1547,11 @@
       a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix];
   }
   function buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings){
-    const out=[],sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
-      roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
+    // SVG sheets are uploaded with UNPACK_FLIP_Y_WEBGL=true. Use the
+    // flipped V ranges so every mesh region samples its matching artwork:
+    // side (top strip), hood/roof (middle), front/rear fascia (bottom).
+    const out=[],sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
+      roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
     const clamp01=value=>Math.max(0,Math.min(1,value));
     const addQuad=(a,ua,b,ub,c,uc,d,ud)=>{
       addAtlasTriangle(out,a,ua,b,ub,c,uc);
@@ -1578,13 +1581,13 @@
     // Hood image follows the upper skin of the bonnet, not a separate flat plane.
     const hoodAt=(point,halfWidth)=>{
       const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
-      const zT=clamp01((1.96-point[2])/(1.96-.72));
+      const zT=clamp01((2.44-point[2])/(2.44-2.10));
       return [hoodUV[0]+(hoodUV[2]-hoodUV[0])*xT,
         hoodUV[1]+(hoodUV[3]-hoodUV[1])*zT];
     };
     for(let i=0;i<bodyRings.length-1;i++){
       const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
-      if(z<.72||z>2.44)continue;
+      if(z<2.10||z>2.44)continue;
       for(let k=16;k<20;k++){
         const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
           c=bodyRings[i+1][next],d=bodyRings[i][next];
@@ -1674,6 +1677,39 @@
         grid[row+1][col+1],grid[row+1][col],parseHex('#31505e'));
     }
   }
+  function addSupraBonnetContinuation(data,bodyRings,car){
+    // The hood sticker is deliberately kept at its native wide/short ratio.
+    // Extend its team motif toward the windscreen with matching painted bands
+    // rather than stretching the sticker until it becomes unrecognizable.
+    const bands=[
+      {a:.075,b:.145,color:car.secondary||'#20262d'},
+      {a:.155,b:.205,color:car.accent||'#ffffff'},
+      {a:.795,b:.845,color:car.accent||'#ffffff'},
+      {a:.855,b:.925,color:car.secondary||'#20262d'}
+    ];
+    const zStart=1.08,zEnd=2.08,steps=8;
+    for(let i=0;i<steps;i++){
+      const z0=zStart+(zEnd-zStart)*i/steps,z1=zStart+(zEnd-zStart)*(i+1)/steps;
+      for(const band of bands){
+        const p0=sampleShellTopPoint(bodyRings,z0,band.a);
+        const p1=sampleShellTopPoint(bodyRings,z0,band.b);
+        const p2=sampleShellTopPoint(bodyRings,z1,band.b);
+        const p3=sampleShellTopPoint(bodyRings,z1,band.a);
+        pushQuad(data,p0,p1,p2,p3,parseHex(band.color));
+      }
+    }
+    // A short central accent repeats the dominant color from the hood artwork.
+    for(let i=0;i<5;i++){
+      const z0=1.18+i*.18,z1=z0+.18;
+      const inset=.44+i*.012;
+      pushQuad(data,
+        sampleShellTopPoint(bodyRings,z0,inset),
+        sampleShellTopPoint(bodyRings,z0,1-inset),
+        sampleShellTopPoint(bodyRings,z1,1-inset),
+        sampleShellTopPoint(bodyRings,z1,inset),
+        parseHex(car.tertiary||car.accent||'#ffffff'));
+    }
+  }
   function buildSupraAtlasCarBuffer(car,key){
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
       secondary=parseHex(car.secondary||'#20262d'),dark=parseHex('#10161c'),
@@ -1681,7 +1717,8 @@
     // Dedicated Supra GT body profile: wider shoulders, a lower nose and a
     // pronounced rear haunch. The paint and panels are generated from this shape.
     const bodySections=[
-      {z:2.44,w:1.14,tw:.64,bottom:.15,shoulder:.53,top:.73},
+      // The nose is narrowed to match the 460:354 front-sticker aspect.
+      {z:2.44,w:.82,tw:.50,bottom:.15,shoulder:.53,top:.73},
       {z:2.12,w:1.52,tw:.94,bottom:.14,shoulder:.68,top:.88},
       {z:1.62,w:1.83,tw:1.20,bottom:.13,shoulder:.80,top:1.00},
       {z:1.02,w:2.02,tw:1.39,bottom:.13,shoulder:.86,top:1.08},
@@ -1690,7 +1727,8 @@
       {z:-1.30,w:2.04,tw:1.36,bottom:.14,shoulder:.85,top:1.04},
       {z:-1.88,w:1.91,tw:1.20,bottom:.15,shoulder:.79,top:.96},
       {z:-2.22,w:1.66,tw:.96,bottom:.16,shoulder:.69,top:.86},
-      {z:-2.43,w:1.28,tw:.70,bottom:.17,shoulder:.55,top:.72}
+      // The rear cap is narrowed to match the rear-sticker aspect.
+      {z:-2.43,w:.76,tw:.48,bottom:.17,shoulder:.55,top:.72}
     ];
     const canopySections=[
       {z:1.02,w:1.08,tw:.72,bottom:.70,shoulder:.81,top:1.08},
@@ -1702,6 +1740,7 @@
     sectionShell(data,canopySections,glass);
     const bodyRings=createLiveryShellRings(bodySections);
     const canopyRings=createLiveryShellRings(canopySections);
+    addSupraBonnetContinuation(data,bodyRings,car);
     // Windscreen and rear screen are separate glass panels; side windows are
     // sampled from the canopy's actual curved shell rather than placed at a
     // guessed constant X coordinate.
@@ -1760,10 +1799,10 @@
     }
     // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
     for(const side of [-1,1]){
-      boxData(data,[side*.405,.70,2.455],[.27,.12,.045],dark);
-      boxData(data,[side*.405,.715,2.481],[.21,.035,.018],'#dcebf0');
-      boxData(data,[side*.455,.68,-2.445],[.30,.12,.045],dark);
-      boxData(data,[side*.455,.69,-2.472],[.23,.028,.018],'#e4313c');
+      boxData(data,[side*.285,.70,2.455],[.22,.12,.045],dark);
+      boxData(data,[side*.285,.715,2.481],[.17,.035,.018],'#dcebf0');
+      boxData(data,[side*.265,.68,-2.445],[.22,.12,.045],dark);
+      boxData(data,[side*.265,.69,-2.472],[.17,.028,.018],'#e4313c');
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
       for(let step=0;step<14;step++){
         const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;
@@ -3180,8 +3219,8 @@
     // Slight depth bias resolves equal-depth precision without turning decals into floating plates.
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
-    const sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
-      roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
+    const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
+      roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
     const mesh=getCarBuffer(car);
     if(mesh.atlasBuffer){
       // The atlas triangles are coincident with the body shell by construction:

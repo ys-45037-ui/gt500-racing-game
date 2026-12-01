@@ -1,7 +1,7 @@
 // Session telemetry recorder. Values are simulator outputs, not validated real-car measurements.
 (() => {
   const samples=[];
-  const columns=["time_s","lap","progress","x_m","y_m","z_m","speed_mps","speed_kmh","longitudinal_accel_mps2","lateral_accel_mps2","longitudinal_g","lateral_g","yaw_rate_rad_s","slip_angle_rad","tire_temp_c","tire_wear_ratio","tire_grip_ratio","throttle","brake","steer","handbrake","off_track"];
+  const columns=["time_s","lap","progress","x_m","y_m","z_m","speed_mps","speed_kmh","longitudinal_accel_mps2","lateral_accel_mps2","longitudinal_g","lateral_g","yaw_rate_rad_s","slip_angle_rad","tire_temp_c","tire_wear_ratio","tire_grip_ratio","draft_strength","throttle","brake","steer","handbrake","off_track"];
   const esc=value=>{const s=String(value??"");return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
   function reset(){samples.length=0;}
   function record(game,now){
@@ -21,7 +21,7 @@
       yaw_rate_rad_s:(p.yawRate||0).toFixed(5),
       slip_angle_rad:Math.atan2(lateral,Math.max(.01,Math.abs(forward))).toFixed(5),
       tire_temp_c:(Number(p.tireTemp)||70).toFixed(2),tire_wear_ratio:(Number(p.tireWear)||0).toFixed(5),
-      tire_grip_ratio:(Number(p.tireGrip)||1).toFixed(4),
+      tire_grip_ratio:(Number(p.tireGrip)||1).toFixed(4),draft_strength:(Number(p.draftStrength)||0).toFixed(4),
       throttle:controls.throttle||0,brake:controls.brake||0,steer:controls.steer||0,
       handbrake:controls.handbrake||0,off_track:p.offTrack||0
     };

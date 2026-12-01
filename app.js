@@ -316,9 +316,22 @@ function updateAI(dt){
     const player=game.player;
     for(const a of game.ai){
       if(a.finish)continue;
-      // The course curvature and baseline corner-speed profile are precomputed once at load time.
-      const cornerSpeed=window.GT500Race3D.aiCornerSpeed(a.progress);
-      let target=Math.max(29,Math.min(91,cornerSpeed))*a.aiSkill;
+      // Refresh exact three-point curvature only 20 times per second; physics still advances at 120 Hz.
+      a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
+      if(!Number.isFinite(a.aiCornerSpeed)||a.aiCurveTimer>=.05){
+        a.aiCurveTimer=0;
+        const here=window.GT500Race3D.sampleAt(a.progress);
+        const mid=window.GT500Race3D.sampleAt(a.progress+.007);
+        const far=window.GT500Race3D.sampleAt(a.progress+.022);
+        const heading=s=>Math.atan2(s.tangent[0],s.tangent[1]);
+        const turn1=Math.abs(Math.atan2(Math.sin(heading(mid)-heading(here)),Math.cos(heading(mid)-heading(here))));
+        const turn2=Math.abs(Math.atan2(Math.sin(heading(far)-heading(mid)),Math.cos(heading(far)-heading(mid))));
+        const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
+        const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
+        const curvature=(turn1+turn2)/Math.max(12,d1+d2);
+        a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+      }
+      let target=Math.max(29,Math.min(91,a.aiCornerSpeed))*a.aiSkill;
       let nearest=null,nearestGap=Infinity;
       // Scan the existing grid in place to avoid allocating a filtered rivals array per AI car per frame.
       for(const other of game.ai){

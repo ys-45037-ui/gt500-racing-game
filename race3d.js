@@ -2641,7 +2641,7 @@
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     
     }
-    let sideLivery=null,nissanLowerSideLivery=null,nissanMiddleSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
+    let sideLivery=null,nissanLowerSideLivery=null,nissanMiddleSideLivery=null,nissanUpperSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
       const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,baseYMin=.16,zMin=-2.43,zMax=2.49;
       const buildSideLivery=(yStart,yLimit)=>[-1,1].map(side=>{
@@ -2675,6 +2675,7 @@
       sideLivery=buildSideLivery(.16,null);
       if(isNissan){
         nissanMiddleSideLivery=buildSideLivery(.16,.88);
+        nissanUpperSideLivery=buildSideLivery(.88,null);
         nissanLowerSideLivery=buildSideLivery(.16,.50);
       }
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
@@ -2706,7 +2707,7 @@
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,nissanMiddleSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,nissanMiddleSideLivery,nissanUpperSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -3302,7 +3303,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-clean-lower-side-wrap-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-filled-upper-side-panels-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3400,8 +3401,8 @@
         const teamX=(no==='12'||no==='24')?600:0;
         const teamY=(no==='23'||no==='24')?448:0;
         const crop=(x0,y0,x1,y1)=>[
-          (teamX+x0)/1200,1-(teamY+y1)/1216,
-          (teamX+x1)/1200,1-(teamY+y0)/1216
+          (teamX+x0)/1200,1-(teamY+y1)/1856,
+          (teamX+x1)/1200,1-(teamY+y0)/1856
         ];
         // Keep the upper-body artwork separate; the lower half uses one continuous side wrap.
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
@@ -3411,11 +3412,22 @@
           const middleAtlasX=(no==='12'||no==='24')?600:0;
           const middleAtlasY=(no==='23'||no==='24')?1056:896;
           const middleSideUV=[
-            middleAtlasX/1200,1-(middleAtlasY+160)/1216,
-            (middleAtlasX+600)/1200,1-middleAtlasY/1216
+            middleAtlasX/1200,1-(middleAtlasY+160)/1856,
+            (middleAtlasX+600)/1200,1-middleAtlasY/1856
           ];
           drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
           drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);
+        }
+        // Fill the remaining upper-side gap with a separate team-matched graphic band.
+        if(mesh.nissanUpperSideLivery){
+          const upperAtlasX=(no==='12'||no==='24')?600:0;
+          const upperAtlasY=({ '03':1216, '12':1376, '23':1536, '24':1696 })[no]||1216;
+          const upperSideUV=[
+            upperAtlasX/1200,1-(upperAtlasY+160)/1856,
+            (upperAtlasX+600)/1200,1-upperAtlasY/1856
+          ];
+          drawLiverySide(mesh.nissanUpperSideLivery[0],upperSideUV,true);
+          drawLiverySide(mesh.nissanUpperSideLivery[1],upperSideUV,false);
         }
         // Add a separate upper-nose team identity band directly above the lower fascia strip.
         drawLiveryPanel([[-.78,.555,2.715],[.78,.555,2.715],[.78,.315,2.715],[-.78,.315,2.715]],crop(15,393,245,425));

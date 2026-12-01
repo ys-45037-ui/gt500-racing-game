@@ -2344,7 +2344,7 @@
         const driverEyeHeight=1.50;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
         target=[px+fx*54,playerY+roadLift+1.15,pz+fz*54];
-        fogNear=55;fogFar=760;fov=76+speedRatio*1.4;
+        fogNear=55;fogFar=760;fov=74;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
         eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
@@ -2356,7 +2356,7 @@
     const cameraNow=performance.now();
     const cameraDelta=cameraFrameTime?Math.min(.08,Math.max(0,(cameraNow-cameraFrameTime)/1000)):1/60;
     cameraFrameTime=cameraNow;
-    if(cameraMode!=='overview'){
+    if(cameraMode!=='overview'&&cameraMode!=='driver'){
       const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
       const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
       const brakeDive=limit(-accel/18,0,1);

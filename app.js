@@ -156,16 +156,22 @@ async function startRace(fromOnline){
     peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
+    const startProgress=.001,gridLane=2.1,trackLength=window.GT500Race3D.length;
     for(let i=0;i<aiCount;i++){
       const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];
-      const progress=(.001+(i+1)*18/window.GT500Race3D.length)%1;
-      ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:68,lap:1,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane:(i%2?1:-1)*(2.0+(i%3)*.35)});
+      // Two-column staggered grid: P2 sits just behind the pole car, then 18 m per row.
+      const gap=i===0?8:18*Math.ceil(i/2)+(i%2===0?8:0);
+      const progress=(startProgress-gap/trackLength+1)%1;
+      const lane=i%2===0?-gridLane:gridLane;
+      ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane,laneTarget:lane});
     }
-    const startPoint=window.GT500Race3D.sampleAt(.001);const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:.001,lane:0,x:startPoint.pos[0],z:startPoint.pos[2],speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
-    game={track:selectedTrack,player,ai,laps,difficulty,started:performance.now(),last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false};
+    const startPoint=window.GT500Race3D.sampleAt(startProgress);
+    const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
+    game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false,raceActive:false};
     $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは大きく減速します。';
     requestAnimationFrame(loop);
-    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0)$('countdown').textContent='GO!';else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
     console.error('3D race start failed; switching to 2D fallback',e);
@@ -271,6 +277,8 @@ function updateAI(dt){
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
       a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(nearest&&nearestGap<40?1.5:.65));
       target=Math.max(39,target);
+      // Keep the staggered starting grid compact and avoid launching into the car ahead.
+      if(nearest&&nearestGap<14)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
       a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?3.2:1.65));
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;
@@ -310,10 +318,11 @@ function loop(now){
   if(!game||paused)return;
   try{
     const dt=Math.min(.04,(now-game.last)/1000||.016);
-    game.last=now;game.elapsed=now-game.started;
-    if(!game.finished){updatePlayer(dt);updateAI(dt);}
+    game.last=now;
+    if(game.raceActive)game.elapsed=now-game.started;
+    if(!game.finished&&game.raceActive){updatePlayer(dt);updateAI(dt);}
     drawRace();
-    if(game.fromOnline&&now-lastBroadcast>50){
+    if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0}});
     }

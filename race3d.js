@@ -229,6 +229,11 @@
     }
   `;
   function compile(type, source) {
+    // Use full fragment precision whenever the active Chrome/WebGL GPU reports support.
+    if(type===gl.FRAGMENT_SHADER){
+      const precision=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT);
+      if(precision&&precision.precision>0)source=source.replace(/precision mediump float;/g,'precision highp float;');
+    }
     const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
     return sh;

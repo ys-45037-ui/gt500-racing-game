@@ -72,13 +72,17 @@
       float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)*(1.0-smoothstep(0.48,0.72,luminance));
       float fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
       float broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
-      albedo*=1.0+(fineGrain*0.045+broadGrain*0.055)*asphaltMask;
+      albedo*=1.0+(fineGrain*0.065+broadGrain*0.085)*asphaltMask;
+      // Reuse the same stable grain field to suggest subtle rubbered-in racing lines
+      // without adding another texture fetch or fragment-noise octave.
+      float rubberWear=smoothstep(0.06,0.24,broadGrain+fineGrain*0.22);
+      albedo*=1.0-rubberWear*0.052*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=vColor.g-max(vColor.r,vColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,vColor.g);
       float turfFine=noise21(vWorldPosition.xz*1.65)-0.5;
       float turfBroad=noise21(vWorldPosition.xz*0.085)-0.5;
-      albedo*=1.0+(turfFine*0.13+turfBroad*0.20)*foliageMask;
+      albedo*=1.0+(turfFine*0.15+turfBroad*0.23)*foliageMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
       // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
       float glassLike=(1.0-smoothstep(0.02,0.18,chroma))

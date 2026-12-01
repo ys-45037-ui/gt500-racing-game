@@ -2531,7 +2531,7 @@
     if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
+      drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     if(currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);

@@ -1802,6 +1802,16 @@
     if(currentCourse&&currentCourse!==nextCourse)disposeCourseGpuResources(currentCourse);
     currentCourse=nextCourse;
   }
+  function invalidateLostContextResources(){
+    for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
+    carBuffers.clear();cockpitBuffers.clear();steeringWheelBuffers.clear();
+    brakeLightBuffers.clear();wheelBuffers.clear();wheelSpinPhases.clear();
+    vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
+    courseBuffer=null;vertexCount=0;
+    particleBuffer=null;skidMarkBuffer=null;
+    smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
+    skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
+  }
   async function fetchCourseAsset(url,label,decode,attempts=3){
     let lastError=null;
     for(let attempt=1;attempt<=attempts;attempt++){
@@ -1833,6 +1843,7 @@
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
     if (!gl || gl.isContextLost?.()) {
+      if(gl?.isContextLost?.())invalidateLostContextResources();
       gl=null;
       init();
     }
@@ -1843,7 +1854,12 @@
       const cached=cache.get(id);
       switchActiveCourse(cached);
       try{uploadCourse();return currentCourse;}
-      catch(error){disposeCourseGpuResources(cached);throw new Error('3Dコース再転送に失敗しました: '+(error?.message||error));}
+      catch(error){
+        disposeCourseGpuResources(cached);
+        if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
+        currentCourse=null;
+        throw new Error('3Dコース再転送に失敗しました: '+(error?.message||error));
+      }
     }
     const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
     const [meshBytes,pathBytes]=await Promise.all([

@@ -42,6 +42,37 @@ let paused = false;
 window.GT500Cars = cars;
 let touchInput = {left:false,right:false,gas:false,brake:false};
 
+const GRAPHICS_QUALITY_KEY = 'gt500-graphics-quality';
+const graphicsQualitySelect = $('graphics-quality');
+const graphicsQualityDescriptions = {
+  low: '軽量：描画解像度を大きく下げ、動作の軽さを優先します。',
+  medium: '標準：描画解像度を抑え、画質と動作のバランスを取ります。',
+  high: '高画質：従来と同じ標準の描画解像度です。',
+  ultra: '最高画質：標準より高い解像度で描画します。端末によっては重くなります。'
+};
+function applyGraphicsQuality(value, persist = true) {
+  const quality = Object.prototype.hasOwnProperty.call(graphicsQualityDescriptions, value) ? value : 'high';
+  if (graphicsQualitySelect && graphicsQualitySelect.value !== quality) graphicsQualitySelect.value = quality;
+  window.GT500Race3D?.setQuality?.(quality);
+  const note = $('graphics-quality-note');
+  if (note) note.textContent = '現在：' + graphicsQualityDescriptions[quality];
+  if (persist) {
+    try { localStorage.setItem(GRAPHICS_QUALITY_KEY, quality); } catch (error) {
+      console.warn('画質設定を保存できませんでした:', error);
+    }
+  }
+}
+try {
+  const savedQuality = localStorage.getItem(GRAPHICS_QUALITY_KEY);
+  if (graphicsQualitySelect && savedQuality && Object.prototype.hasOwnProperty.call(graphicsQualityDescriptions, savedQuality)) {
+    graphicsQualitySelect.value = savedQuality;
+  }
+} catch (error) {
+  console.warn('保存済み画質設定を読み込めませんでした:', error);
+}
+graphicsQualitySelect?.addEventListener('change', () => applyGraphicsQuality(graphicsQualitySelect.value));
+applyGraphicsQuality(graphicsQualitySelect?.value || 'high', false);
+
 function trackCanvasPath(ctx, track, w, h, offsetX=0, offsetY=0, scale=1) {
   const pts = track.points.map(([x,y])=>[offsetX+x*w*scale,offsetY+y*h*scale]);
   ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); return pts;

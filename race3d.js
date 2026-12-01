@@ -151,7 +151,8 @@
       float sunDisc=1.0-smoothstep(0.014,0.031,sunDistance);
       float sunGlow=exp(-sunDistance*19.0)*0.13;
       sky+=vec3(1.0,0.80,0.59)*(sunDisc*0.72+sunGlow);
-      float horizonGlow=exp(-pow((h-0.16)*8.0,2.0))*0.075;
+      float horizonDelta=(h-0.16)*8.0;
+      float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
       sky+=vec3(0.95,0.83,0.70)*horizonGlow;
       gl_FragColor=vec4(clamp(sky,0.0,1.0),1.0);
     }
@@ -300,7 +301,7 @@
       emit(i,k);emit(i+1,k);emit(i+1,next);
       emit(i,k);emit(i+1,next);emit(i,next);
     }
-    for(let k=1;k<7;k++){
+    for(let k=1;k<rings[0].length-1;k++){
       pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);
       pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);
     }

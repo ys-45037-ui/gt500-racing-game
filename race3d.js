@@ -1480,20 +1480,53 @@
       // Front canard and lower side skirt.
       boxData(data,[side*.99,.49,1.92],[.34,.075,.32],car.secondary||'#20262d');
       boxData(data,[side*.88,.15,-.10],[.15,.18,3.05],'#111820');
-      // Front headlamp: dark recessed housing, clear lens and three LED elements.
-      boxData(data,[side*.53,.665,frontZ-.055],[.43,.17,.10],'#111820');
-      pushQuad(data,[side*.53-.185,.615,frontZ],[side*.53+.185,.615,frontZ],[side*.53+.185,.715,frontZ],[side*.53-.185,.715,frontZ],light);
-      for(let led=0;led<3;led++){
-        const yy=.635+led*.032;
-        boxData(data,[side*.53,yy,frontZ+.008],[.28,.012,.012],'#f5fbf8');
+      // Manufacturer-specific front optics: slim Supra sweep, twin Z projectors or
+      // the longer, more upright Civic GT headlamp treatment.
+      if(isHonda){
+        boxData(data,[side*.55,.655,frontZ-.055],[.53,.15,.10],'#111820');
+        pushQuad(data,[side*.31,.635,frontZ],[side*.78,.625,frontZ],[side*.72,.695,frontZ],[side*.36,.715,frontZ],light);
+        for(let led=0;led<5;led++){
+          const x=side*(.36+led*.082),y=.646+led*.010;
+          boxData(data,[x,y,frontZ+.012],[.018,.025,.014],'#f5fbf8');
+        }
+      }else if(isNissan){
+        boxData(data,[side*.54,.66,frontZ-.055],[.49,.16,.10],'#111820');
+        pushQuad(data,[side*.30,.625,frontZ],[side*.78,.625,frontZ],[side*.78,.705,frontZ],[side*.30,.705,frontZ],parseHex('#788b95'));
+        for(const projector of [-1,1]){
+          cylinderZ(data,side*(.54+projector*.115),.666,frontZ+.028,.064,.032,'#eaf4f5');
+          cylinderZ(data,side*(.54+projector*.115),.666,frontZ+.047,.025,.012,'#ffffff');
+        }
+        boxData(data,[side*.54,.618,frontZ+.035],[.38,.012,.012],accent);
+      }else{
+        boxData(data,[side*.53,.665,frontZ-.055],[.43,.17,.10],'#111820');
+        pushQuad(data,[side*.53-.215,.615,frontZ],[side*.53+.18,.625,frontZ],
+          [side*.53+.145,.715,frontZ],[side*.53-.18,.695,frontZ],light);
+        for(let led=0;led<4;led++){
+          const x=side*(.40+led*.075),y=.637+led*.018;
+          boxData(data,[x,y,frontZ+.012],[.038,.012,.014],'#f5fbf8');
+        }
       }
-      // Rear tail-light assembly: red lens, two light bars and a separate reverse/indicator segment.
-      boxData(data,[side*.58,.68,rearZ+.045],[.60,.17,.10],'#111820');
+      // Rear lamp graphics also vary by manufacturer instead of repeating one generic rectangle.
       const tx=side*.58;
-      pushQuad(data,[tx-.265,.625,rearZ],[tx+.265,.625,rearZ],[tx+.265,.735,rearZ],[tx-.265,.735,rearZ],tail);
-      boxData(data,[tx,.665,rearZ-.012],[.43,.025,.012],'#ff5960');
-      boxData(data,[tx,.705,rearZ-.012],[.34,.018,.012],'#a71927');
-      boxData(data,[tx+side*.19,.65,rearZ-.014],[.075,.035,.014],'#f0eee6');
+      if(isHonda){
+        boxData(data,[tx,.68,rearZ+.045],[.62,.14,.10],'#111820');
+        pushQuad(data,[tx-.29,.655,rearZ],[tx+.29,.655,rearZ],[tx+.25,.715,rearZ],[tx-.25,.715,rearZ],tail);
+        boxData(data,[tx,.686,rearZ-.016],[.48,.018,.014],'#ff5960');
+        boxData(data,[tx,.716,rearZ-.018],[.34,.012,.014],'#a71927');
+      }else if(isNissan){
+        boxData(data,[tx,.68,rearZ+.045],[.57,.16,.10],'#111820');
+        for(const lampX of [-.16,.16]){
+          cylinderZ(data,tx+lampX,.68,rearZ-.006,.071,.026,'#e4313c');
+          cylinderZ(data,tx+lampX,.68,rearZ-.024,.040,.018,'#ff6970');
+        }
+        boxData(data,[tx,.626,rearZ-.017],[.36,.018,.014],'#a71927');
+      }else{
+        boxData(data,[tx,.68,rearZ+.045],[.60,.17,.10],'#111820');
+        pushQuad(data,[tx-.265,.625,rearZ],[tx+.265,.625,rearZ],[tx+.265,.735,rearZ],[tx-.265,.735,rearZ],tail);
+        boxData(data,[tx,.665,rearZ-.012],[.43,.025,.012],'#ff5960');
+        boxData(data,[tx,.705,rearZ-.012],[.34,.018,.012],'#a71927');
+      }
+      boxData(data,[tx+side*.19,.65,rearZ-.028],[.075,.035,.014],'#f0eee6');
       // Rear quarter panels, wheel arch highlights and side air outlets.
       boxData(data,[side*.96,.61,1.20],[.13,.28,.88],car.color);
       boxData(data,[side*.97,.61,-1.28],[.13,.28,.82],car.color);

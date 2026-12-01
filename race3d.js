@@ -6,7 +6,9 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
+  const MAX_RENDER_PIXELS = 2621440;
   let graphicsQuality = 'high';
+  let adaptiveRenderScale = 1;
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
@@ -291,8 +293,12 @@
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       const deviceScale = Math.min(window.devicePixelRatio || 1, 2);
       const qualityScale = QUALITY_RENDER_SCALE[graphicsQuality] || QUALITY_RENDER_SCALE.high;
-      // Keep the highest framebuffer within a conservative limit to avoid unnecessary GPU memory spikes.
-      const renderScale = Math.min(2.25, deviceScale * qualityScale);
+      // Bound framebuffer allocation on integrated GPUs while preserving all scene geometry and shader detail.
+      const pixelBudgetScale = Math.sqrt(MAX_RENDER_PIXELS / Math.max(1, w * h));
+      const viewportLimits = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [w * 2.25, h * 2.25];
+      const viewportScale = Math.min(viewportLimits[0] / w, viewportLimits[1] / h);
+      const requestedScale = deviceScale * qualityScale * adaptiveRenderScale;
+      const renderScale = Math.max(0.5, Math.min(2.25, requestedScale, pixelBudgetScale, viewportScale));
       const W = Math.max(1, Math.floor(w * renderScale)), H = Math.max(1, Math.floor(h * renderScale));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -2532,8 +2538,14 @@
   }
   function setQuality(name='high'){
     graphicsQuality=Object.prototype.hasOwnProperty.call(QUALITY_RENDER_SCALE,name)?name:'high';
+    adaptiveRenderScale=1;
     if(resizeCanvas)resizeCanvas();
     return graphicsQuality;
+  }
+  function setAdaptiveScale(value=1){
+    adaptiveRenderScale=Math.max(.78,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
+    if(resizeCanvas)resizeCanvas();
+    return adaptiveRenderScale;
   }
   function startShowroom(car){
     showroomCar=car||showroomCar||window.GT500Cars?.[0];
@@ -2547,5 +2559,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,setQuality,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

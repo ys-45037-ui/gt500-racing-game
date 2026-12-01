@@ -196,6 +196,20 @@
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     new ResizeObserver(resize).observe(canvas); window.addEventListener('resize', resize); resize();
+    canvas.addEventListener('pointerdown',event=>{
+      if(!showroomActive)return;
+      showroomDragging=true;showroomPointerX=event.clientX;
+      try{canvas.setPointerCapture(event.pointerId);}catch{}
+    });
+    canvas.addEventListener('pointermove',event=>{
+      if(!showroomDragging)return;
+      showroomYaw+=(event.clientX-showroomPointerX)*0.009;
+      showroomPointerX=event.clientX;
+    });
+    const releaseShowroomPointer=()=>{showroomDragging=false;};
+    canvas.addEventListener('pointerup',releaseShowroomPointer);
+    canvas.addEventListener('pointercancel',releaseShowroomPointer);
+    canvas.addEventListener('lostpointercapture',releaseShowroomPointer);
   }
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
@@ -912,6 +926,8 @@
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   let wheelFrameTime=0;
+  let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0;
+  let showroomGround=null,showroomPlatform=null;
   function getWheelBuffer(car){
     const key=String(car.id)+'|'+String(car.accent||'#c5cbd0');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
@@ -948,7 +964,7 @@
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
       const front=wz>0,turn=front?steer:0;
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([x+wx*Math.cos(yaw)+wz*Math.sin(yaw),y,
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([x+wx*Math.cos(yaw)+wz*Math.sin(yaw),y+.38,
         z-wx*Math.sin(yaw)+wz*Math.cos(yaw)],yaw+turn,spin));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
@@ -1195,6 +1211,7 @@
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
   }
   async function loadCourse(trackId) {
+    stopShowroom();
     if (!gl) init();
     const id=COURSE_IDS[trackId] || trackId;
     if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
@@ -1438,5 +1455,78 @@
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
     }
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  function buildShowroomStage(){
+    if(showroomGround&&showroomPlatform)return;
+    const ground=[],platform=[];
+    pushQuad(ground,[-160,0,-160],[-160,0,160],[160,0,160],[160,0,-160],parseHex('#58645e'));
+    // A low circular presentation plinth with a dark inset and a satin-metal outer ring.
+    const segments=72,center=[0,.07,0];
+    for(let i=0;i<segments;i++){
+      const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
+      const p=(r,t,y)=>[Math.cos(t)*r,y,Math.sin(t)*r];
+      const innerA=p(5.35,a,.07),innerB=p(5.35,b,.07),outerA=p(5.62,a,.07),outerB=p(5.62,b,.07);
+      pushTriangle(platform,center,innerB,innerA,parseHex('#313b43'));
+      pushQuad(platform,innerA,innerB,outerB,outerA,parseHex('#7a898e'));
+      const insetA=p(5.22,a,.071),insetB=p(5.22,b,.071);
+      pushQuad(platform,insetA,innerA,innerB,insetB,parseHex('#3e4a51'));
+      const stripeA=p(5.65,a,.072),stripeB=p(5.65,b,.072);
+      const stripe2A=p(5.69,a,.072),stripe2B=p(5.69,b,.072);
+      pushQuad(platform,outerA,outerB,stripe2B,stripe2A,parseHex('#58c6c0'));
+    }
+    const make=(data)=>{const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return {buffer,count:data.length/10};};
+    showroomGround=make(ground);showroomPlatform=make(platform);
+  }
+  function drawShowroomSky(now){
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
+    gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
+    gl.uniform1f(skyLoc.time,now*0.000035);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
+  }
+  function renderShowroomFrame(now){
+    if(!showroomActive)return;
+    if(!canvas?.isConnected){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    if(document.hidden){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    const aspect=canvas.width/Math.max(1,canvas.height);
+    const projection=perspective(39*Math.PI/180,aspect,.1,800);
+    const view=lookAt([7.2,3.25,7.8],[0,.78,0]);
+    drawShowroomSky(now);
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
+    gl.uniform3f(loc.light,-.42,.86,.31);gl.uniform3f(loc.fog,.70,.79,.85);
+    gl.uniform1f(loc.fogNear,110);gl.uniform1f(loc.fogFar,360);
+    buildShowroomStage();
+    const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    bindInterleaved(showroomGround.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,identity);gl.drawArrays(gl.TRIANGLES,0,showroomGround.count);
+    bindInterleaved(showroomPlatform.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,identity);gl.drawArrays(gl.TRIANGLES,0,showroomPlatform.count);
+    const car=showroomCar||window.GT500Cars?.[0];
+    if(car){
+      const yaw=showroomYaw+(showroomDragging?0:now*.000055);
+      const baseY=.095;
+      drawVehicleShadow(0,.025,0,yaw);
+      const mesh=getCarBuffer(car);
+      bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
+      gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      drawVehicleWheels(car,0,baseY,0,yaw,0,0);
+    }
+    showroomRaf=requestAnimationFrame(renderShowroomFrame);
+  }
+  function startShowroom(car){
+    showroomCar=car||showroomCar||window.GT500Cars?.[0];
+    try{
+      if(!gl)init();
+      if(!showroomActive){showroomActive=true;showroomRaf=requestAnimationFrame(renderShowroomFrame);}
+    }catch(error){showroomActive=false;console.warn('3D showroom unavailable:',error);}
+  }
+  function stopShowroom(){
+    showroomActive=false;
+    if(showroomRaf)cancelAnimationFrame(showroomRaf);
+    showroomRaf=0;showroomDragging=false;
+  }
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

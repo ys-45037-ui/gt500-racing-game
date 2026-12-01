@@ -24,21 +24,51 @@
       vColor=aColor; gl_Position=uProjection*view; }
   `;
   const FRAG = `
-    precision mediump float; uniform vec3 uLightDirection; uniform vec3 uFogColor;
+    precision highp float;
+    uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    vec3 srgbToLinear(vec3 c){
+      vec3 lo=c/12.92;
+      vec3 hi=pow((c+0.055)/1.055,vec3(2.4));
+      return mix(hi,lo,lessThanEqual(c,vec3(0.04045)));
+    }
+    vec3 acesToneMap(vec3 x){
+      return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
+    }
     void main(){
       vec3 n=normalize(vNormal), l=normalize(uLightDirection), v=normalize(-vViewPosition);
-      float diffuse=max(dot(n,l),0.0);
-      float hi=max(vColor.r,max(vColor.g,vColor.b)), lo=min(vColor.r,min(vColor.g,vColor.b));
+      float ndl=max(dot(n,l),0.0), ndv=max(dot(n,v),0.001);
+      vec3 albedo=srgbToLinear(vColor.rgb);
+      float hi=max(vColor.r,max(vColor.g,vColor.b));
+      float lo=min(vColor.r,min(vColor.g,vColor.b));
       float chroma=hi-lo;
-      float light=0.46+0.54*diffuse;
+      float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
+      float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
       vec3 h=normalize(l+v);
-      float spec=pow(max(dot(n,h),0.0),38.0)*(0.035+0.16*(1.0-chroma));
-      float fresnel=pow(1.0-max(dot(n,v),0.0),4.0)*0.035;
-      vec3 base=vColor.rgb*light+vec3(spec+fresnel);
+      float ndh=max(dot(n,h),0.0), vdh=max(dot(v,h),0.0);
+      float a=roughness*roughness, a2=a*a;
+      float denom=max(0.001,ndh*ndh*(a2-1.0)+1.0);
+      float D=a2/(3.14159265*denom*denom);
+      float k=(roughness+1.0)*(roughness+1.0)*0.125;
+      float Gv=ndv/(ndv*(1.0-k)+k), Gl=ndl/(ndl*(1.0-k)+k);
+      vec3 f0=mix(vec3(0.04),albedo,metalness);
+      vec3 F=f0+(1.0-f0)*pow(1.0-vdh,5.0);
+      vec3 specular=(D*Gv*Gl*F)/max(0.001,4.0*ndv*max(ndl,0.001));
+      vec3 diffuseColor=albedo*(1.0-metalness);
+      vec3 sky=vec3(0.48,0.57,0.68), ground=vec3(0.20,0.19,0.16);
+      float hemi=clamp(n.y*0.5+0.5,0.0,1.0);
+      vec3 ambient=mix(ground,sky,hemi)*diffuseColor*0.72;
+      vec3 direct=(diffuseColor/3.14159265+specular)*vec3(4.0,3.82,3.55)*ndl;
+      vec3 color=ambient+direct;
+      float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
+      float whiteLamp=step(0.78,hi)*step(0.72,lo);
+      color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;
       float fog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
-      gl_FragColor=vec4(mix(base,uFogColor,fog),vColor.a);
+      color=mix(color,srgbToLinear(uFogColor),fog);
+      color=acesToneMap(color);
+      color=pow(color,vec3(1.0/2.2));
+      gl_FragColor=vec4(color,vColor.a);
     }
   `;
   function compile(type, source) {
@@ -65,7 +95,7 @@
     courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
-      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 1.6);
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = Math.min(window.devicePixelRatio || 1, 2.25);
       const W = Math.max(1, Math.floor(w * dpr)), H = Math.max(1, Math.floor(h * dpr));
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       gl.viewport(0, 0, canvas.width, canvas.height);

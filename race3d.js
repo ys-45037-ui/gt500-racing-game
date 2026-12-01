@@ -1916,7 +1916,7 @@
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       drawVehicle(a.car,a.progress,a.lane||0,0,0,spin,steer);
-      if(a.braking)drawBrakeLights(a.car,hereAI.pos[0]+Math.sin(hereAI.yaw)*(a.lane||0),hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),hereAI.pos[2]+Math.cos(hereAI.yaw)*(a.lane||0),hereAI.yaw);
+      if(a.braking){const lane=Number(a.lane)||0;drawBrakeLights(a.car,hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),hereAI.pos[2]-Math.sin(hereAI.yaw)*lane,hereAI.yaw);}
     }
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){

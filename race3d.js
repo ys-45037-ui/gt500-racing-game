@@ -1547,35 +1547,58 @@
       a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix];
   }
   function buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings){
-    // Supra exterior is assembled from rigid, flat image panels.
-    // Each panel keeps the source artwork's aspect ratio: no UV warping,
-    // curved projection, or bending across the body profile.
+    // Conform the original artwork to the sculpted Supra skin. UVs remain in
+    // the source atlas' native rectangles; only the receiving 3D surface bends.
     const out=[];
-    // UVs now match the actual SVG atlas layout: side strip at top,
-    // bonnet/roof in the middle, and front/rear fascia along the bottom.
     const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
       roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
+    const emitGrid=(rows,cols,pointAt,uvAt)=>{
+      const grid=[];
+      for(let r=0;r<rows;r++){
+        const line=[];
+        for(let c=0;c<cols;c++)line.push({p:pointAt(r/(rows-1),c/(cols-1)),uv:uvAt(r/(rows-1),c/(cols-1))});
+        grid.push(line);
+      }
+      for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++){
+        const a=grid[r][c],b=grid[r][c+1],d=grid[r+1][c],e=grid[r+1][c+1];
+        addAtlasTriangle(out,a.p,a.uv,b.p,b.uv,e.p,e.uv);
+        addAtlasTriangle(out,a.p,a.uv,e.p,e.uv,d.p,d.uv);
+      }
+    };
+    const profileAt=z=>{
+      for(let i=0;i<bodySections.length-1;i++){
+        const a=bodySections[i],b=bodySections[i+1];
+        if(a.z>=z&&z>=b.z){
+          const t=(a.z-z)/(a.z-b.z),mix=k=>a[k]+(b[k]-a[k])*t;
+          return {shoulder:mix('shoulder'),top:mix('top')};
+        }
+      }
+      const p=z>bodySections[0].z?bodySections[0]:bodySections[bodySections.length-1];
+      return {shoulder:p.shoulder,top:p.top};
+    };
+    // Side artwork: 48 longitudinal x 9 vertical samples follow the rounded
+    // fender and rocker profile on each side. Source image aspect is untouched.
+    for(const side of [-1,1]){
+      emitGrid(9,49,(v,u)=>{
+        const z=2.43-4.86*u,p=profileAt(z);
+        const y=.29+Math.max(.18,p.top-.035-.29)*v;
+        return sampleShellSidePoint(bodyRings,side,z,y);
+      },(v,u)=>[sideUV[0]+(sideUV[2]-sideUV[0])*u,sideUV[1]+(sideUV[3]-sideUV[1])*v]);
+    }
+    // Hood and roof artwork follow the actual crown curvature of the body/canopy.
+    emitGrid(13,25,(v,u)=>{
+      const p=sampleShellTopPoint(bodyRings,2.43-.633*v,.035+.93*u);p[1]+=.009;return p;
+    },(v,u)=>[hoodUV[0]+(hoodUV[2]-hoodUV[0])*u,hoodUV[1]+(hoodUV[3]-hoodUV[1])*v]);
+    emitGrid(17,25,(v,u)=>{
+      const p=sampleShellTopPoint(canopyRings,.76-1.325*v,.035+.93*u);p[1]+=.009;return p;
+    },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
+    // Front and rear fascia artwork remains a separate panel, fitted to each cap.
     const quad=(a,b,c,d,uv)=>{
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
       addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
     };
-    // Side panels keep the artwork's 1000:192 ratio (4.86 x 0.933).
-    // A tiny controlled overlap closes the front/rear and upper seams without bending the image.
-    // Keep the decal's long axis aligned with the car's longitudinal axis.
-    // The previous corner order rotated the image mapping by 90 degrees.
-    quad([-1.075,.34,2.43],[-1.075,.34,-2.43],[-1.075,1.273,-2.43],[-1.075,1.273,2.43],sideUV);
-    quad([1.075,.34,-2.43],[1.075,.34,2.43],[1.075,1.273,2.43],[1.075,1.273,-2.43],sideUV);
-    // Hood panel follows its native 640:298 aspect ratio.
-    quad([-.68,.755,2.43],[.68,.755,2.43],[.68,.755,1.797],[-.68,.755,1.797],hoodUV);
-    // Roof panel follows the atlas region's native 274:298 aspect ratio.
-    quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.565],[-.61,1.285,-.565],roofUV);
-    // Front/rear artwork is 456:374 and 474:354 respectively; keep each ratio intact.
-    const frontHalf=.487,frontHeight=.750,frontBottom=.30;
-    const rearHalf=.381,rearHeight=.569,rearBottom=.30;
-    quad([-frontHalf,frontBottom,2.455],[frontHalf,frontBottom,2.455],
-      [frontHalf,frontBottom+frontHeight,2.455],[-frontHalf,frontBottom+frontHeight,2.455],frontUV);
-    quad([rearHalf,rearBottom,-2.455],[-rearHalf,rearBottom,-2.455],
-      [-rearHalf,rearBottom+rearHeight,-2.455],[rearHalf,rearBottom+rearHeight,-2.455],rearUV);
+    quad([-.487,.30,2.455],[.487,.30,2.455],[.487,1.05,2.455],[-.487,1.05,2.455],frontUV);
+    quad([.381,.30,-2.455],[-.381,.30,-2.455],[-.381,.869,-2.455],[.381,.869,-2.455],rearUV);
     return new Float32Array(out);
   }
   function sampleShellTopPoint(rings,z,across){
@@ -1674,11 +1697,9 @@
       {z:-.35,w:1.12,tw:.91,bottom:.71,shoulder:.84,top:1.23},
       {z:-.91,w:1.18,tw:.80,bottom:.68,shoulder:.79,top:.99}
     ];
-    // The six Supra liveries use the atlas-mapped image shell as the actual
-    // exterior body. Do not create the former solid body/canopy underneath it:
-    // that duplicate shell was the source of sticker/body depth conflicts.
-    // Structural parts (glass apertures, frames, splitter, diffuser and wing)
-    // remain in this support mesh and are rendered over the image-built shell.
+    // Build a complete unpainted GT500 Supra body and canopy first.
+    // Team artwork is a separate UV skin conforming to these sculpted surfaces;
+    // glazing, frames and aero remain independent parts above the painted shell.
     const bodyRings=createLiveryShellRings(bodySections);
     const canopyRings=createLiveryShellRings(canopySections);
     // All painted exterior areas are supplied by the flat image panels below.
@@ -1805,6 +1826,7 @@
     // Livery artwork is still drawn as separate flat, native-ratio image panels above it.
     const shellData=[];
     sectionShell(shellData,bodySections,body);
+    sectionShell(shellData,canopySections,body);
     const shellBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,shellBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shellData),gl.STATIC_DRAW);

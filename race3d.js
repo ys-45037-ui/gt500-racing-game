@@ -1539,7 +1539,8 @@
           return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
         }
       }
-      return ring[side>0?(y<ring[first][1]?first:last):(y>ring[first][1]?first:last)].slice();
+      const lastIndex=last%32;
+      return (Math.abs(y-ring[first][1])<=Math.abs(y-ring[lastIndex][1])?ring[first]:ring[lastIndex]).slice();
     };
     const a=atHeight(before),b=atHeight(after);
     return [a[0]+(b[0]-a[0])*mix+side*.008,
@@ -1567,12 +1568,12 @@
       for(const side of [-1,1]){
         const first=side>0?4:20,last=side>0?16:32;
         for(let k=first;k<last;k++){
-          const next=(k+1)%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
+          const nextK=k+1,next=nextK%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
             c=bodyRings[i+1][next],d=bodyRings[i][next];
           const middleZ=(a[2]+b[2]+c[2]+d[2])*.25;
           if(middleZ< -1.82||middleZ>1.82)continue;
           addQuad(a,sidePointUv(a,side,k),b,sidePointUv(b,side,k),
-            c,sidePointUv(c,side,next),d,sidePointUv(d,side,next));
+            c,sidePointUv(c,side,nextK),d,sidePointUv(d,side,nextK));
         }
       }
     }
@@ -1714,10 +1715,10 @@
     }
     // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
     for(const side of [-1,1]){
-      boxData(data,[side*.70,.70,2.455],[.48,.12,.075],dark);
-      boxData(data,[side*.70,.715,2.493],[.36,.035,.018],'#dcebf0');
-      boxData(data,[side*.70,.68,-2.455],[.52,.12,.075],dark);
-      boxData(data,[side*.70,.69,-2.495],[.39,.028,.018],'#e4313c');
+      boxData(data,[side*.405,.70,2.455],[.27,.12,.045],dark);
+      boxData(data,[side*.405,.715,2.481],[.21,.035,.018],'#dcebf0');
+      boxData(data,[side*.455,.68,-2.445],[.30,.12,.045],dark);
+      boxData(data,[side*.455,.69,-2.472],[.23,.028,.018],'#e4313c');
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
       for(let step=0;step<14;step++){
         const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;

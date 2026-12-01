@@ -1756,46 +1756,58 @@
     if(code!==gl.NO_ERROR)throw new Error(label+': '+glErrorLabel(code));
     if(gl.isContextLost?.())throw new Error(label+': WebGLコンテキストが失われました');
   }
-  // Upload large static meshes in bounded blocks. This keeps peak JS memory low,
-  // makes transfer failures attributable to a specific course component, and
-  // avoids one oversized bufferSubData call on memory-constrained Chromebooks.
+  // Transfer scenery vertices with a small reusable staging array.
+  // Avoid duplicating a complete JS number array into a second full-size Float32Array.
   function uploadStaticCourseMesh(data,label){
     if(!data||!data.length)return null;
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
-    const count=data.length/10,packed=new Float32Array(data),byteLength=packed.byteLength;
-    data.length=0;
+    const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
     const buffer=gl.createBuffer();
-    if(!buffer)throw new Error(label+': GPUバッファを確保できません');
+    if(!buffer){data.length=0;throw new Error(label+': GPUバッファを確保できません');}
     try{
       clearGlErrors();
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,byteLength,gl.STATIC_DRAW);
-      verifyGlTransfer(label+' メモリ確保');
-      const chunkBytes=512*1024;
-      for(let offset=0;offset<byteLength;offset+=chunkBytes){
-        const end=Math.min(byteLength,offset+chunkBytes);
-        gl.bufferSubData(gl.ARRAY_BUFFER,offset,packed.subarray(offset/4,end/4));
-        verifyGlTransfer(label+' 転送 '+Math.floor(offset/chunkBytes+1)+'/'+Math.ceil(byteLength/chunkBytes));
+      verifyGlTransfer(label+' GPU領域確保');
+      // 32K floats = 128 KiB temporary CPU memory, independent of mesh size.
+      const chunkFloats=32*1024;
+      let staging;
+      try{staging=new Float32Array(Math.min(chunkFloats,data.length));}
+      catch(error){throw new Error('CPU作業メモリを確保できません: '+(error?.message||error));}
+      const chunks=Math.ceil(data.length/chunkFloats);
+      for(let start=0;start<data.length;start+=chunkFloats){
+        const length=Math.min(chunkFloats,data.length-start);
+        for(let i=0;i<length;i++)staging[i]=data[start+i];
+        gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,staging.subarray(0,length));
+        verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+chunks);
       }
       return {buffer,count,byteLength};
     }catch(error){
-      gl.deleteBuffer(buffer);
+      try{gl.deleteBuffer(buffer);}catch{}
       throw new Error(label+' ('+(byteLength/1048576).toFixed(2)+' MB): '+(error?.message||error));
+    }finally{
+      data.length=0;
     }
   }
   function uploadMainCourseMesh(course){
-    const bytes=new Uint8Array(course.meshBytes);
+    const source=course.meshBytes;
+    const bytes=ArrayBuffer.isView(source)
+      ?new Uint8Array(source.buffer,source.byteOffset,source.byteLength)
+      :new Uint8Array(source);
+    if(bytes.byteLength<28*1000||bytes.byteLength%28!==0)
+      throw new Error('コース本体のCPUデータ長が不正です ('+bytes.byteLength+' bytes)');
     if(!courseBuffer)courseBuffer=gl.createBuffer();
     if(!courseBuffer)throw new Error('コース本体用GPUバッファを確保できません');
     clearGlErrors();
     gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,bytes.byteLength,gl.STATIC_DRAW);
-    verifyGlTransfer('コース本体 GPUメモリ確保');
-    const chunkBytes=512*1024;
+    verifyGlTransfer('コース本体 GPU領域確保');
+    const chunkBytes=256*1024;
+    const chunks=Math.ceil(bytes.byteLength/chunkBytes);
     for(let offset=0;offset<bytes.byteLength;offset+=chunkBytes){
       const end=Math.min(bytes.byteLength,offset+chunkBytes);
       gl.bufferSubData(gl.ARRAY_BUFFER,offset,bytes.subarray(offset,end));
-      verifyGlTransfer('コース本体 転送 '+Math.floor(offset/chunkBytes+1)+'/'+Math.ceil(bytes.byteLength/chunkBytes));
+      verifyGlTransfer('コース本体 CPU→GPU転送 '+Math.floor(offset/chunkBytes+1)+'/'+chunks);
     }
   }
   function disposeCourseGpuResources(course){
@@ -1807,7 +1819,11 @@
     }
   }
   function switchActiveCourse(nextCourse){
-    if(currentCourse&&currentCourse!==nextCourse)disposeCourseGpuResources(currentCourse);
+    if(currentCourse&&currentCourse!==nextCourse){
+      const previous=currentCourse;
+      disposeCourseGpuResources(previous);
+      if(cache.get(previous.id)===previous)cache.delete(previous.id);
+    }
     currentCourse=nextCourse;
   }
   function invalidateLostContextResources(){
@@ -1820,11 +1836,24 @@
     smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
     skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
   }
+  function releaseTransientGpuResourcesForCourse(){
+    const deleteBuffer=buffer=>{if(buffer&&gl)try{gl.deleteBuffer(buffer);}catch{}};
+    for(const map of [carBuffers,cockpitBuffers,steeringWheelBuffers,brakeLightBuffers,wheelBuffers]){
+      for(const resource of map.values())deleteBuffer(resource?.buffer);
+      map.clear();
+    }
+    deleteBuffer(vehicleShadowBuffer);vehicleShadowBuffer=null;
+    deleteBuffer(showroomGround?.buffer);showroomGround=null;
+    deleteBuffer(showroomPlatform?.buffer);showroomPlatform=null;
+    deleteBuffer(particleBuffer);particleBuffer=null;smokeGpuAllocated=false;smokeVertexCount=0;
+    deleteBuffer(skidMarkBuffer);skidMarkBuffer=null;skidMarkGpuAllocated=false;skidMarkVertexCount=0;
+    wheelSpinPhases.clear();
+  }
   async function fetchCourseAsset(url,label,decode,attempts=3){
     let lastError=null;
     for(let attempt=1;attempt<=attempts;attempt++){
       const controller=new AbortController();
-      const timeout=setTimeout(()=>controller.abort(),30000);
+      const timeout=setTimeout(()=>controller.abort(),label.includes('メッシュ')?90000:45000);
       try{
         const requestUrl=new URL(url,document.baseURI);
         if(attempt>1)requestUrl.searchParams.set('_retry',String(Date.now())+'-'+attempt);
@@ -1834,7 +1863,28 @@
           error.retryable=response.status===408||response.status===425||response.status===429||response.status>=500;
           throw error;
         }
-        const bytes=await response.arrayBuffer();
+        const rawLength=response.headers.get('content-length');
+        const expectedLength=rawLength!==null?Number(rawLength):0;
+        let bytes;
+        if(response.body?.getReader&&Number.isSafeInteger(expectedLength)&&expectedLength>0&&expectedLength<=256*1024*1024){
+          const target=new ArrayBuffer(expectedLength),targetView=new Uint8Array(target);
+          const reader=response.body.getReader();let received=0;
+          try{
+            while(true){
+              const part=await reader.read();
+              if(part.done)break;
+              if(received+part.value.byteLength>expectedLength)throw new Error(`${label}の転送サイズがContent-Lengthを超えました。`);
+              targetView.set(part.value,received);received+=part.value.byteLength;
+            }
+          }catch(error){
+            try{await reader.cancel();}catch{}
+            throw error;
+          }finally{reader.releaseLock();}
+          if(received!==expectedLength)throw new Error(`${label}が途中で切断されました (${received}/${expectedLength} bytes)。`);
+          bytes=target;
+        }else{
+          bytes=await response.arrayBuffer();
+        }
         if(!bytes.byteLength)throw new Error(`${label}が空のデータでした。`);
         return decode(bytes,response);
       }catch(error){
@@ -1856,6 +1906,8 @@
       init();
     }
     if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
+    // The garage preview is no longer visible during a race; release its GPU resources first.
+    releaseTransientGpuResourcesForCourse();
     const id=COURSE_IDS[trackId] || trackId;
     if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
     if(cache.has(id)){
@@ -1893,7 +1945,7 @@
       disposeCourseGpuResources(c);
       if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
       currentCourse=null;
-      throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);
+      throw new Error(`3DコースのCPUデータ受け渡し／GPU転送に失敗しました: ${error?.message||error}`);
     }
     return currentCourse;
   }

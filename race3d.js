@@ -632,7 +632,7 @@
       for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
         const x0=centerX-width/2+(k*6+col)*unit,x1=x0+unit*.82;
         const z0=centerZ+(3-row)*unit,z1=z0+unit*.82;
-        pushQuad(data,[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],parseHex(color));
+        pushQuad(data,[x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],parseHex(color));
       }
     }
   }

@@ -2156,6 +2156,15 @@
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
+    // The export button can be used before the showroom has initialized WebGL.
+    // Build the CPU-side meshes only after a valid context and shader state exist.
+    if(!gl||gl.isContextLost?.()){
+      gl=null;
+      try{init();}catch(error){
+        throw new Error('3D書き出し用の描画環境を初期化できません：'+(error?.message||error));
+      }
+    }
+    if(!gl||gl.isContextLost?.())throw new Error('WebGLが利用できないため3Dモデルを作成できません');
     const body=getCarBuffer(car),wheel=getWheelBuffer(car);
     if(!body.data||!wheel.data)throw new Error('3DメッシュのCPUデータを取得できません');
     const wheelOffsets=[[-.99,.38,-1.40],[.99,.38,-1.40],[-.99,.38,1.38],[.99,.38,1.38]];
@@ -2210,12 +2219,16 @@
     view.setUint32(binHeader,binLength,true);view.setUint32(binHeader+4,0x004e4942,true);
     new Uint8Array(out,binHeader+8,byteLength).set(new Uint8Array(bin));
     const blob=new Blob([out],{type:'model/gltf-binary'});
+    if(!blob.size)throw new Error('GLBファイルが空になりました');
     const anchor=document.createElement('a'),url=URL.createObjectURL(blob);
     const safeName=String(car.no||car.id||'GT500').replace(/[^a-z0-9_-]/gi,'_');
     anchor.href=url;anchor.download='GT500_'+safeName+'.glb';
-    document.body.appendChild(anchor);anchor.click();anchor.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1500);
-    return {vertexCount,byteLength};
+    anchor.style.display='none';
+    document.body.appendChild(anchor);
+    try{anchor.click();}
+    catch(error){URL.revokeObjectURL(url);throw new Error('ブラウザがダウンロードを開始できません：'+(error?.message||error));}
+    setTimeout(()=>{anchor.remove();URL.revokeObjectURL(url);},30000);
+    return {vertexCount,byteLength,filename:anchor.download};
   }
   function prepareCars(list=window.GT500Cars||[],driverCar=null){
     if(!gl||gl.isContextLost?.())return Promise.resolve(false);

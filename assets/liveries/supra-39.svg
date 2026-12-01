@@ -13,8 +13,8 @@
   <path d="M22 156 245 52 300 52 86 180Z" fill="#f3f1e9" opacity=".9"/>
   <path d="M930 45 1000 24 1000 70 900 140Z" fill="#d82b36"/>
   <path d="M18 24H1006V38H18Z" fill="url(#shine)"/>
-  <text x="512" y="132" font-family="Arial,sans-serif" font-size="76" font-weight="900" font-style="italic" text-anchor="middle" fill="#174d99" stroke="#f3f1e9" stroke-width="2" paint-order="stroke">DENSO KOBELCO SARD</text>
-  <text x="512" y="184" font-family="Arial,sans-serif" font-size="24" font-weight="800" letter-spacing="8" text-anchor="middle" fill="#174d99">TGR TEAM SARD</text>
+  <text x="512" y="132" font-family="Arial,sans-serif" font-size="98" font-weight="900" font-style="italic" text-anchor="middle" fill="#174d99" stroke="#f3f1e9" stroke-width="2" paint-order="stroke" textLength="900" lengthAdjust="spacingAndGlyphs">DENSO KOBELCO SARD</text>
+  <text x="512" y="184" font-family="Arial,sans-serif" font-size="28" font-weight="800" letter-spacing="8" text-anchor="middle" fill="#174d99">TGR TEAM SARD</text>
   <rect x="32" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#151a21" stroke-width="8"/>
   <text x="84" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">39</text>
   <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#151a21" stroke-width="8"/>
@@ -26,7 +26,7 @@
   <path d="M20 270 220 270 420 568 240 568Z" fill="#d82b36"/>
   <path d="M660 270 500 270 350 568 520 568Z" fill="#1555a2"/>
   <path d="M55 530 300 300 365 300 180 568Z" fill="#151a21"/>
-  <text x="340" y="430" font-family="Arial,sans-serif" font-size="60" font-weight="900" font-style="italic" text-anchor="middle" fill="#174d99" stroke="#f3f1e9" stroke-width="2" paint-order="stroke">DENSO KOBELCO SARD</text>
+  <text x="340" y="430" font-family="Arial,sans-serif" font-size="76" font-weight="900" font-style="italic" text-anchor="middle" fill="#174d99" stroke="#f3f1e9" stroke-width="2" paint-order="stroke" textLength="570" lengthAdjust="spacingAndGlyphs">DENSO KOBELCO SARD</text>
  </g>
  <!-- roof -->
  <g>
@@ -49,7 +49,7 @@
   <path d="M530 630H780L1004 830V984H900Z" fill="#d82b36"/>
   <path d="M1004 630H850L650 984H800Z" fill="#1555a2"/>
   <path d="M570 850H965V900H570Z" fill="#f3f1e9"/>
-  <text x="770" y="890" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#174d99">DENSO KOBELCO SARD</text>
+  <text x="770" y="890" font-family="Arial,sans-serif" font-size="60" font-weight="900" text-anchor="middle" fill="#174d99" textLength="350" lengthAdjust="spacingAndGlyphs">DENSO KOBELCO SARD</text>
  </g>
  
  <!-- GT500 supplementary aero graphics: sharp layered shards continue the livery across missing panel edges. -->
@@ -94,7 +94,7 @@
   <path d="M194 1308H830L794 1446H230Z" fill="#10161c" opacity=".96"/>
   <path d="M208 1322H816" fill="none" stroke="#d82b36" stroke-width="9"/>
   <path d="M232 1432H792" fill="none" stroke="#1555a2" stroke-width="7"/>
-  <text x="512" y="1380" font-family="Arial,sans-serif" font-size="40" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff" stroke="#10161c" stroke-width="2" paint-order="stroke">DENSO KOBELCO SARD</text>
-  <text x="512" y="1415" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="6" text-anchor="middle" fill="#d82b36">TGR TEAM SARD</text>
+  <text x="512" y="1380" font-family="Arial,sans-serif" font-size="72" font-weight="900" font-style="italic" text-anchor="middle" fill="#fff" stroke="#10161c" stroke-width="2" paint-order="stroke" textLength="730" lengthAdjust="spacingAndGlyphs">DENSO KOBELCO SARD</text>
+  <text x="512" y="1415" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="6" text-anchor="middle" fill="#d82b36">TGR TEAM SARD</text>
  </g>
 </svg>

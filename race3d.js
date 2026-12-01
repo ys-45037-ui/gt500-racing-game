@@ -412,14 +412,16 @@
       bitmapText(data,[p.road[0],p.y+9.04,p.road[2]],p.right,label,.18,'#f4f2e9',-1);
     };
     const grandstand=(d,side,scale=1)=>{
-      const p=at(d,side,half+20),c=p.pos;
-      orientedBox(data,[c[0],p.y+1.4,c[2]],[30*scale,2.8,78*scale],p.forward,'#56636a');
+      const standOffset=half+(course.id==='motegi'?62:20);
+      const p=at(d,side,standOffset),c=p.pos;
+      const standWidth=(course.id==='motegi'?24:30)*scale,standLength=(course.id==='motegi'?68:78)*scale;
+      orientedBox(data,[c[0],p.y+1.4,c[2]],[standWidth,2.8,standLength],p.forward,'#56636a');
       for(let row=0;row<7;row++){
         const lateral=side*(row*1.35-4)*scale;
         const q=[c[0]+p.right[0]*lateral,p.y+2.3+row*.58,c[2]+p.right[1]*lateral];
         orientedBox(data,q,[1.35,.52,74*scale],p.forward,row%2?'#a83b3e':'#c5c9c4');
       }
-      orientedBox(data,[c[0]+p.right[0]*side*5,p.y+7.3,c[2]+p.right[1]*side*5],[32*scale,.65,82*scale],p.forward,'#414e55');
+      orientedBox(data,[c[0]+p.right[0]*side*(course.id==='motegi'?4.5:5),p.y+7.3,c[2]+p.right[1]*side*(course.id==='motegi'?4.5:5)],[standWidth+2,.65,standLength+4],p.forward,'#414e55');
     };
     const tree=(d,side,h=8)=>{
       const p=at(d,side,half+23),c=p.pos;
@@ -447,14 +449,14 @@
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=900;d<4450;d+=115){tree(d,d%2?1:-1,7+(d%3));}
     }else{
-      const pit=at(600,1,half+39);
-      // Align the long pit frontage to the main-straight direction, averaged across its straight section.
-      const axisStart=at(430,1,half+39).road,axisEnd=at(800,1,half+39).road;
+      const pit=at(600,1,half+78);
+      // Align the pit frontage with the main straight and keep the entire complex well outside the circuit.
+      const axisStart=at(430,1,half+78).road,axisEnd=at(800,1,half+78).road;
       const axisLen=Math.hypot(axisEnd[0]-axisStart[0],axisEnd[2]-axisStart[2])||1;
       pit.forward=[(axisEnd[0]-axisStart[0])/axisLen,(axisEnd[2]-axisStart[2])/axisLen];
       pit.right=[pit.forward[1],-pit.forward[0]];
-      pit.pos=[pit.road[0]+pit.right[0]*(half+39),pit.y,pit.road[2]+pit.right[1]*(half+39)];
-      // Keep the pit complex outside the asphalt and parallel to the main straight.
+      pit.pos=[pit.road[0]+pit.right[0]*(half+78),pit.y,pit.road[2]+pit.right[1]*(half+78)];
+      // Keep the pit complex and garage frontage far beyond the track edge, parallel to the main straight.
       orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');
       for(let bay=0;bay<14;bay++){

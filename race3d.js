@@ -1848,8 +1848,9 @@
     deleteBuffer(vehicleShadowBuffer);vehicleShadowBuffer=null;
     deleteBuffer(showroomGround?.buffer);showroomGround=null;
     deleteBuffer(showroomPlatform?.buffer);showroomPlatform=null;
-    deleteBuffer(particleBuffer);particleBuffer=null;smokeGpuAllocated=false;smokeVertexCount=0;
-    deleteBuffer(skidMarkBuffer);skidMarkBuffer=null;skidMarkGpuAllocated=false;skidMarkVertexCount=0;
+    // Particle/skid buffers are reused by the race loop; keep the handles created by init().
+    smokeUploadAt=0;smokeVertexCount=0;
+    skidMarkUploadAt=0;skidMarkVertexCount=0;
     wheelSpinPhases.clear();
   }
   async function fetchCourseAsset(url,label,decode,attempts=3){
@@ -1867,23 +1868,32 @@
           throw error;
         }
         const rawLength=response.headers.get('content-length');
+        const contentEncoding=(response.headers.get('content-encoding')||'identity').toLowerCase();
         const expectedLength=rawLength!==null?Number(rawLength):0;
         let bytes;
-        if(response.body?.getReader&&Number.isSafeInteger(expectedLength)&&expectedLength>0&&expectedLength<=256*1024*1024){
+        // Fetch may transparently decompress encoded responses. In that case the
+        // wire Content-Length is not the decoded ArrayBuffer length, so don't pre-size.
+        if(response.body?.getReader&&contentEncoding==='identity'&&Number.isSafeInteger(expectedLength)&&expectedLength>0&&expectedLength<=256*1024*1024){
           const target=new ArrayBuffer(expectedLength),targetView=new Uint8Array(target);
           const reader=response.body.getReader();let received=0;
           try{
             while(true){
               const part=await reader.read();
               if(part.done)break;
-              if(received+part.value.byteLength>expectedLength)throw new Error(`${label}の転送サイズがContent-Lengthを超えました。`);
+              if(received+part.value.byteLength>expectedLength){
+                const error=new Error(`${label}の転送サイズがContent-Lengthを超えました。`);
+                error.retryable=true;throw error;
+              }
               targetView.set(part.value,received);received+=part.value.byteLength;
             }
           }catch(error){
             try{await reader.cancel();}catch{}
             throw error;
           }finally{reader.releaseLock();}
-          if(received!==expectedLength)throw new Error(`${label}が途中で切断されました (${received}/${expectedLength} bytes)。`);
+          if(received!==expectedLength){
+            const error=new Error(`${label}が途中で切断されました (${received}/${expectedLength} bytes)。`);
+            error.retryable=true;throw error;
+          }
           bytes=target;
         }else{
           bytes=await response.arrayBuffer();

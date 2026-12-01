@@ -494,9 +494,7 @@
       }
       travelled+=len;
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'コース路面ディテール');
   }
   // Suzuka-specific scenery built from the measured path trace. Distances are approximate
   // placements from the official course diagram, not surveyed object coordinates.
@@ -786,9 +784,7 @@
         }
       }
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観');
   }
   // Fuji / Motegi trackside scenery: approximate distance-based facilities and readable boards.
   function buildRegionalScenery(course){
@@ -1022,9 +1018,7 @@
         }
       }
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'富士・もてぎ景観');
   }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
@@ -1081,9 +1075,7 @@
       const value=String(marker),start=-(value.length*.34+(value.length-1)*.10)*.5+.17;
       for(let k=0;k<value.length;k++)drawDigit(center,right,start+k*.44,y+1.88,Number(value[k]));
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'富士ブレーキングボード');
   }
   function buildOuterBarrier(course){
     const pts=visualPath(course),n=pts.length,offset=course.width*.5+10,data=[];
@@ -1121,9 +1113,7 @@
         }
       }
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'コース外側バリア');
   }
   function buildStartGrid(course){
     const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
@@ -1154,9 +1144,7 @@
       const bl=[back[0]-right[0]*halfW,back[1]-right[1]*halfW],br=[back[0]+right[0]*halfW,back[1]+right[1]*halfW];
       addLine(fl,fr,y,white);addLine(bl,br,y,white);addLine(fl,bl,y,white);addLine(fr,br,y,white);
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'スタートグリッド');
   }
   function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceX=.948){
     let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
@@ -1743,6 +1731,77 @@
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
   }
+  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','regionalScenery'];
+  function clearGlErrors(){
+    if(!gl)return;
+    for(let i=0;i<16;i++)if(gl.getError()===gl.NO_ERROR)break;
+  }
+  function glErrorLabel(code){
+    if(code===gl.OUT_OF_MEMORY)return 'GPUメモリ不足 (OUT_OF_MEMORY)';
+    if(code===gl.INVALID_VALUE)return '転送サイズ不正 (INVALID_VALUE)';
+    if(code===gl.INVALID_OPERATION)return 'GPU転送操作エラー (INVALID_OPERATION)';
+    if(code===gl.CONTEXT_LOST_WEBGL)return 'WebGLコンテキスト喪失';
+    return 'WebGLエラー '+code;
+  }
+  function verifyGlTransfer(label){
+    const code=gl.getError();
+    if(code!==gl.NO_ERROR)throw new Error(label+': '+glErrorLabel(code));
+    if(gl.isContextLost?.())throw new Error(label+': WebGLコンテキストが失われました');
+  }
+  // Upload large static meshes in bounded blocks. This keeps peak JS memory low,
+  // makes transfer failures attributable to a specific course component, and
+  // avoids one oversized bufferSubData call on memory-constrained Chromebooks.
+  function uploadStaticCourseMesh(data,label){
+    if(!data||!data.length)return null;
+    if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
+    const count=data.length/10,packed=new Float32Array(data),byteLength=packed.byteLength;
+    data.length=0;
+    const buffer=gl.createBuffer();
+    if(!buffer)throw new Error(label+': GPUバッファを確保できません');
+    try{
+      clearGlErrors();
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,byteLength,gl.STATIC_DRAW);
+      verifyGlTransfer(label+' メモリ確保');
+      const chunkBytes=512*1024;
+      for(let offset=0;offset<byteLength;offset+=chunkBytes){
+        const end=Math.min(byteLength,offset+chunkBytes);
+        gl.bufferSubData(gl.ARRAY_BUFFER,offset,packed.subarray(offset/4,end/4));
+        verifyGlTransfer(label+' 転送 '+Math.floor(offset/chunkBytes+1)+'/'+Math.ceil(byteLength/chunkBytes));
+      }
+      return {buffer,count,byteLength};
+    }catch(error){
+      gl.deleteBuffer(buffer);
+      throw new Error(label+' ('+(byteLength/1048576).toFixed(2)+' MB): '+(error?.message||error));
+    }
+  }
+  function uploadMainCourseMesh(course){
+    const bytes=new Uint8Array(course.meshBytes);
+    if(!courseBuffer)courseBuffer=gl.createBuffer();
+    if(!courseBuffer)throw new Error('コース本体用GPUバッファを確保できません');
+    clearGlErrors();
+    gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,bytes.byteLength,gl.STATIC_DRAW);
+    verifyGlTransfer('コース本体 GPUメモリ確保');
+    const chunkBytes=512*1024;
+    for(let offset=0;offset<bytes.byteLength;offset+=chunkBytes){
+      const end=Math.min(bytes.byteLength,offset+chunkBytes);
+      gl.bufferSubData(gl.ARRAY_BUFFER,offset,bytes.subarray(offset,end));
+      verifyGlTransfer('コース本体 転送 '+Math.floor(offset/chunkBytes+1)+'/'+Math.ceil(bytes.byteLength/chunkBytes));
+    }
+  }
+  function disposeCourseGpuResources(course){
+    if(!course||!gl)return;
+    for(const key of COURSE_GPU_FIELDS){
+      const resource=course[key];
+      if(resource?.buffer){try{gl.deleteBuffer(resource.buffer);}catch{}}
+      course[key]=null;
+    }
+  }
+  function switchActiveCourse(nextCourse){
+    if(currentCourse&&currentCourse!==nextCourse)disposeCourseGpuResources(currentCourse);
+    currentCourse=nextCourse;
+  }
   async function fetchCourseAsset(url,label,decode,attempts=3){
     let lastError=null;
     for(let attempt=1;attempt<=attempts;attempt++){
@@ -1780,7 +1839,12 @@
     if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
     const id=COURSE_IDS[trackId] || trackId;
     if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
-    if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
+    if(cache.has(id)){
+      const cached=cache.get(id);
+      switchActiveCourse(cached);
+      try{uploadCourse();return currentCourse;}
+      catch(error){disposeCourseGpuResources(cached);throw new Error('3Dコース再転送に失敗しました: '+(error?.message||error));}
+    }
     const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
     const [meshBytes,pathBytes]=await Promise.all([
       fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
@@ -1797,9 +1861,16 @@
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
     const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],spatialIndex:buildCourseSpatialIndex(path),aiCornerSpeeds:buildAICornerSpeedProfile(path)};
-    cache.set(id,c);currentCourse=c;
-    try{uploadCourse();}
-    catch(error){cache.delete(id);currentCourse=null;throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);}
+    switchActiveCourse(c);
+    try{
+      uploadCourse();
+      cache.set(id,c);
+    }catch(error){
+      disposeCourseGpuResources(c);
+      if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
+      currentCourse=null;
+      throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);
+    }
     return currentCourse;
   }
   // Rendering-only LOD: preserve the full precision path for physics, but cap
@@ -1829,10 +1900,7 @@
       vertex(a.left);vertex(a.right);vertex(b.left);
       vertex(a.right);vertex(b.right);vertex(b.left);
     }
-    const buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'路面メッシュ');
   }
   function buildRunoffAreas(course){
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
@@ -1868,13 +1936,10 @@
         pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
       }
     }
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
-    return {buffer,count:data.length/10};
+    return uploadStaticCourseMesh(data,'路面オーバーレイ');
   }
   function uploadCourse(){
-    gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);
+    uploadMainCourseMesh(currentCourse);
     vertexCount=currentCourse.vertexCount;
     if(!currentCourse.runoffAreas)currentCourse.runoffAreas=buildRunoffAreas(currentCourse);
     if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);

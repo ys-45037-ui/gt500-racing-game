@@ -61,3 +61,16 @@
 .game-frame #race-canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
 .game-frame #race-fallback-canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
 @media(max-width:720px){.garage-preview-stage{height:245px}.garage-showroom-foot{font-size:8px}}
+
+/* Graphics quality selector */
+.graphics-quality-panel{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:22px 0 8px;padding:18px 20px;border:1px solid #304452;border-radius:4px;background:linear-gradient(120deg,#142430,#101922)}
+.graphics-quality-copy{min-width:0}
+.graphics-quality-copy .eyebrow{margin-bottom:5px}
+.graphics-quality-copy h2{font-size:18px;margin:0 0 5px;font-weight:800}
+.graphics-quality-copy>p:last-child{font-size:10px;line-height:1.7;color:#9eacb7;margin:0;max-width:660px}
+.graphics-quality-controls{width:min(310px,42%);flex-shrink:0}
+.graphics-quality-controls label{display:block;margin-bottom:6px;font-size:10px;color:#a9bac6;font-weight:700}
+.graphics-quality-controls select{width:100%;min-height:40px;padding:8px 34px 8px 11px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#f2f5f8;font:700 12px var(--font);cursor:pointer}
+.graphics-quality-controls select:focus{outline:2px solid #63d5cb;outline-offset:2px}
+.graphics-quality-controls p{font-size:9px;line-height:1.5;color:#7f98a9;margin:6px 0 0}
+@media(max-width:640px){.graphics-quality-panel{align-items:stretch;flex-direction:column;gap:13px;padding:15px}.graphics-quality-controls{width:100%}}

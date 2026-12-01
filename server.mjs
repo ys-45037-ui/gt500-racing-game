@@ -156,7 +156,9 @@ wss.on('connection', (ws) => {
     }
     if (msg.type === 'player:state') {
       const state = msg.state || {};
-      const numberFields = ['x', 'y', 'angle', 'speed', 'lap', 'progress', 'lane'];
+      // Preserve the full world pose sent by clients so remote cars are not
+      // snapped back to the centerline when lateral motion or heading changes.
+      const numberFields = ['x', 'y', 'z', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld'];
       const clean = {};
       for (const key of numberFields) {
         const value = Number(state[key]);

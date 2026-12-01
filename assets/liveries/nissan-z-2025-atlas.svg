@@ -549,7 +549,20 @@
   <text x="300" y="103" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="4" fill="#10191c">GT500  •  NISSAN Z</text>
   <path d="M548 20L588 31L563 57L530 45Z" fill="#c51d2b"/>
   <path d="M548 112L588 101L566 132L535 141Z" fill="#e8ece7"/>
- </g><g transform="translate(0 1376)" class="nissan-upper-side-12">
+ <g class="nissan-03-micro-sponsor-decals">
+   <path d="M105 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#10191c" stroke-width="2"/>
+ <path d="M105 114h12v34h-12Z" fill="#c51d2b"/>
+ <path d="M122 118h130" stroke="#c51d2b" stroke-width="1.3" opacity=".9"/>
+ <text x="193" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#10191c" textLength="132" lengthAdjust="spacingAndGlyphs">BOSCH</text>
+ <text x="193" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#c51d2b">MOTORSPORT</text>
+   <path d="M335 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#10191c" stroke-width="2"/>
+ <path d="M335 114h12v34h-12Z" fill="#c51d2b"/>
+ <path d="M352 118h130" stroke="#c51d2b" stroke-width="1.3" opacity=".9"/>
+ <text x="423" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#10191c" textLength="132" lengthAdjust="spacingAndGlyphs">NGK</text>
+ <text x="423" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#c51d2b">SPARK PLUGS</text>
+   <path d="M100 153H505" stroke="#c51d2b" stroke-width="2.4"/>
+   <path d="M100 157H505" stroke="#f1f0ec" stroke-width="1" opacity=".85"/>
+  </g></g><g transform="translate(0 1376)" class="nissan-upper-side-12">
   <rect width="600" height="160" fill="#101a2d"/>
   <path d="M0 0H600L520 160H0Z" fill="#0752ad"/>
   <path d="M0 0H105L0 105Z" fill="#e7b92e"/>
@@ -563,7 +576,20 @@
   <text x="300" y="103" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="4" fill="#101a2d">GT500  •  NISSAN Z</text>
   <path d="M548 20L588 31L563 57L530 45Z" fill="#e7b92e"/>
   <path d="M548 112L588 101L566 132L535 141Z" fill="#f1f3f6"/>
- </g><g transform="translate(0 1536)" class="nissan-upper-side-23">
+ <g class="nissan-12-micro-sponsor-decals">
+   <path d="M105 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#101a2d" stroke-width="2"/>
+ <path d="M105 114h12v34h-12Z" fill="#0752ad"/>
+ <path d="M122 118h130" stroke="#0752ad" stroke-width="1.3" opacity=".9"/>
+ <text x="193" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#101a2d" textLength="132" lengthAdjust="spacingAndGlyphs">NGK</text>
+ <text x="193" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#0752ad">SPARK PLUGS</text>
+   <path d="M335 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#101a2d" stroke-width="2"/>
+ <path d="M335 114h12v34h-12Z" fill="#0752ad"/>
+ <path d="M352 118h130" stroke="#0752ad" stroke-width="1.3" opacity=".9"/>
+ <text x="423" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="900" letter-spacing=".15" fill="#101a2d" textLength="132" lengthAdjust="spacingAndGlyphs">TOKYO RADIATOR</text>
+ <text x="423" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#0752ad">TRS / IMPUL</text>
+   <path d="M100 153H505" stroke="#0752ad" stroke-width="2.4"/>
+   <path d="M100 157H505" stroke="#f1f0ec" stroke-width="1" opacity=".85"/>
+  </g></g><g transform="translate(0 1536)" class="nissan-upper-side-23">
   <rect width="600" height="160" fill="#171719"/>
   <path d="M0 0H600L520 160H0Z" fill="#c51d2b"/>
   <path d="M0 0H105L0 105Z" fill="#f1f1ed"/>
@@ -577,7 +603,20 @@
   <text x="300" y="103" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="4" fill="#171719">GT500  •  NISSAN Z</text>
   <path d="M548 20L588 31L563 57L530 45Z" fill="#f1f1ed"/>
   <path d="M548 112L588 101L566 132L535 141Z" fill="#f1f1ed"/>
- </g><g transform="translate(0 1696)" class="nissan-upper-side-24">
+ <g class="nissan-23-micro-sponsor-decals">
+   <path d="M105 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#171719" stroke-width="2"/>
+ <path d="M105 114h12v34h-12Z" fill="#c51d2b"/>
+ <path d="M122 118h130" stroke="#c51d2b" stroke-width="1.3" opacity=".9"/>
+ <text x="193" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#171719" textLength="132" lengthAdjust="spacingAndGlyphs">AUTECH</text>
+ <text x="193" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#c51d2b">NISSAN MOTORSPORT</text>
+   <path d="M335 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#171719" stroke-width="2"/>
+ <path d="M335 114h12v34h-12Z" fill="#c51d2b"/>
+ <path d="M352 118h130" stroke="#c51d2b" stroke-width="1.3" opacity=".9"/>
+ <text x="423" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#171719" textLength="132" lengthAdjust="spacingAndGlyphs">NGK</text>
+ <text x="423" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#c51d2b">SPARK PLUGS</text>
+   <path d="M100 153H505" stroke="#c51d2b" stroke-width="2.4"/>
+   <path d="M100 157H505" stroke="#f1f0ec" stroke-width="1" opacity=".85"/>
+  </g></g><g transform="translate(0 1696)" class="nissan-upper-side-24">
   <rect width="600" height="160" fill="#111b31"/>
   <path d="M0 0H600L520 160H0Z" fill="#08458f"/>
   <path d="M0 0H105L0 105Z" fill="#d52d3d"/>
@@ -591,7 +630,20 @@
   <text x="300" y="103" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="4" fill="#111b31">GT500  •  NISSAN Z</text>
   <path d="M548 20L588 31L563 57L530 45Z" fill="#d52d3d"/>
   <path d="M548 112L588 101L566 132L535 141Z" fill="#eef0f3"/>
- </g>
+ <g class="nissan-24-micro-sponsor-decals">
+   <path d="M105 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#111b31" stroke-width="2"/>
+ <path d="M105 114h12v34h-12Z" fill="#08458f"/>
+ <path d="M122 118h130" stroke="#08458f" stroke-width="1.3" opacity=".9"/>
+ <text x="193" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" letter-spacing=".15" fill="#111b31" textLength="132" lengthAdjust="spacingAndGlyphs">YOKOHAMA</text>
+ <text x="193" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#08458f">ADVAN / YH</text>
+   <path d="M335 114h154l12 9v25h-166Z" fill="#f1f0ec" stroke="#111b31" stroke-width="2"/>
+ <path d="M335 114h12v34h-12Z" fill="#08458f"/>
+ <path d="M352 118h130" stroke="#08458f" stroke-width="1.3" opacity=".9"/>
+ <text x="423" y="133" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#111b31" textLength="132" lengthAdjust="spacingAndGlyphs">NGK</text>
+ <text x="423" y="143" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.1" font-weight="900" letter-spacing="1" fill="#08458f">SPARK PLUGS</text>
+   <path d="M100 153H505" stroke="#08458f" stroke-width="2.4"/>
+   <path d="M100 157H505" stroke="#f1f0ec" stroke-width="1" opacity=".85"/>
+  </g></g>
 <g transform="translate(0 1856)" class="nissan-wheel-height-side-03">
    <rect width="600" height="160" fill="#10191c"/>
    <path d="M0 0H600L520 160H0Z" fill="#087c70"/>

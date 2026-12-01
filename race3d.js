@@ -2668,30 +2668,33 @@
     let sideLivery=null,nissanLowerSideLivery=null,nissanMiddleSideLivery=null,nissanUpperSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
       const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,baseYMin=.16,zMin=-2.43,zMax=2.49;
+      // Reuse the exact Catmull-Rom shell profile used by sectionShell() for matching paint/body curvature.
+      const bodySurfaceRings=createLiveryShellRings(bodySections);
       const buildSideLivery=(yStart,yLimit)=>[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
         for(let row=0;row<rows;row++){
           for(let col=0;col<cols;col++){
             const z=zMin+(zMax-zMin)*col/(cols-1);
-            // Follow the local body height so each wrap remains on the sculpted side skin.
             const profile=bodyProfileAt(z);
             const fullSideTop=Math.max(baseYMin+.20,profile.top-.035);
             const yMax=yLimit===null?fullSideTop:Math.min(yLimit,fullSideTop);
             const safeYMax=Math.max(yStart+.10,yMax);
             const y=yStart+(safeYMax-yStart)*row/(rows-1);
-            const surface=sideSkinX(z,y),epsilon=.003;
-            const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
-            const dxDz=(sideSkinX(z+epsilon,y)-sideSkinX(z-epsilon,y))/(2*epsilon);
-            // Offset along the true outward surface normal so the art does not float.
+            const epsilon=.003;
+            const sampleSide=(sampleZ,sampleY)=>sampleShellSidePoint(bodySurfaceRings,side,sampleZ,sampleY);
+            const surfacePoint=sampleSide(z,y);
+            // Calculate normals from the same smoothed ring surface to avoid sinking at curved shoulders and arches.
+            const dxDy=(sampleSide(z,y+epsilon)[0]-sampleSide(z,y-epsilon)[0])/(2*epsilon);
+            const dxDz=(sampleSide(z+epsilon,y)[0]-sampleSide(z-epsilon,y)[0])/(2*epsilon);
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            // Keep the livery skin close to the body: the previous 72–85 mm lift made decals visibly float.
-            const offset=.012;
-            points[cursor++]=side*surface+nx*offset;
-            points[cursor++]=y+ny*offset;
-            points[cursor++]=z+nz*offset;
+            // The ring sampler already provides 8 mm clearance; add a controlled 30–34 mm outer offset.
+            const offset=isNissan?.034:.030;
+            points[cursor++]=surfacePoint[0]+nx*offset;
+            points[cursor++]=surfacePoint[1]+ny*offset;
+            points[cursor++]=surfacePoint[2]+nz*offset;
           }
         }
         return points;

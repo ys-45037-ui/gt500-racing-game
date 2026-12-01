@@ -136,7 +136,7 @@
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
-      const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]),h2=Math.atan2(dz,dx);
+      const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]),h2=Math.atan2(dx,dz);
       const turn=Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));
       const curvature=turn/Math.max(1,(len+Math.hypot(a[0]-prev[0],a[2]-prev[2]))*.5);
       const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
@@ -159,7 +159,7 @@
   }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
-    const pts=course.path,n=pts.length,total=course.length,dist=[0],curvature=[];
+    const pts=course.path,n=pts.length,dist=[0],curvature=[];
     for(let i=0;i<n;i++){
       const a=pts[i],b=pts[(i+1)%n];
       dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));
@@ -169,6 +169,7 @@
       const span=(Math.hypot(a[0]-prev[0],a[2]-prev[2])+Math.hypot(next[0]-a[0],next[2]-a[2]))*.5;
       curvature.push(turn/Math.max(1,span));
     }
+    const total=dist[n];
     const peaks=[];
     for(let i=0;i<n;i++)if(curvature[i]>.018&&curvature[i]>=curvature[(i+n-1)%n]&&curvature[i]>=curvature[(i+1)%n])peaks.push({i,d:dist[i],c:curvature[i]});
     peaks.sort((a,b)=>b.c-a.c);
@@ -207,7 +208,7 @@
         boxData(data,[px,y+1.25,pz],[.11,2.5,.11],'#7b858b');
       }
       const faceY=y+2.18;
-      rect(center,right,0,faceY,.1,1.0,black);
+      rect(center,right,0,faceY,1.8,1.0,black);
       const value=String(marker),start=-(value.length*.34+(value.length-1)*.10)*.5+.17;
       for(let k=0;k<value.length;k++)drawDigit(center,right,start+k*.44,y+1.88,Number(value[k]));
     }

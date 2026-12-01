@@ -76,6 +76,15 @@
       vec3 f0=mix(vec3(0.04),albedo,metalness);
       vec3 F=f0+(1.0-f0)*pow(1.0-vdh,5.0);
       vec3 specular=(D*Gv*Gl*F)/max(0.001,4.0*ndv*max(ndl,0.001));
+      // A restrained clearcoat lobe gives painted panels the tight highlight of race-car lacquer.
+      float paintMask=smoothstep(0.10,0.42,chroma)*smoothstep(0.13,0.31,luminance);
+      float coatA=0.13,coatA2=coatA*coatA*coatA*coatA;
+      float coatDen=max(0.001,ndh*ndh*(coatA2-1.0)+1.0);
+      float coatD=coatA2/(3.14159265*coatDen*coatDen);
+      float coatK=(0.13+1.0)*(0.13+1.0)*0.125;
+      float coatGv=ndv/(ndv*(1.0-coatK)+coatK),coatGl=ndl/(ndl*(1.0-coatK)+coatK);
+      float coatF=0.04+0.96*pow(1.0-vdh,5.0);
+      vec3 clearcoat=vec3(coatD*coatGv*coatGl*coatF/max(0.001,4.0*ndv*max(ndl,0.001)))*paintMask*0.38;
       vec3 diffuseColor=albedo*(1.0-metalness);
       vec3 sky=vec3(0.48,0.57,0.68), ground=vec3(0.20,0.19,0.16);
       float hemi=clamp(n.y*0.5+0.5,0.0,1.0);
@@ -86,7 +95,7 @@
       float reflectionHeight=clamp(reflectedDirection.y*0.5+0.5,0.0,1.0);
       vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),reflectionHeight);
       vec3 environmentSpecular=environmentTint*F*(0.18+0.48*(1.0-roughness));
-      vec3 color=ambient+direct+environmentSpecular;
+      vec3 color=ambient+direct+environmentSpecular+clearcoat;
       float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
       float whiteLamp=step(0.78,hi)*step(0.72,lo);
       color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;
@@ -1082,6 +1091,17 @@
     if(isHonda)boxData(data,[0,.47,2.12],[1.42,.20,.20],'#111820');
     else if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');
     else boxData(data,[0,.43,2.18],[1.32,.12,.20],car.secondary||'#20262d');
+    // Deep front cooling aperture, mesh-like intake vanes and a layered splitter edge.
+    boxData(data,[0,.535,2.285],[1.38,.245,.075],'#0b1117');
+    for(let vane=0;vane<7;vane++){
+      const x=-.55+vane*.183;
+      boxData(data,[x,.535,2.326],[.022,.155,.018],'#758188');
+    }
+    boxData(data,[0,.405,2.33],[2.30,.045,.16],'#151d23');
+    boxData(data,[0,.365,2.38],[2.42,.035,.11],secondary);
+    // Centerline rain light and rear undertray diffuser lip.
+    boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
+    boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
     // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
     const frontZ=isNissan?2.445:2.335,rearZ=-2.315;
     for(const side of [-1,1]){
@@ -1110,6 +1130,10 @@
       boxData(data,[side*.96,.61,1.20],[.13,.28,.88],car.color);
       boxData(data,[side*.97,.61,-1.28],[.13,.28,.82],car.color);
       boxData(data,[side*.965,.62,-.55],[.025,.13,.36],'#171d24');
+      // Recessed side radiator duct with stepped inner vanes.
+      boxData(data,[side*.965,.73,-.83],[.055,.30,.67],'#111820');
+      boxData(data,[side*.997,.73,-.83],[.025,.20,.51],secondary);
+      for(let duct=0;duct<4;duct++)boxData(data,[side*1.012,.73,-1.04+duct*.14],[.02,.018,.42],'#52616a');
       // Brake cooling outlet and diffuser fence.
       boxData(data,[side*.48,.27,-1.98],[.055,.22,.42],'#202a31');
       boxData(data,[side*.70,.28,-2.04],[.055,.20,.48],'#303b43');
@@ -1285,7 +1309,7 @@
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
-    gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.62,.72,.76);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
+    gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
@@ -1341,6 +1365,9 @@
     }
     if(cameraMode!=='driver'){const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0);else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0);}
     else if(p.car){
+      // The player car retains its contact shadow in cockpit view.
+      drawVehicleShadow(Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,
+        Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
       // Dedicated first-person cockpit mesh is drawn in the same world orientation as the car.
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);

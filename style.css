@@ -79,3 +79,53 @@
 #sound-toggle[aria-pressed="true"]{color:#9be8d5;border-color:#397a70;background:#102923}
 .race-controls{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:640px){.race-controls{gap:6px}.race-controls .btn{padding:8px 9px;font-size:10px}}
+
+/* Driver career and race-day presentation */
+.career-panel{margin:16px 0 8px;padding:16px 18px;border:1px solid #304452;background:linear-gradient(112deg,#14232d,#101820);box-shadow:0 8px 24px #0002}
+.career-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.career-panel-heading h2{font-size:16px;margin:0}
+.career-panel-heading .eyebrow{margin:0 0 3px}
+.career-streak{color:#91aab7;font:700 9px var(--display);letter-spacing:1.5px}
+.career-stats{display:grid;grid-template-columns:repeat(4,minmax(72px,1fr)) minmax(180px,1.8fr);gap:1px;background:#2b3d49;border:1px solid #2b3d49}
+.career-stats>div{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:62px;padding:9px 12px;background:#111c26}
+.career-stats small{color:#8198a6;font:700 8px var(--display);letter-spacing:1.3px}
+.career-stats strong{color:#eef4f5;font:800 21px var(--display);font-variant-numeric:tabular-nums}
+.career-stats .career-best strong{font-size:18px;color:var(--cyan)}
+.career-best span{font-size:9px;color:#8299a7;line-height:1.4}
+.race-hud{gap:15px}
+.race-hud div{min-width:58px}
+#best-lap-value{color:#9ce6d7}
+#gap-value{color:#f4d18a}
+.race-event{position:absolute;z-index:7;left:50%;bottom:52px;transform:translate(-50%,14px);opacity:0;pointer-events:none;max-width:calc(100% - 24px);padding:10px 16px;border:1px solid #78949b;background:rgba(5,14,21,.92);color:#f3f7f5;font:800 12px var(--display);letter-spacing:1.3px;text-align:center;white-space:normal;box-shadow:0 8px 28px #0008;transition:opacity .18s ease,transform .18s ease}
+.race-event.show{opacity:1;transform:translate(-50%,0)}
+.race-event[data-kind="success"]{border-color:#4a9c8c;color:#a8f1dc}
+.race-event[data-kind="penalty"]{border-color:#d18b51;color:#ffd09a}
+.finish-overlay .results-card{width:min(720px,calc(100% - 26px));max-height:calc(100% - 24px);overflow:auto;padding:clamp(18px,3vw,30px);text-align:left;box-shadow:0 22px 60px #000b}
+.results-card h2{text-align:left;margin:5px 0 4px;font-size:clamp(25px,4vw,36px)}
+.results-card>p:not(.eyebrow){margin:5px 0 8px}
+.results-summary{font-size:11px;line-height:1.7;color:#b8c9d0}
+.results-list{list-style:none;margin:12px 0;padding:0;display:grid;gap:3px}
+.results-list li{display:grid;grid-template-columns:34px minmax(0,1fr) 86px;align-items:center;gap:10px;min-height:39px;padding:5px 9px;background:#17242e;border:1px solid #2a3e4a}
+.results-list li.is-player{border-color:#5eaaa2;background:#17313a}
+.results-list li.is-running{opacity:.72}
+.result-rank{color:#8fa8b4;font:800 15px var(--display);font-variant-numeric:tabular-nums}
+.results-list li:first-child .result-rank{color:#f1ce7d}
+.result-identity{display:flex;flex-direction:column;gap:2px;min-width:0}
+.result-identity strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-identity small{font-size:8px;color:#8298a5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-time{text-align:right;color:#d7e4e7;font:700 11px var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.results-best-lap{padding:9px 0;border-top:1px solid #30424d;border-bottom:1px solid #30424d;color:#9ddfd4;font-size:9px;line-height:1.7}
+.results-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media(max-width:640px){
+  .career-panel{padding:13px 12px}
+  .career-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .career-stats .career-best{grid-column:span 2}
+  .race-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .race-hud div{min-width:0}
+  .race-hud strong{font-size:14px!important}
+  .race-event{bottom:45px;font-size:10px;letter-spacing:.8px;padding:8px 10px}
+  .results-list li{grid-template-columns:28px minmax(0,1fr) 72px;gap:6px;padding:5px 6px}
+  .result-time{font-size:10px}
+  .results-actions{justify-content:stretch}
+  .results-actions button{flex:1}
+}

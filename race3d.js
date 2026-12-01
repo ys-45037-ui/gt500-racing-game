@@ -12,6 +12,21 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
+  let liveryProgram=null,liveryLoc=null,liveryBuffer=null;
+  const liveryTextures=new Map();
+  const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
+  const LIVERY_VERTEX_SHADER=`
+    attribute vec3 aPosition; attribute vec2 aUv;
+    uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
+    varying vec2 vUv;
+    void main(){vUv=aUv;gl_Position=uProjection*uView*uModel*vec4(aPosition,1.0);}
+  `;
+  const LIVERY_FRAGMENT_SHADER=`
+    precision mediump float;
+    uniform sampler2D uTexture;
+    varying vec2 vUv;
+    void main(){vec4 color=texture2D(uTexture,vUv);if(color.a<0.08)discard;gl_FragColor=color;}
+  `;
   let particleProgram, particleLoc, particleBuffer;
   const smokeParticles=[];
   let smokeSpawnAccumulator=0,smokeUploadAt=0,smokeVertexCount=0,smokeGpuAllocated=false;
@@ -275,6 +290,21 @@
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader link failed');
     gl.useProgram(program);
+    liveryProgram=gl.createProgram();
+    gl.attachShader(liveryProgram,compile(gl.VERTEX_SHADER,LIVERY_VERTEX_SHADER));
+    gl.attachShader(liveryProgram,compile(gl.FRAGMENT_SHADER,LIVERY_FRAGMENT_SHADER));
+    gl.linkProgram(liveryProgram);
+    if(!gl.getProgramParameter(liveryProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(liveryProgram)||'Livery shader link failed');
+    liveryLoc={
+      position:gl.getAttribLocation(liveryProgram,'aPosition'),
+      uv:gl.getAttribLocation(liveryProgram,'aUv'),
+      projection:gl.getUniformLocation(liveryProgram,'uProjection'),
+      view:gl.getUniformLocation(liveryProgram,'uView'),
+      model:gl.getUniformLocation(liveryProgram,'uModel'),
+      texture:gl.getUniformLocation(liveryProgram,'uTexture')
+    };
+    liveryBuffer=gl.createBuffer();
+    if(!liveryBuffer)throw new Error('カラーリング画像用バッファを確保できません');
     particleProgram=gl.createProgram();
     gl.attachShader(particleProgram,compile(gl.VERTEX_SHADER,PARTICLE_VERT));
     gl.attachShader(particleProgram,compile(gl.FRAGMENT_SHADER,PARTICLE_FRAG));
@@ -2705,6 +2735,74 @@
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
+
+  function ensureLiveryTexture(car){
+    const no=String(car?.no||'');
+    if(!SUPRA_LIVERY_NUMBERS.has(no)||!gl||gl.isContextLost?.())return null;
+    let state=liveryTextures.get(no);
+    if(state?.texture)return state.texture;
+    if(!state){
+      state={texture:null,loading:true,image:new Image()};
+      liveryTextures.set(no,state);
+      state.image.onload=()=>{
+        state.loading=false;
+        if(!gl||gl.isContextLost?.())return;
+        try{
+          const texture=gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D,texture);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+          state.texture=texture;
+        }catch(error){console.warn('Supra livery texture failed:',no,error);liveryTextures.delete(no);}
+      };
+      state.image.onerror=()=>{state.loading=false;console.warn('Supra livery image could not load:',no);};
+      state.image.src='/assets/liveries/supra-'+no+'.svg';
+    }
+    return state.texture;
+  }
+  function drawLiveryPanel(corners,uvRect){
+    const [u0,v0,u1,v1]=uvRect,[a,b,c,d]=corners;
+    const vertices=new Float32Array([
+      ...a,u0,v0, ...b,u1,v0, ...c,u1,v1,
+      ...a,u0,v0, ...c,u1,v1, ...d,u0,v1
+    ]);
+    gl.bindBuffer(gl.ARRAY_BUFFER,liveryBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(liveryLoc.position);
+    gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(liveryLoc.uv);
+    gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+  }
+  function drawCarLiveryDecals(car,position,yaw){
+    const texture=ensureLiveryTexture(car);
+    if(!texture||!liveryProgram||!liveryBuffer)return;
+    gl.useProgram(liveryProgram);
+    gl.uniformMatrix4fv(liveryLoc.projection,false,frameProjection);
+    gl.uniformMatrix4fv(liveryLoc.view,false,frameView);
+    gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(position,yaw));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.uniform1i(liveryLoc.texture,0);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    const sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
+      roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
+    for(const side of [-1,1]){
+      const x=side*1.055;
+      drawLiveryPanel([[x,.79,2.12],[x,.79,-2.12],[x,.39,-2.12],[x,.39,2.12]],sideUV);
+    }
+    drawLiveryPanel([[-.79,1.155,2.04],[.79,1.155,2.04],[.79,1.155,.62],[-.79,1.155,.62]],hoodUV);
+    drawLiveryPanel([[-.56,1.385,.52],[.56,1.385,.52],[.56,1.385,-.62],[-.56,1.385,-.62]],roofUV);
+    drawLiveryPanel([[-.78,.76,2.535],[.78,.76,2.535],[.78,.28,2.535],[-.78,.28,2.535]],frontUV);
+    drawLiveryPanel([[.78,.73,-2.535],[-.78,.73,-2.535],[-.78,.29,-2.535],[.78,.29,-2.535]],rearUV);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    gl.useProgram(program);
+  }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
@@ -2712,6 +2810,7 @@
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawCarLiveryDecals(car,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
@@ -3130,6 +3229,7 @@
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      drawCarLiveryDecals(car,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);

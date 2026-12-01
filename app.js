@@ -384,18 +384,7 @@ function drawCockpitOverlay(enabled,player){
   ctx.fillStyle=gradient(0,h*.76,0,h,[[0,'#26323a'],[.3,'#151d24'],[1,'#070b10']]);
   ctx.beginPath();ctx.moveTo(0,h*.91);ctx.lineTo(w*.14,h*.805);ctx.quadraticCurveTo(w*.5,h*.745,w*.86,h*.805);ctx.lineTo(w,h*.91);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
   ctx.strokeStyle='#65737a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(w*.13,h*.806);ctx.quadraticCurveTo(w*.5,h*.745,w*.87,h*.806);ctx.stroke();
-  // Speed and gear are shown in the separate upper-left HUD, never over the steering wheel.
-  const cx=w*.5,cy=h*.91,r=h*.135,steerAngle=Math.max(-.7,Math.min(.7,(player?.yawRate||0)*1.8));
-  ctx.save();ctx.translate(cx,cy);ctx.rotate(steerAngle);
-  ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.lineWidth=h*.025;ctx.strokeStyle='#05080b';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.restore();
-  ctx.lineWidth=h*.012;ctx.strokeStyle='#75838a';ctx.beginPath();ctx.arc(0,0,r*.94,0,Math.PI*2);ctx.stroke();
-  ctx.fillStyle='#171f26';ctx.beginPath();ctx.arc(0,0,r*.28,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#303d45';ctx.lineWidth=h*.018;
-  for(const angle of [-Math.PI/2,Math.PI*.18,Math.PI*.82]){ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(angle)*r*.88,Math.sin(angle)*r*.88);ctx.stroke();}
-  ctx.lineCap='round';ctx.lineWidth=h*.045;ctx.strokeStyle='#171d23';
-  ctx.beginPath();ctx.moveTo(-r*.86,-r*.15);ctx.lineTo(-r*.66,-r*.37);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(r*.86,-r*.15);ctx.lineTo(r*.66,-r*.37);ctx.stroke();
-  ctx.restore();
+  // The steering wheel and column are rendered as a live 3D assembly in race3d.js.
   ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('DRIVER VIEW',w*.035,h*.075);
 }
 function updateRaceTelemetry(kmh,gear,rpmRatio){

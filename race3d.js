@@ -458,6 +458,20 @@
       orientedBox(data,[center[0]+p.right[0]*8, p.y+10,center[2]+p.right[1]*8],[2.2,20,2.2],p.forward,'#7b8588');
       orientedBox(data,[center[0],p.y+1.2,center[2]],[19,2.4,9],p.forward,'#64757b');
     }
+    // Suzuka circuit perimeter lighting and multi-level debris fencing.
+    for(let d=120;d<lap;d+=310){
+      for(const side of [-1,1]){
+        const p=at(d,side,half+16),c=p.pos;
+        orientedBox(data,[c[0],p.y+6.0,c[2]],[.32,12,.32],p.forward,'#68767b');
+        orientedBox(data,[c[0]+p.right[0]*.9,p.y+11.4,c[2]+p.right[1]*.9],[2.0,.18,.22],p.forward,'#7d898d');
+        for(let k=0;k<4;k++)orientedBox(data,[c[0]+p.right[0]*(.25+k*.48),p.y+11.25,c[2]+p.right[1]*(.25+k*.48)],[.28,.11,.22],p.forward,'#e9e7da');
+        for(let rail=0;rail<4;rail++)orientedBox(data,[c[0]+p.right[0]*side*2.5,p.y+.95+rail*.66,c[2]+p.right[1]*side*2.5],[.09,.07,19],p.forward,'#aeb7b7');
+        for(let post=-9;post<=9;post+=3){
+          const q=[c[0]+p.forward[0]*post+p.right[0]*side*2.5,p.y+1.05,c[2]+p.forward[1]*post+p.right[1]*side*2.5];
+          orientedBox(data,q,[.09,2.25,.09],p.forward,'#66737a');
+        }
+      }
+    }
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
@@ -566,6 +580,28 @@
       sign(4250,1,'LAST CORNER','#172b35',14);
       for(const d of [470,520,1510,1560,3450,3500,4240,4290])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=700;d<4650;d+=125)tree(d,d%2?1:-1,7+(d%4));
+    }
+    // Trackside floodlight masts, camera platforms and layered catch fencing.
+    for(let d=135;d<lap;d+=285){
+      for(const side of [-1,1]){
+        const p=at(d,side,half+18),c=p.pos;
+        orientedBox(data,[c[0],p.y+5.7,c[2]],[.34,11.4,.34],p.forward,'#647178');
+        orientedBox(data,[c[0]+p.right[0]*.72,p.y+10.9,c[2]+p.right[1]*.72],[1.65,.16,.18],p.forward,'#78858a');
+        for(let lamp=0;lamp<3;lamp++)orientedBox(data,[c[0]+p.right[0]*(.25+lamp*.48),p.y+10.78,c[2]+p.right[1]*(.25+lamp*.48)],[.25,.10,.20],p.forward,'#e8e5d7');
+        // Three rails and regularly spaced posts form a readable safety fence silhouette.
+        for(let rail=0;rail<3;rail++){
+          orientedBox(data,[c[0]+p.right[0]*side*2.2,p.y+1.05+rail*.72,c[2]+p.right[1]*side*2.2],[.10,.075,17],p.forward,'#aab3b4');
+        }
+        for(let post=-8;post<=8;post+=4){
+          const q=[c[0]+p.forward[0]*post+p.right[0]*side*2.2,p.y+1.12,c[2]+p.forward[1]*post+p.right[1]*side*2.2];
+          orientedBox(data,q,[.10,2.35,.10],p.forward,'#6b777d');
+        }
+        // Elevated marshal/camera platform with guard rail.
+        if(d%570<285){
+          orientedBox(data,[c[0]+p.right[0]*5,p.y+3.4,c[2]+p.right[1]*5],[4.2,.28,5.2],p.forward,'#59676d');
+          for(const edge of [-1,1])orientedBox(data,[c[0]+p.right[0]*(5+edge*1.9),p.y+4.15,c[2]+p.right[1]*(5+edge*1.9)],[.10,1.2,5.0],p.forward,'#c2c9c7');
+        }
+      }
     }
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);

@@ -1520,11 +1520,34 @@
       b[0],b[1],b[2],uvB[0],uvB[1],
       c[0],c[1],c[2],uvC[0],uvC[1]);
   }
-  function buildSupraAtlasSurface(bodySections,canopySections){
+  function sampleShellSidePoint(rings,side,z,y){
+    let before=rings[0],after=rings[rings.length-1],mix=0;
+    if(z>=before[0][2]){after=before;mix=0;}
+    else if(z<=after[0][2]){before=after;mix=0;}
+    else{
+      for(let i=0;i<rings.length-1;i++){
+        const z0=rings[i][0][2],z1=rings[i+1][0][2];
+        if(z0>=z&&z>=z1){before=rings[i];after=rings[i+1];mix=(z0-z)/(z0-z1);break;}
+      }
+    }
+    const atHeight=ring=>{
+      const first=side>0?4:20,last=side>0?16:32;
+      for(let k=first;k<last;k++){
+        const a=ring[k],b=ring[(k+1)%32],low=Math.min(a[1],b[1]),high=Math.max(a[1],b[1]);
+        if(y>=low&&y<=high){
+          const t=Math.max(0,Math.min(1,(y-a[1])/(b[1]-a[1]||1)));
+          return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+        }
+      }
+      return ring[side>0?(y<ring[first][1]?first:last):(y>ring[first][1]?first:last)].slice();
+    };
+    const a=atHeight(before),b=atHeight(after);
+    return [a[0]+(b[0]-a[0])*mix+side*.008,
+      a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix];
+  }
+  function buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings){
     const out=[],sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
       roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
-    const bodyRings=createLiveryShellRings(bodySections);
-    const canopyRings=createLiveryShellRings(canopySections);
     const clamp01=value=>Math.max(0,Math.min(1,value));
     const addQuad=(a,ua,b,ub,c,uc,d,ud)=>{
       addAtlasTriangle(out,a,ua,b,ub,c,uc);
@@ -1554,8 +1577,8 @@
       }
     }
     // Hood image follows the upper skin of the bonnet, not a separate flat plane.
-    const hoodAt=(point,profile)=>{
-      const xT=clamp01((point[0]/Math.max(.001,profile.tw*.5)+1)*.5);
+    const hoodAt=(point,halfWidth)=>{
+      const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
       const zT=clamp01((1.96-point[2])/(1.96-.72));
       return [hoodUV[0]+(hoodUV[2]-hoodUV[0])*xT,
         hoodUV[1]+(hoodUV[3]-hoodUV[1])*zT];
@@ -1566,13 +1589,13 @@
       for(let k=16;k<20;k++){
         const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
           c=bodyRings[i+1][next],d=bodyRings[i][next];
-        const profile=bodySections.reduce((best,item)=>Math.abs(item.z-z)<Math.abs(best.z-z)?item:best,bodySections[0]);
-        addQuad(a,hoodAt(a,profile),b,hoodAt(b,profile),c,hoodAt(c,profile),d,hoodAt(d,profile));
+        const halfA=Math.abs(bodyRings[i][16][0]),halfB=Math.abs(bodyRings[i+1][16][0]);
+        addQuad(a,hoodAt(a,halfA),b,hoodAt(b,halfB),c,hoodAt(c,halfB),d,hoodAt(d,halfA));
       }
     }
     // Roof graphic sits on the canopy roof geometry; glazing remains separate.
-    const roofAt=(point,profile)=>{
-      const xT=clamp01((point[0]/Math.max(.001,profile.tw*.5)+1)*.5);
+    const roofAt=(point,halfWidth)=>{
+      const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
       const zT=clamp01((.43-point[2])/(.43+.55));
       return [roofUV[0]+(roofUV[2]-roofUV[0])*xT,
         roofUV[1]+(roofUV[3]-roofUV[1])*zT];
@@ -1580,11 +1603,11 @@
     for(let i=0;i<canopyRings.length-1;i++){
       const z=(canopyRings[i][16][2]+canopyRings[i+1][16][2])*.5;
       if(z<-.55||z>.43)continue;
-      const profile=canopySections.reduce((best,item)=>Math.abs(item.z-z)<Math.abs(best.z-z)?item:best,canopySections[0]);
+      const halfA=Math.abs(canopyRings[i][16][0]),halfB=Math.abs(canopyRings[i+1][16][0]);
       for(let k=16;k<20;k++){
         const next=k+1,a=canopyRings[i][k],b=canopyRings[i+1][k],
           c=canopyRings[i+1][next],d=canopyRings[i][next];
-        addQuad(a,roofAt(a,profile),b,roofAt(b,profile),c,roofAt(c,profile),d,roofAt(d,profile));
+        addQuad(a,roofAt(a,halfA),b,roofAt(b,halfB),c,roofAt(c,halfB),d,roofAt(d,halfA));
       }
     }
     const addCap=(ring,uvRect,reverse)=>{
@@ -1630,17 +1653,32 @@
     ];
     sectionShell(data,bodySections,body);
     sectionShell(data,canopySections,glass);
-    // Windscreen, side glazing and fastback rear glass are positioned in the
-    // same coordinate frame as the body and the image atlas.
+    const bodyRings=createLiveryShellRings(bodySections);
+    const canopyRings=createLiveryShellRings(canopySections);
+    // Windscreen and rear screen are separate glass panels; side windows are
+    // sampled from the canopy's actual curved shell rather than placed at a
+    // guessed constant X coordinate.
     pushQuad(data,[-.52,1.025,1.015],[.52,1.025,1.015],
       [.43,1.205,.53],[-.43,1.205,.53],parseHex('#31505e'));
     for(const side of [-1,1]){
-      const x=side*.845;
-      if(side>0)pushQuad(data,[x,.91,.49],[x,.91,-1.04],[x,1.12,-.91],[x,1.145,.53],trim);
-      else pushQuad(data,[x,.91,-1.04],[x,.91,.49],[x,1.145,.53],[x,1.12,-.91],trim);
-      // Satin-black A/B pillars define the glass aperture instead of covering the paint.
-      boxData(data,[side*.87,1.00,.48],[.055,.30,.12],'#111a21');
-      boxData(data,[side*.89,1.00,-.89],[.07,.30,.12],'#111a21');
+      const frontLower=sampleShellSidePoint(canopyRings,side,.56,.90);
+      const rearLower=sampleShellSidePoint(canopyRings,side,-.74,.82);
+      const rearUpper=sampleShellSidePoint(canopyRings,side,-.70,1.00);
+      const frontUpper=sampleShellSidePoint(canopyRings,side,.49,1.13);
+      pushQuad(data,frontLower,rearLower,rearUpper,frontUpper,trim);
+      // Window frames follow the same curved glass aperture and remain close
+      // to the canopy skin; no floating vertical posts.
+      const frameOffset=side*.008;
+      pushQuad(data,
+        [frontLower[0]+frameOffset,frontLower[1],frontLower[2]],
+        [frontUpper[0]+frameOffset,frontUpper[1],frontUpper[2]],
+        [frontUpper[0]+frameOffset,frontUpper[1]-.028,frontUpper[2]-.015],
+        [frontLower[0]+frameOffset,frontLower[1]-.025,frontLower[2]+.01],dark);
+      pushQuad(data,
+        [rearLower[0]+frameOffset,rearLower[1],rearLower[2]],
+        [rearUpper[0]+frameOffset,rearUpper[1],rearUpper[2]],
+        [rearUpper[0]+frameOffset,rearUpper[1]-.025,rearUpper[2]-.01],
+        [rearLower[0]+frameOffset,rearLower[1]-.025,rearLower[2]+.01],dark);
     }
     pushQuad(data,[-.43,1.20,-.40],[.43,1.20,-.40],
       [.59,.91,-1.80],[-.59,.91,-1.80],parseHex('#233d49'));
@@ -1703,7 +1741,7 @@
     const bodyData=new Float32Array(data);
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bodyData,gl.STATIC_DRAW);
-    const atlasData=buildSupraAtlasSurface(bodySections,canopySections);
+    const atlasData=buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings);
     if(!atlasData.length||atlasData.length%15!==0||!atlasData.every(Number.isFinite)){
       throw new Error('スープラの塗装用UVメッシュを生成できません');
     }

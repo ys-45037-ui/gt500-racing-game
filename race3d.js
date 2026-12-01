@@ -14,7 +14,7 @@
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
-  const LIVERY_SIDE_ROWS=5,LIVERY_SIDE_COLS=25;
+  const LIVERY_SIDE_ROWS=9,LIVERY_SIDE_COLS=49;
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -2188,7 +2188,7 @@
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     let sideLivery=null,hoodLivery=null,roofLivery=null;
     if(hasImageLivery){
-      const rows=5,cols=25,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
       sideLivery=[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
@@ -2196,20 +2196,30 @@
           const y=yMin+(yMax-yMin)*row/(rows-1);
           for(let col=0;col<cols;col++){
             const z=zMin+(zMax-zMin)*col/(cols-1);
-            points[cursor++]=side*(sideSkinX(z,y)+.009);
-            points[cursor++]=y;
-            points[cursor++]=z;
+            const surface=sideSkinX(z,y),epsilon=.003;
+            const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
+            const dxDz=(sideSkinX(z+epsilon,y)-sideSkinX(z-epsilon,y))/(2*epsilon);
+            // Offset along the true outward surface normal instead of only along X.
+            // This keeps the artwork outside the rolled shoulder and avoids it sinking
+            // into the body where the side panel curves toward the roof.
+            let nx=side,ny=-side*dxDy,nz=-side*dxDz;
+            const normalLength=Math.hypot(nx,ny,nz)||1;
+            nx/=normalLength;ny/=normalLength;nz/=normalLength;
+            const offset=.024;
+            points[cursor++]=side*surface+nx*offset;
+            points[cursor++]=y+ny*offset;
+            points[cursor++]=z+nz*offset;
           }
         }
         return points;
       });
-      const topSurface=(profileAt,zStart,zEnd,rowCount=5,colCount=13)=>{
+      const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
         const points=new Float32Array(rowCount*colCount*3);let cursor=0;
         for(let row=0;row<rowCount;row++){
           const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
           for(let col=0;col<colCount;col++){
             const x=(col/(colCount-1)*2-1)*profile.tw*.44;
-            points[cursor++]=x;points[cursor++]=profile.top+.012;points[cursor++]=z;
+            points[cursor++]=x;points[cursor++]=profile.top+.024;points[cursor++]=z;
           }
         }
         return points;
@@ -2782,6 +2792,7 @@
     drawVehicleShadow(x,baseY,z,yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawCarLiveryDecals(car,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
 
@@ -2851,19 +2862,23 @@
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
+    // Slight depth bias resolves equal-depth precision without turning decals into floating plates.
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
+    gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
     const sideUV=[.015,.02,.985,.215],hoodUV=[.02,.245,.66,.565],
       roofUV=[.71,.245,.985,.565],frontUV=[.02,.615,.465,.98],rearUV=[.51,.615,.985,.98];
     const mesh=getCarBuffer(car);
     if(mesh.sideLivery){
       drawLiverySide(mesh.sideLivery[0],sideUV,true);
       drawLiverySide(mesh.sideLivery[1],sideUV,false);
-      drawLiverySide(mesh.hoodLivery,hoodUV,false,5,13);
-      drawLiverySide(mesh.roofLivery,roofUV,false,5,13);
+      drawLiverySide(mesh.hoodLivery,hoodUV,false,9,25);
+      drawLiverySide(mesh.roofLivery,roofUV,false,9,25);
     }
-    drawLiveryPanel([[-.68,.69,2.505],[.68,.69,2.505],[.68,.34,2.505],[-.68,.34,2.505]],frontUV);
-    drawLiveryPanel([[.68,.69,-2.505],[-.68,.69,-2.505],[-.68,.34,-2.505],[.68,.34,-2.505]],rearUV);
-    gl.depthMask(true);gl.disable(gl.BLEND);
+    // Match the closed nose/tail caps of the body shell; the old panels sat 6-10 cm
+    // beyond the body and visibly hovered. These compact fascia maps stay inside each end.
+    drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);
+    drawLiveryPanel([[.62,.69,-2.422],[-.62,.69,-2.422],[-.62,.34,-2.422],[.62,.34,-2.422]],rearUV);
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){

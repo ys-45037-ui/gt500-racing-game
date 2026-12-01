@@ -1925,22 +1925,10 @@
     const isAtlasSupra=(String(car.manufacturer||'').toLowerCase()==='toyota'||String(car.model||'').toLowerCase().includes('supra'))
       &&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
     if(isAtlasSupra)return buildSupraAtlasCarBuffer(car,key);
-    const nissanWrapNo=String(car.no||'');
-    const nissanWrapMaker=String(car.manufacturer||'').toLowerCase();
-    const nissanWrapModel=String(car.model||'').toLowerCase();
-    const nissanWrapBase={
-      '3':'#087c70',
-      '12':'#0752ad',
-      '23':'#c51d2b',
-      '24':'#08458f'
-    }[nissanWrapNo];
-    const hasNissanFullWrap=NISSAN_Z_LIVERY_NUMBERS.has(nissanWrapNo)
-      &&(nissanWrapMaker==='nissan'||nissanWrapModel.includes('z nismo'));
-    // Give every wrapped Z a team-color painted outer skin beneath its logo decals.
-    // This base color also keeps the entire body visibly wrapped if a texture edge
-    // falls between two mapped panels or the decal texture is still loading.
-    const data=[],body=parseHex(hasNissanFullWrap?(nissanWrapBase||car.color):car.color),
-      accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
+    // Keep the neutral factory-white body as the undercoat. The supplied team
+    // design atlas, not a flat team-color substitute, is the visible outer wrap.
+    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
+      secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     const maker=String(car.manufacturer||'').toLowerCase();
@@ -3302,7 +3290,9 @@
     const isNissan=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
     if((!isSupra&&!isNissan)||!gl||gl.isContextLost?.())return null;
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
-    const asset=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
+    const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
+    // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
+    const asset=isNissan?assetPath+'?v=nissan-livery-webgl-fix-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3316,8 +3306,16 @@
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+          // WebGL 1 requires power-of-two dimensions for mipmapped textures.
+          // The Nissan artwork atlas is 1200 x 896 (NPOT); generating mipmaps
+          // makes it incomplete and causes the whole vehicle wrap to sample black.
+          const imageWidth=state.image.naturalWidth||state.image.width;
+          const imageHeight=state.image.naturalHeight||state.image.height;
+          const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;
+          const canUseMipmaps=isPowerOfTwo(imageWidth)&&isPowerOfTwo(imageHeight);
+          if(canUseMipmaps)gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
+            canUseMipmaps?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);

@@ -926,7 +926,7 @@
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   let wheelFrameTime=0;
-  let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0;
+  let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0;
   let showroomGround=null,showroomPlatform=null;
   function getWheelBuffer(car){
     const key=String(car.id)+'|'+String(car.accent||'#c5cbd0');
@@ -1488,7 +1488,10 @@
   function renderShowroomFrame(now){
     if(!showroomActive)return;
     if(!canvas?.isConnected){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
-    if(document.hidden){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    if(document.hidden){showroomLastFrame=now;showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    const showroomDelta=showroomLastFrame?Math.min(.05,Math.max(0,(now-showroomLastFrame)/1000)):0;
+    showroomLastFrame=now;
+    if(!showroomDragging)showroomYaw+=showroomDelta*.12;
     const aspect=canvas.width/Math.max(1,canvas.height);
     const projection=perspective(39*Math.PI/180,aspect,.1,800);
     const view=lookAt([7.2,3.25,7.8],[0,.78,0]);
@@ -1505,7 +1508,7 @@
     gl.uniformMatrix4fv(loc.model,false,identity);gl.drawArrays(gl.TRIANGLES,0,showroomPlatform.count);
     const car=showroomCar||window.GT500Cars?.[0];
     if(car){
-      const yaw=showroomYaw+(showroomDragging?0:now*.000055);
+      const yaw=showroomYaw;
       const baseY=.095;
       drawVehicleShadow(0,.025,0,yaw);
       const mesh=getCarBuffer(car);
@@ -1520,7 +1523,7 @@
     showroomCar=car||showroomCar||window.GT500Cars?.[0];
     try{
       if(!gl)init();
-      if(!showroomActive){showroomActive=true;showroomRaf=requestAnimationFrame(renderShowroomFrame);}
+      if(!showroomActive){showroomActive=true;showroomLastFrame=performance.now();showroomRaf=requestAnimationFrame(renderShowroomFrame);}
     }catch(error){showroomActive=false;console.warn('3D showroom unavailable:',error);}
   }
   function stopShowroom(){

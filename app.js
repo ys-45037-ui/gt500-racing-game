@@ -555,7 +555,15 @@ function loop(now){
       let steps=0;
       while(game.physicsAccumulator>=fixedDt&&steps<12&&!game.finished){
         updatePlayer(fixedDt);
-        if(!game.finished)updateAI(fixedDt);
+        if(!game.finished){
+          // Keep the player's vehicle at 120 Hz; update the 14-car AI field at 60 Hz
+          // to cut repeated traffic/curvature work without reducing scene detail.
+          game.aiAccumulator=(game.aiAccumulator||0)+fixedDt;
+          if(game.aiAccumulator+1e-9>=1/60){
+            updateAI(1/60);
+            game.aiAccumulator=Math.max(0,game.aiAccumulator-1/60);
+          }
+        }
         game.physicsAccumulator-=fixedDt;
         steps++;
       }

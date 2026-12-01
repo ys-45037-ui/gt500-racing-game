@@ -3444,7 +3444,7 @@
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
     const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202'
-      :isHonda?assetPath+'?v=honda-civic-arta-refine-20261202':assetPath;
+      :isHonda?assetPath+'?v=honda-civic-16-wakos-blue-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3590,7 +3590,7 @@
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else if(isHondaAtlas){
         const teamX=(no==='17'||no==='100')?600:0;
-        const teamY=(no==='64'||no==='100')?448:0;
+        const teamY=no==='16'?896:(no==='64'||no==='100')?448:0;
         const crop=(x0,y0,x1,y1)=>[
           (teamX+x0)/1200,1-(teamY+y1)/896,
           (teamX+x1)/1200,1-(teamY+y0)/896

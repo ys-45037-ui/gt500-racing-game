@@ -333,6 +333,7 @@ function updateAI(dt){
       target=Math.max(26,Math.min(93,target));
       // Keep the staggered starting grid compact and avoid launching into the car ahead.
       if(nearest&&nearestGap<14)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
+      a.braking=target<a.speed-1.2;
       a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?4.0:1.35));
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;

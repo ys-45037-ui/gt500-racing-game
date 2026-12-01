@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#10151d">
-  <title>GT500 Circuit Racer — Prototype</title>
+  <title>GT500 Circuit Racer | 2025 GT500 Racing Simulator</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">GT</span><div><strong>GT500 CIRCUIT RACER</strong><small>ONLINE RACING PROTOTYPE</small></div></div>
+    <div class="brand"><span class="brand-mark">GT</span><div><strong>GT500 CIRCUIT RACER</strong><small>2025 GT500 RACING SIMULATOR</small></div></div>
     <div class="top-status"><span class="status-dot"></span><span id="connection-label">オフライン（AI走行可能）</span></div>
   </header>
 
@@ -19,7 +19,7 @@
         <div class="hero-copy">
           <p class="eyebrow">THREE CIRCUITS · FIFTEEN TEAMS</p>
           <h1>走りたいコースへ。<br><em>勝負は、ここから。</em></h1>
-          <p class="hero-text">画像をもとにした3コースの初期レイアウト、2025年公式エントリーリスト準拠のGT500 15台、AIレース、オンラインルーム機能を備えた試作版です。</p>
+          <p class="hero-text">富士・もてぎ・鈴鹿の3コース、2025年GT500 15台、AI対戦・タイムアタック・オンライン対戦を楽しめるレーシングシミュレーターです。</p>
         </div>
         <div class="hero-car" aria-hidden="true"><div class="speed-line"></div><div class="hero-car-shape"><span></span></div><b>RACE<br>READY</b></div>
       </div>
@@ -95,7 +95,7 @@
         <label>表示視点<select id="camera-mode"><option value="follow" selected>追従カメラ</option><option value="driver">ドライバー視点（車内）</option><option value="overview">コース全景</option></select></label>
       </div>
       <div class="launch-row"><p id="launch-note">AI対戦：選択した車両で14台のAIに挑戦します。</p><button class="btn btn-launch" id="launch-race">レース開始 <span>→</span></button></div>
-      <p class="disclaimer">※3D走行モードの初期試作です。富士は提供GPX由来、もてぎ・鈴鹿は概略トレースです。車両・地形・施設・物理は仮表現で、公式3Dモデルや精密測量データではありません。</p>
+      <p class="disclaimer">※富士は提供GPX由来、もてぎ・鈴鹿は概略トレースです。車両・地形・施設・物理はゲーム用に再構成しており、公式3Dモデルや精密測量データではありません。</p>
     </section>
 
     <section id="race-screen" class="race-screen hidden">
@@ -105,7 +105,7 @@
       <div class="race-note" id="race-note">試作版の物理モデル：速度依存ステアリング、グリップ、路外抵抗、AIライン追従。</div>
     </section>
   </main>
-  <footer><span>GT500 CIRCUIT RACER · EARLY PROTOTYPE</span><span>Built for private testing</span></footer>
+  <footer><span>GT500 CIRCUIT RACER · 2025 GT500 SIMULATOR</span><span>AI RACING · TIME ATTACK · ONLINE</span></footer>
   <script src="race3d.js"></script>
   <script src="gt500_2025_grid.js"></script>
   <script src="telemetry.js"></script>

@@ -3448,8 +3448,9 @@
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg'
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-middle-side-design-20261202'
-      :isHonda?assetPath+'?v=honda-civic-16-outer-wrap-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-sponsor-detail-20261202'
+      :isHonda?assetPath+'?v=honda-sponsor-detail-20261202'
+      :assetPath+'?v=supra-sponsor-detail-20261202';
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){

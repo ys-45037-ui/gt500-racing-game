@@ -92,6 +92,69 @@
     const faces=[[0,2,1,0,3,2],[4,5,6,4,6,7],[0,1,5,0,5,4],[3,7,6,3,6,2],[0,4,7,0,7,3],[1,2,6,1,6,5]];
     for(const f of faces){ for(let i=0;i<6;i+=3){const a=v[f[i]],b=v[f[i+1]],c=v[f[i+2]];const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];const d=Math.hypot(...n)||1;n=n.map(x=>x/d);for(const p of [a,b,c])parts.push([...p,...n,...col]);}}
   }
+  function pushQuad(data,a,b,c,d,color){
+    const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+    let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+    const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
+    for(const p of [a,b,c,a,c,d])data.push(p[0],p[1],p[2],n[0],n[1],n[2],...color);
+  }
+  function buildOuterBarrier(course){
+    if(course.id!=='motegi')return null;
+    const pts=course.path,n=pts.length,offset=course.width*.5+4.2,data=[];
+    const body=parseHex('#9aa3a7'),inside=parseHex('#7e898e'),top=parseHex('#59646a'),post=parseHex('#69747a');
+    const edge=pts.map((p,i)=>{
+      const prev=pts[(i+n-1)%n],next=pts[(i+1)%n],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
+      const nx=-dz/len,nz=dx/len;
+      return {x:p[0]+nx*offset,y:p[1],z:p[2]+nz*offset,nx,nz};
+    });
+    for(let i=0;i<n;i++){
+      const a=edge[i],b=edge[(i+1)%n];
+      const outerA=[a.x+a.nx*.16,a.y-.15,a.z+a.nz*.16],outerB=[b.x+b.nx*.16,b.y-.15,b.z+b.nz*.16];
+      const innerA=[a.x-a.nx*.16,a.y-.15,a.z-a.nz*.16],innerB=[b.x-b.nx*.16,b.y-.15,b.z-b.nz*.16];
+      const topOuterA=[outerA[0],a.y+1.05,outerA[2]],topOuterB=[outerB[0],b.y+1.05,outerB[2]];
+      const topInnerA=[innerA[0],a.y+1.05,innerA[2]],topInnerB=[innerB[0],b.y+1.05,innerB[2]];
+      pushQuad(data,outerA,outerB,topOuterB,topOuterA,body);
+      pushQuad(data,innerB,innerA,topInnerA,topInnerB,inside);
+      pushQuad(data,topOuterA,topOuterB,topInnerB,topInnerA,top);
+      if(i%2===0)boxData(data,[a.x,a.y-.15,a.z],[.28,2.4,.28],post);
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
+  function buildStartGrid(course){
+    const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
+    const tx=dx/len,tz=dz/len,rx=tz,rz=-tx,data=[],white=parseHex('#f3f2e8'),black=parseHex('#20262a');
+    const lift=(course.id==='motegi'?.85:.48)+.15,lineY=p0[1]+lift;
+    const half=course.width*.46,tiles=16,tileWidth=half*2/tiles;
+    for(let i=0;i<tiles;i++){
+      const lateral=-half+(i+.5)*tileWidth,cx=p0[0]+rx*lateral,cz=p0[2]+rz*lateral;
+      const c=[cx,lineY,cz],hw=tileWidth*.5,hl=.42,col=i%2?black:white;
+      pushQuad(data,[c[0]-rx*hw-tx*hl,lineY,c[2]-rz*hw-tz*hl],[c[0]+rx*hw-tx*hl,lineY,c[2]+rz*hw-tz*hl],[c[0]+rx*hw+tx*hl,lineY,c[2]+rz*hw+tz*hl],[c[0]-rx*hw+tx*hl,lineY,c[2]-rz*hw+tz*hl],col);
+    }
+    const addLine=(a,b,y,color,thickness=.11)=>{
+      const lx=b[0]-a[0],lz=b[2]-a[2],ll=Math.hypot(lx,lz)||1,ox=-lz/ll*thickness*.5,oz=lx/ll*thickness*.5;
+      pushQuad(data,[a[0]+ox,y,a[2]+oz],[b[0]+ox,y,b[2]+oz],[b[0]-ox,y,b[2]-oz],[a[0]-ox,y,a[2]-oz],color);
+    };
+    const slots=[{gap:0,lane:2.1}];
+    for(let i=0;i<14;i++){
+      const gap=i===0?8:18*Math.ceil(i/2)+(i%2===0?8:0);
+      slots.push({gap,lane:i%2===0?-2.1:2.1});
+    }
+    for(const slot of slots){
+      const progress=(.001-slot.gap/course.length+1)%1,n=pts.length,pos=sampleAt(progress),right=[pos.tangent[1],-pos.tangent[0]];
+      const center=[pos.pos[0]+right[0]*slot.lane,pos.pos[2]+right[1]*slot.lane],halfW=1.18,halfL=2.35,y=pos.pos[1]+lift+.015;
+      const front=[center[0]+pos.tangent[0]*halfL,center[1]+pos.tangent[1]*halfL];
+      const back=[center[0]-pos.tangent[0]*halfL,center[1]-pos.tangent[1]*halfL];
+      const left=[center[0]-right[0]*halfW,center[1]-right[1]*halfW],rightPt=[center[0]+right[0]*halfW,center[1]+right[1]*halfW];
+      const fl=[front[0]-right[0]*halfW,front[1]-right[1]*halfW],fr=[front[0]+right[0]*halfW,front[1]+right[1]*halfW];
+      const bl=[back[0]-right[0]*halfW,back[1]-right[1]*halfW],br=[back[0]+right[0]*halfW,back[1]+right[1]*halfW];
+      addLine(fl,fr,y,white);addLine(bl,br,y,white);addLine(fl,bl,y,white);addLine(fr,br,y,white);
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
   const carBuffers = new Map();
   function getCarBuffer(car) {
     const key=car.id+'|'+car.color+'|'+car.accent; if(carBuffers.has(key)) return carBuffers.get(key);
@@ -150,6 +213,8 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);
     vertexCount=currentCourse.vertexCount;
     if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);
+    if(!currentCourse.outerBarrier)currentCourse.outerBarrier=buildOuterBarrier(currentCourse);
+    if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
     cameraSmooth=null;lastCameraMode='';
   }
   function sampleAt(progress) {
@@ -216,6 +281,17 @@
       bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
       if(currentCourse.id==='motegi')gl.enable(gl.DEPTH_TEST);
+    }
+    // Motegi's outside barrier is supported below ground level so it no longer appears to float.
+    if(currentCourse.outerBarrier){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.outerBarrier.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.outerBarrier.count);
+    }
+    if(currentCourse.startGrid){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.startGrid.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}

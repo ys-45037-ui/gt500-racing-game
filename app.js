@@ -343,10 +343,47 @@ function drawTrackMiniMap(){
   }
   map.title='コース全体図：赤い矢印が自車、橙がAI';
 }
+function drawCockpitOverlay(enabled,player){
+  const canvas=$('cockpit-overlay'),base=$('race-canvas');
+  if(!canvas||!base)return;
+  if(!enabled){canvas.classList.add('hidden');return;}
+  canvas.classList.remove('hidden');
+  const w=base.width,h=base.height;
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,w,h);
+  const gradient=(x0,y0,x1,y1,stops)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);for(const [at,color] of stops)g.addColorStop(at,color);return g;};
+  ctx.fillStyle=gradient(0,0,w*.12,h,[[0,'#080d12e8'],[1,'#10182088']]);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w*.055,0);ctx.lineTo(w*.145,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
+  ctx.fillStyle=gradient(w,0,w*.88,h,[[0,'#080d12e8'],[1,'#10182088']]);
+  ctx.beginPath();ctx.moveTo(w,0);ctx.lineTo(w*.945,0);ctx.lineTo(w*.855,h);ctx.lineTo(w,h);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#111820';
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);ctx.lineTo(w*.975,h*.018);ctx.quadraticCurveTo(w*.5,h*.035,w*.025,h*.018);ctx.closePath();ctx.fill();
+  ctx.fillStyle=gradient(0,h*.76,0,h,[[0,'#26323a'],[.3,'#151d24'],[1,'#070b10']]);
+  ctx.beginPath();ctx.moveTo(0,h*.91);ctx.lineTo(w*.14,h*.805);ctx.quadraticCurveTo(w*.5,h*.745,w*.86,h*.805);ctx.lineTo(w,h*.91);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#65737a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(w*.13,h*.806);ctx.quadraticCurveTo(w*.5,h*.745,w*.87,h*.806);ctx.stroke();
+  const screenW=w*.17,screenH=h*.055,sx=w*.5-screenW*.5,sy=h*.795;
+  ctx.fillStyle='#050a0e';ctx.strokeStyle='#71838b';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(sx,sy,screenW,screenH,7);ctx.fill();ctx.stroke();
+  const kmh=Math.round((player?.speed||0)*3.6),gear=Math.max(1,Math.min(6,Math.floor(kmh/55)+1));
+  ctx.fillStyle='#86f1dc';ctx.font='700 '+Math.max(13,h*.026)+'px monospace';ctx.textAlign='center';ctx.fillText(String(kmh)+' km/h  G'+gear,w*.5,sy+screenH*.65);
+  const cx=w*.5,cy=h*.91,r=h*.135;
+  ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.lineWidth=h*.025;ctx.strokeStyle='#05080b';ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();ctx.restore();
+  ctx.lineWidth=h*.012;ctx.strokeStyle='#75838a';ctx.beginPath();ctx.arc(cx,cy,r*.94,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle='#171f26';ctx.beginPath();ctx.arc(cx,cy,r*.28,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#303d45';ctx.lineWidth=h*.018;
+  for(const angle of [-Math.PI/2,Math.PI*.18,Math.PI*.82]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(angle)*r*.88,cy+Math.sin(angle)*r*.88);ctx.stroke();}
+  ctx.lineCap='round';ctx.lineWidth=h*.045;ctx.strokeStyle='#171d23';
+  ctx.beginPath();ctx.moveTo(cx-r*.86,cy-r*.15);ctx.lineTo(cx-r*.66,cy-r*.37);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx+r*.86,cy-r*.15);ctx.lineTo(cx+r*.66,cy-r*.37);ctx.stroke();
+  ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('GT500  /  DRIVER VIEW',w*.035,h*.075);
+}
 function drawRace(){
   if(game?.is3d){
-    window.GT500Race3D.render(game,peerStates,$('camera-mode').value);
-    const p=game.player,kmh=Math.round(p.speed*3.6);
+    const viewMode=$('camera-mode').value;
+    window.GT500Race3D.render(game,peerStates,viewMode);
+    const p=game.player;
+    drawCockpitOverlay(viewMode==='driver',p);
+    const kmh=Math.round(p.speed*3.6);
     const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length;
     $('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;
     $('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;
@@ -360,6 +397,7 @@ function drawRace(){
     drawTrackMiniMap();
     return;
   }
+  drawCockpitOverlay(false);
   const canvas=$('race-canvas'),ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);drawTrack(ctx,game.track,1200,720);
   // Trackside barriers and pit/paddock marks.
   ctx.save();ctx.globalAlpha=.35;ctx.fillStyle='#647b83';ctx.fillRect(40,30,150,22);ctx.fillRect(1000,610,145,24);ctx.restore();

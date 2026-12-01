@@ -2542,7 +2542,7 @@
       ];
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,playerYaw));
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,driverYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
       const wheelSteer=Math.max(-.58,Math.min(.58,(Number(p.controls?.steer)||0)*.72));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);

@@ -307,7 +307,23 @@
     gl.enableVertexAttribArray(loc.normal); gl.vertexAttribPointer(loc.normal,3,gl.FLOAT,false,stride,12);
     gl.enableVertexAttribArray(loc.color); gl.vertexAttribPointer(loc.color,4,colorType,normalized,stride,colorOffset);
   }
-  function parseHex(hex) { const h = String(hex || '#dddddd').replace('#',''); const n=parseInt(h.length===3?h.split('').map(x=>x+x).join(''):h,16)||0xffffff; return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1]; }
+  function parseHex(hex) {
+    // Geometry builders pass both CSS hex colors and already-normalized RGBA arrays.
+    // Preserve array channels instead of accidentally parsing their string form as white.
+    if(Array.isArray(hex)||ArrayBuffer.isView(hex)){
+      const channels=Array.from(hex).slice(0,4).map(Number);
+      const scale=Math.max(...channels.slice(0,3))>1?255:1;
+      return [
+        Math.max(0,Math.min(1,(channels[0]||0)/scale)),
+        Math.max(0,Math.min(1,(channels[1]||0)/scale)),
+        Math.max(0,Math.min(1,(channels[2]||0)/scale)),
+        channels.length>3?Math.max(0,Math.min(1,Number.isFinite(channels[3])?channels[3]:1)):1
+      ];
+    }
+    const h=String(hex||'#dddddd').replace('#','');
+    const n=parseInt(h.length===3?h.split('').map(x=>x+x).join(''):h,16)||0xffffff;
+    return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255,1];
+  }
   function boxData(parts, center, size, color) {
     const [cx,cy,cz]=center, [sx,sy,sz]=size, col=parseHex(color);
     const v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(p=>[cx+p[0]*sx/2,cy+p[1]*sy/2,cz+p[2]*sz/2]);

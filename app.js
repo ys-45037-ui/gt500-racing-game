@@ -453,7 +453,7 @@ function updateFinishPresentation(entry,dt){
   const length=Math.max(1,Number(window.GT500Race3D?.length)||4563);
   entry.progress=(presentation.startProgress+presentation.offsetMeters*eased/length)%1;
   entry.lane=presentation.startLane+(presentation.targetLane-presentation.startLane)*eased;
-  entry.speed=36*Math.pow(1-t,2);
+  entry.speed=(presentation.offsetMeters*3/presentation.duration)*Math.pow(1-t,2);
   entry.braking=t<.999;
   if(entry===game?.player){
     const sample=window.GT500Race3D.sampleAt(entry.progress),yaw=sample.yaw;

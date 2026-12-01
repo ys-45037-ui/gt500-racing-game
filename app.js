@@ -94,7 +94,7 @@ function renderTracks(){
 }
 function renderCars(){
   $('car-grid').innerHTML=cars.map(c=>`<button class="car-card ${c.id===selectedCar.id?'selected':''}" data-car="${c.id}" style="--car-color:${c.color}"><span class="car-art"><span class="car-number">${c.no}</span><span class="mini-car"></span><span class="car-maker">${c.manufacturer.toUpperCase()}</span></span><strong class="car-name">${c.name}</strong><span class="car-team">${c.team}</span><span class="car-drivers">${c.drivers}</span><span class="car-spec">${c.tire} · ${c.model}</span></button>`).join('');
-  document.querySelectorAll('.car-card').forEach(el=>el.addEventListener('click',()=>{selectedCar=cars.find(c=>c.id===el.dataset.car);renderCars();$('selected-car-label').textContent=`選択中：No.${selectedCar.no} ${selectedCar.name}`;if(room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
+  document.querySelectorAll('.car-card').forEach(el=>el.addEventListener('click',()=>{selectedCar=cars.find(c=>c.id===el.dataset.car);renderCars();$('selected-car-label').textContent=`選択中：No.${selectedCar.no} ${selectedCar.name}`;window.GT500Race3D?.startShowroom(selectedCar);if(room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
 }
 function setMode(next){mode=next;$('ai-mode-card').classList.toggle('selected',mode==='ai');$('online-mode-card').classList.toggle('selected',mode==='online');$('online-panel').classList.toggle('hidden',mode!=='online');$('launch-note').textContent=mode==='ai'?'AI対戦：選択した車両で14台のAIに挑戦します。':'オンライン対戦：ルーム接続後、ホストがレースを開始します。';$('launch-race').disabled=mode==='online'&&(!room||!isHost);}
 $('ai-mode-card').addEventListener('click',()=>setMode('ai'));
@@ -148,7 +148,10 @@ async function startRace(fromOnline){
   startingRace=true;
   try{
     if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+    window.GT500Race3D?.stopShowroom();
     $('setup-screen').classList.add('hidden');$('race-screen').classList.remove('hidden');
+    const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
+    if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     $('race-track-kicker').textContent=selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
@@ -197,6 +200,9 @@ function startRace2DFallback(fromOnline,reason){
 }
 function endRace(message='レースを終了しました。'){
   if(!game)return;game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
+  const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
+  if(raceCanvas&&previewStage&&raceCanvas.parentElement!==previewStage)previewStage.appendChild(raceCanvas);
+  window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
 }
 function finishRace(){if(!game||game.finished)return;game.finished=true;$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
@@ -461,4 +467,4 @@ function loop(now){
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
 $('back-to-menu').addEventListener('click',()=>{endRace();});
 
-renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');
+renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);

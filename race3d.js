@@ -249,17 +249,24 @@
     const dense=[];
     for(let i=0;i<values.length-1;i++){
       const p0=values[Math.max(0,i-1)],p1=values[i],p2=values[i+1],p3=values[Math.min(values.length-1,i+2)];
-      for(let j=0;j<9;j++)dense.push(sample(p0,p1,p2,p3,j/9));
+      for(let j=0;j<12;j++)dense.push(sample(p0,p1,p2,p3,j/12));
     }
     dense.push(values[values.length-1]);
     const rings=dense.map(v=>{
       const [w,bottom,shoulder,tw,top,z]=v;
-      return [
+      const control=[
         [-w*.5,bottom,z],[w*.5,bottom,z],
         [w*.5,shoulder,z],[w*.5*.82,shoulder+(top-shoulder)*.56,z],
         [tw*.5,top,z],[-tw*.5,top,z],
         [-w*.5*.82,shoulder+(top-shoulder)*.56,z],[-w*.5,shoulder,z]
       ];
+      const smooth=[];
+      for(let k=0;k<control.length;k++){
+        const p0=control[(k+control.length-1)%control.length],p1=control[k];
+        const p2=control[(k+1)%control.length],p3=control[(k+2)%control.length];
+        for(let j=0;j<4;j++)smooth.push(sample(p0,p1,p2,p3,j/4));
+      }
+      return smooth;
     });
     const normals=rings.map((ring,i)=>ring.map((point,k)=>{
       const before=rings[Math.max(0,i-1)][k],after=rings[Math.min(rings.length-1,i+1)][k];
@@ -274,8 +281,8 @@
       const p=rings[i][k],n=normals[i][k];
       data.push(p[0],p[1],p[2],n[0],n[1],n[2],...color);
     };
-    for(let i=0;i<rings.length-1;i++)for(let k=0;k<8;k++){
-      const next=(k+1)%8;
+    for(let i=0;i<rings.length-1;i++)for(let k=0;k<rings[i].length;k++){
+      const next=(k+1)%rings[i].length;
       emit(i,k);emit(i+1,k);emit(i+1,next);
       emit(i,k);emit(i+1,next);emit(i,next);
     }

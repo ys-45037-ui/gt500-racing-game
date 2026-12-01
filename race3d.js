@@ -1810,6 +1810,104 @@
     }
     // Hood and roof highlights make the team accent visible from chase camera distance.
     boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);
+    // 2025 PHOTO-REFERENCED AERO & LIVERY PACKAGE
+    // The official 2025 grid photos show deeper side undercuts, multi-plane canards,
+    // wide splitter fences, larger sponsor marks and tall wing endplates. Build these
+    // as original low-poly race components rather than relying on flat image overlays.
+    const decalLight='#f7f5ee',decalDark='#111820';
+    const baseLuma=parseHex(car.color||'#777777').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
+    const primaryInk=baseLuma>.47?decalDark:decalLight;
+    const manufacturerMark=isToyota?'GR':isNissan?'NISSAN':'HRC';
+    const tireMark=car.tireCode==='YH'?'YOKOHAMA':car.tireCode==='DL'?'DUNLOP':'BRIDGESTONE';
+    for(const side of [-1,1]){
+      // A broad lower contrast band ties the door, sill and rear quarter together.
+      pushQuad(data,[side*.985,.43,-1.88],[side*.985,.43,.98],
+        [side*.985,.59,.82],[side*.985,.59,-1.72],parseHex(car.secondary||'#20262d'));
+      pushQuad(data,[side*.994,.405,-1.74],[side*.994,.425,.96],
+        [side*.994,.475,.88],[side*.994,.455,-1.62],parseHex(car.accent));
+      // Layered carbon side skirt with a narrow painted highlight and a stepped kick-up.
+      boxData(data,[side*1.005,.205,-.12],[.13,.13,2.82],decalDark);
+      boxData(data,[side*1.055,.155,-.12],[.045,.025,2.58],car.accent);
+      boxData(data,[side*1.075,.235,1.54],[.055,.12,.44],decalDark);
+      // Three-plane front dive planes and outer splitter fences.
+      pushTriangle(data,[side*.72,.48,2.02],[side*1.18,.47,1.86],[side*1.13,.53,2.12],car.accent);
+      pushTriangle(data,[side*.82,.435,1.98],[side*1.23,.425,1.82],[side*1.18,.46,2.12],decalDark);
+      boxData(data,[side*1.105,.255,2.12],[.075,.22,.40],decalDark);
+      boxData(data,[side*1.13,.20,2.14],[.035,.035,.34],car.accent);
+      // Front wheel extraction louvres: five individually separated blades.
+      for(let l=0;l<5;l++){
+        const z=.86+l*.105;
+        pushQuad(data,[side*1.015,.846,z],[side*1.018,.846,z+.075],
+          [side*1.018,.872,z+.075],[side*1.015,.872,z],decalDark);
+      }
+      // Rear-quarter outlet receives a bright inner edge and a deeper carbon recess.
+      boxData(data,[side*1.025,.705,-1.08],[.055,.245,.60],decalDark);
+      for(let l=0;l<4;l++){
+        const z=-1.30+l*.145;
+        boxData(data,[side*1.058,.705,z],[.018,.025,.115],l%2?secondary:tertiary);
+      }
+      // Large readable team identity, with a contrasting keyline like the photographed cars.
+      vehicleSideText(data,side,.765,-.17,String(car.logo||''),.052,
+        baseLuma>.47?decalLight:decalDark,1.32,1.045);
+      vehicleSideText(data,side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30,1.052);
+      // Sponsor and tyre supplier micro-markings around the lower rear quarter.
+      vehicleSideText(data,side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94,1.035);
+      vehicleSideText(data,side,.465,1.66,'BOSCH',.020,decalLight,.58,1.035);
+      vehicleSideText(data,side,.345,-.76,tireMark,.014,decalLight,.92,1.035);
+      // Small homologation / service labels near the number panel and wheel arch.
+      boxData(data,[side*1.018,.73,.40],[.018,.17,.34],decalLight);
+      vehicleSideText(data,side,.735,.40,manufacturerMark,.018,decalDark,.30,1.032);
+      for(const z of [-1.82,-1.68,1.83]){
+        boxData(data,[side*1.015,.30,z],[.025,.055,.10],car.tertiary||'#aeb8bd');
+      }
+    }
+    // The hood and roof carry a layered team mark plus realistic technical labels.
+    vehicleTopText(data,0,.835,1.48,String(car.logo||''),.033,primaryInk,1.08);
+    vehicleTopText(data,0,.846,2.02,manufacturerMark,.020,decalLight,.58);
+    vehicleTopText(data,0,1.292,.58,'BOSCH',.022,decalLight,.72);
+    // Subtle bonnet louvers and flush quarter-panel fasteners.
+    for(const side of [-1,1]){
+      for(let l=0;l<4;l++){
+        const z=1.26+l*.105;
+        boxData(data,[side*.70,.827,z],[.19,.018,.035],decalDark);
+      }
+      for(let pin=0;pin<3;pin++){
+        const z=-1.06+pin*.16;
+        cylinderZ(data,side*.91,.815,z,.018,.018,'#b8c1c4');
+      }
+    }
+    // Deepen the lower front cooling package with separated side ducts and vertical fences.
+    for(const side of [-1,1]){
+      boxData(data,[side*.79,.535,2.315],[.31,.265,.085],decalDark);
+      pushQuad(data,[side*.64,.405,2.345],[side*.98,.405,2.345],
+        [side*.91,.60,2.345],[side*.69,.60,2.345],parseHex(car.secondary||'#20262d'));
+      for(let vane=0;vane<3;vane++){
+        boxData(data,[side*(.72+vane*.105),.525,2.365],[.018,.115,.018],tertiary);
+      }
+    }
+    // Wing receives a shaped trailing flap, taller sculpted endplates and reinforced mounts.
+    const aeroWingY=isHonda?1.48:isNissan?1.31:1.20;
+    pushQuad(data,[-1.20,aeroWingY+.067,-2.345],[1.20,aeroWingY+.067,-2.345],
+      [1.20,aeroWingY+.105,-2.105],[-1.20,aeroWingY+.105,-2.105],parseHex(car.accent));
+    pushQuad(data,[-1.18,aeroWingY+.108,-2.34],[1.18,aeroWingY+.108,-2.34],
+      [1.18,aeroWingY+.11,-2.29],[-1.18,aeroWingY+.11,-2.29],parseHex(car.secondary||'#20262d'));
+    for(const side of [-1,1]){
+      pushQuad(data,[side*1.17,aeroWingY-.20,-2.32],[side*1.25,aeroWingY-.20,-2.32],
+        [side*1.25,aeroWingY+.24,-2.12],[side*1.17,aeroWingY+.24,-2.12],parseHex(car.accent));
+      boxData(data,[side*.91,1.17,-2.18],[.09,.32,.11],decalDark);
+    }
+    // Wider diffuser fences and a center rain-light bezel are visible from low rear angles.
+    for(const x of [-1.02,-.78,-.52,-.26,0,.26,.52,.78,1.02]){
+      boxData(data,[x,.145,-2.13],[.038,.205,.52],x===0?car.accent:'#303b43');
+    }
+    boxData(data,[0,.31,-2.385],[.25,.12,.035],decalDark);
+    boxData(data,[0,.32,-2.407],[.15,.055,.018],'#ff4249');
+    // Roof-edge antenna base and tow-point accents make the bodywork feel finished.
+    boxData(data,[0,1.445,-.58],[.095,.022,.14],decalDark);
+    for(const side of [-1,1]){
+      boxData(data,[side*.89,.255,2.30],[.08,.07,.16],car.accent);
+      boxData(data,[side*.46,.24,-2.405],[.11,.06,.045],'#b9c3c7');
+    }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;

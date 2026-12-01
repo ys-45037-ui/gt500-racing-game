@@ -1692,10 +1692,13 @@
       {z:-2.43,w:.74,tw:.46,bottom:.17,shoulder:.55,top:.72}
     ];
     const canopySections=[
-      {z:1.02,w:1.08,tw:.72,bottom:.70,shoulder:.81,top:1.08},
-      {z:.50,w:1.14,tw:.95,bottom:.72,shoulder:.87,top:1.25},
-      {z:-.35,w:1.12,tw:.91,bottom:.71,shoulder:.84,top:1.23},
-      {z:-.91,w:1.18,tw:.80,bottom:.68,shoulder:.79,top:.99}
+      // Raked GT windscreen, low double-bubble roof and sloping fastback rear glass.
+      {z:1.48,w:1.30,tw:.78,bottom:.70,shoulder:.82,top:1.00},
+      {z:1.02,w:1.38,tw:1.00,bottom:.70,shoulder:.88,top:1.17},
+      {z:.48,w:1.43,tw:1.12,bottom:.71,shoulder:.91,top:1.34},
+      {z:-.28,w:1.42,tw:1.10,bottom:.71,shoulder:.90,top:1.36},
+      {z:-.72,w:1.38,tw:1.00,bottom:.69,shoulder:.86,top:1.23},
+      {z:-1.12,w:1.34,tw:.88,bottom:.67,shoulder:.81,top:1.02}
     ];
     // Build a complete unpainted GT500 Supra body and canopy first.
     // Team artwork is a separate UV skin conforming to these sculpted surfaces;
@@ -1707,29 +1710,58 @@
     // Windscreen and rear screen are separate glass panels; side windows are
     // sampled from the canopy's actual curved shell rather than placed at a
     // guessed constant X coordinate.
-    appendShellGlassPanel(data,1.015,.48,()=>canopyRings,7,10,.90);
+    // Panoramic raked windshield: a curved grid bridges the hood cowl to the roof.
+    const glassGrid=(rows,cols,pointAt,color)=>{
+      const g=[];
+      for(let r=0;r<rows;r++){const line=[];for(let c=0;c<cols;c++)line.push(pointAt(r/(rows-1),c/(cols-1)));g.push(line);}
+      for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++)
+        pushQuad(data,g[r][c],g[r][c+1],g[r+1][c+1],g[r+1][c],color);
+    };
+    glassGrid(12,15,(v,u)=>{
+      const z=1.48-.55*v,across=.08+.84*u;
+      const p=sampleShellTopPoint(canopyRings,z,across);p[1]+=.018;return p;
+    },glass);
+    // Rear screen follows the descending fastback from roof to rear deck.
+    glassGrid(10,15,(v,u)=>{
+      const z=-.34-.72*v,across=.10+.80*u;
+      const p=sampleShellTopPoint(canopyRings,z,across);p[1]+=.019;return p;
+    },glass);
     for(const side of [-1,1]){
-      const frontLower=sampleShellSidePoint(canopyRings,side,.56,.90);
-      const rearLower=sampleShellSidePoint(canopyRings,side,-.74,.82);
-      const rearUpper=sampleShellSidePoint(canopyRings,side,-.70,1.00);
-      const frontUpper=sampleShellSidePoint(canopyRings,side,.49,1.13);
-      pushQuad(data,frontLower,rearLower,rearUpper,frontUpper,trim);
-      // Window frames follow the same curved glass aperture and remain close
-      // to the canopy skin; no floating vertical posts.
-      const frameOffset=side*.008;
-      pushQuad(data,
-        [frontLower[0]+frameOffset,frontLower[1],frontLower[2]],
-        [frontUpper[0]+frameOffset,frontUpper[1],frontUpper[2]],
-        [frontUpper[0]+frameOffset,frontUpper[1]-.028,frontUpper[2]-.015],
-        [frontLower[0]+frameOffset,frontLower[1]-.025,frontLower[2]+.01],dark);
-      pushQuad(data,
-        [rearLower[0]+frameOffset,rearLower[1],rearLower[2]],
-        [rearUpper[0]+frameOffset,rearUpper[1],rearUpper[2]],
-        [rearUpper[0]+frameOffset,rearUpper[1]-.025,rearUpper[2]-.01],
-        [rearLower[0]+frameOffset,rearLower[1]-.025,rearLower[2]+.01],dark);
+      // Side glazing is curved in both directions and sits inside the canopy pillars.
+      glassGrid(10,17,(v,u)=>{
+        const z=.94-1.78*u,y=.78+.43*v;
+        const p=sampleShellSidePoint(canopyRings,side,z,y);p[0]+=side*.018;return p;
+      },glass);
+      const a=sampleShellSidePoint(canopyRings,side,.94,.79);
+      const b=sampleShellSidePoint(canopyRings,side,-.84,.79);
+      const c=sampleShellSidePoint(canopyRings,side,-.84,1.19);
+      const d=sampleShellSidePoint(canopyRings,side,.94,1.19);
+      // Black window surround and A/B/C-pillar borders.
+      pushQuad(data,a,b,[b[0]+side*.012,b[1]+.035,b[2]], [a[0]+side*.012,a[1]+.035,a[2]],dark);
+      pushQuad(data,d,c,[c[0]+side*.012,c[1]-.025,c[2]], [d[0]+side*.012,d[1]-.025,d[2]],dark);
+      const pillarA=sampleShellSidePoint(canopyRings,side,.57,.82);
+      const pillarB=sampleShellSidePoint(canopyRings,side,.48,1.18);
+      const pillarC=sampleShellSidePoint(canopyRings,side,.40,1.18);
+      const pillarD=sampleShellSidePoint(canopyRings,side,.48,.82);
+      pushQuad(data,pillarA,pillarB,pillarC,pillarD,trim);
+      const rearA=sampleShellSidePoint(canopyRings,side,-.58,.82);
+      const rearB=sampleShellSidePoint(canopyRings,side,-.69,1.18);
+      const rearC=sampleShellSidePoint(canopyRings,side,-.78,1.18);
+      const rearD=sampleShellSidePoint(canopyRings,side,-.78,.82);
+      pushQuad(data,rearA,rearB,rearC,rearD,trim);
+      // Side mirror pods and painted caps are mounted at the A-pillar base.
+      pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
+        [side*1.12,.98,.39],[side*.82,1.00,.43],dark);
+      pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
+        [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
     }
-    appendShellGlassPanel(data,-.55,-1.80,z=>z>=-.91?canopyRings:bodyRings,7,16,
-      z=>z>=-.91?.88:.58+(.88-.58)*Math.max(0,Math.min(1,(-.91-z)/.89)));
+    // Visible cockpit structure beneath the glazing: dashboard, bucket seat,
+    // head restraint and steering wheel, kept inside the enclosed canopy.
+    boxData(data,[0,.79,.86],[1.02,.12,.38],parseHex('#111a21'));
+    boxData(data,[0,.82,-.20],[.54,.78,.48],parseHex('#171d22'));
+    boxData(data,[0,1.19,-.25],[.43,.30,.20],parseHex('#242d34'));
+    cylinderX(data,0,.99,.72,.22,.055,'#171d22');
+    boxData(data,[0,.94,.38],[.78,.08,.16],parseHex('#303b43'));
     // GT500 fastback roof transition: raised center spine and rear deck shoulder.
     for(const side of [-1,1]){
       pushQuad(data,[side*.56,1.08,-.58],[side*.72,1.00,-.78],

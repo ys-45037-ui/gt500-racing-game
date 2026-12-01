@@ -1453,7 +1453,7 @@
     gl.drawArrays(gl.TRIANGLES,0,wheel.count);
   }
   function getCarBuffer(car) {
-    const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
+    const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');if(carBuffers.has(key))return carBuffers.get(key);
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
@@ -1982,7 +1982,7 @@
       // Two offset layers create a contrasting keyline rather than tiny pixel text.
       const mainLogoColor=car.logoColor||primaryInk;
       const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
-      const logoOutline=mainLogoLuma>.48?decalDark:decalLight;
+      const logoOutline=baseLuma>.47?decalDark:decalLight;
       sideTextOnBody(side,.735,-.47,String(car.logo||''),.086,logoOutline,2.72,.034);
       sideTextOnBody(side,.735,-.47,String(car.logo||''),.078,mainLogoColor,2.64,.018);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
@@ -2169,7 +2169,7 @@
       getSteeringWheelBuffer(driverCar);
     }
     const pending=cars.filter(car=>{
-      const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;
+      const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');
       return !carBuffers.has(key);
     });
     if(!pending.length)return Promise.resolve(true);

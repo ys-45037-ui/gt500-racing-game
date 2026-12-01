@@ -1207,7 +1207,9 @@
       for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
         const z0=centerZ-width/2+(k*6+col)*unit,z1=z0+unit*.82;
         const y0=centerY+(3-row)*unit,y1=y0+unit*.82,x=side*surfaceX;
-        const p1=[x,y0,z0],p2=[x,y0,z1],p3=[x,y1,z1],p4=[x,y1,z0];
+        const xAt=(yy,zz)=>side*(typeof surfaceX==='function'?surfaceX(yy,zz):surfaceX);
+        const p1=[xAt(y0,z0),y0,z0],p2=[xAt(y0,z1),y0,z1];
+        const p3=[xAt(y1,z1),y1,z1],p4=[xAt(y1,z0),y1,z0];
         if(side>0)pushQuad(data,p4,p3,p2,p1,parseHex(color));else pushQuad(data,p1,p2,p3,p4,parseHex(color));
       }
     }
@@ -1463,27 +1465,63 @@
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isHonda ? [
-      {z:2.38,w:1.28,tw:.72,bottom:.14,shoulder:.58,top:.74},
-      {z:1.94,w:1.66,tw:1.10,bottom:.14,shoulder:.72,top:.91},
-      {z:1.16,w:1.94,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
-      {z:-.82,w:2.00,tw:1.39,bottom:.14,shoulder:.85,top:1.05},
-      {z:-1.72,w:1.93,tw:1.34,bottom:.15,shoulder:.82,top:1.03},
-      {z:-2.32,w:1.62,tw:1.08,bottom:.16,shoulder:.72,top:.93}
+      {z:2.46,w:1.32,tw:.72,bottom:.14,shoulder:.56,top:.73},
+      {z:2.08,w:1.65,tw:1.05,bottom:.14,shoulder:.70,top:.88},
+      {z:1.35,w:1.96,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
+      {z:.55,w:2.04,tw:1.43,bottom:.14,shoulder:.88,top:1.08},
+      {z:-.72,w:2.08,tw:1.46,bottom:.14,shoulder:.88,top:1.08},
+      {z:-1.55,w:2.04,tw:1.40,bottom:.15,shoulder:.85,top:1.04},
+      {z:-2.12,w:1.82,tw:1.18,bottom:.16,shoulder:.76,top:.96},
+      {z:-2.42,w:1.40,tw:.88,bottom:.16,shoulder:.64,top:.84}
     ] : isNissan ? [
-      {z:2.48,w:1.02,tw:.62,bottom:.14,shoulder:.54,top:.70},
-      {z:1.98,w:1.48,tw:.91,bottom:.14,shoulder:.68,top:.87},
-      {z:1.30,w:1.86,tw:1.23,bottom:.14,shoulder:.80,top:1.00},
-      {z:-.88,w:1.99,tw:1.38,bottom:.14,shoulder:.83,top:1.04},
-      {z:-1.73,w:1.86,tw:1.22,bottom:.15,shoulder:.78,top:.98},
-      {z:-2.32,w:1.50,tw:.86,bottom:.16,shoulder:.65,top:.84}
+      {z:2.50,w:1.08,tw:.63,bottom:.14,shoulder:.52,top:.68},
+      {z:2.08,w:1.52,tw:.95,bottom:.14,shoulder:.68,top:.86},
+      {z:1.38,w:1.91,tw:1.27,bottom:.14,shoulder:.80,top:1.00},
+      {z:.48,w:2.00,tw:1.39,bottom:.14,shoulder:.84,top:1.04},
+      {z:-.88,w:2.04,tw:1.43,bottom:.14,shoulder:.85,top:1.05},
+      {z:-1.68,w:1.94,tw:1.28,bottom:.15,shoulder:.80,top:.99},
+      {z:-2.18,w:1.68,tw:1.04,bottom:.16,shoulder:.69,top:.89},
+      {z:-2.42,w:1.34,tw:.78,bottom:.16,shoulder:.59,top:.79}
     ] : [
-      {z:2.38,w:1.16,tw:.66,bottom:.14,shoulder:.59,top:.78},
-      {z:1.84,w:1.64,tw:1.04,bottom:.14,shoulder:.73,top:.95},
-      {z:1.08,w:1.92,tw:1.31,bottom:.14,shoulder:.82,top:1.02},
-      {z:-.80,w:1.95,tw:1.31,bottom:.14,shoulder:.80,top:1.00},
-      {z:-1.68,w:1.82,tw:1.18,bottom:.15,shoulder:.77,top:.96},
-      {z:-2.30,w:1.53,tw:.85,bottom:.16,shoulder:.66,top:.85}
+      {z:2.44,w:1.12,tw:.62,bottom:.14,shoulder:.55,top:.75},
+      {z:1.98,w:1.60,tw:1.00,bottom:.14,shoulder:.71,top:.93},
+      {z:1.28,w:1.94,tw:1.32,bottom:.14,shoulder:.82,top:1.02},
+      {z:.42,w:2.02,tw:1.40,bottom:.14,shoulder:.85,top:1.05},
+      {z:-.78,w:2.06,tw:1.43,bottom:.14,shoulder:.86,top:1.05},
+      {z:-1.58,w:1.95,tw:1.26,bottom:.15,shoulder:.80,top:.98},
+      {z:-2.12,w:1.72,tw:1.02,bottom:.16,shoulder:.69,top:.88},
+      {z:-2.40,w:1.42,tw:.80,bottom:.16,shoulder:.58,top:.78}
     ];
+    // Surface profiles are shared by the paint and sponsor meshes so the livery
+    // hugs the sculpted body instead of hovering above a flat plane.
+    const bodyProfileAt=z=>{
+      const first=bodySections[0],last=bodySections[bodySections.length-1];
+      if(z>=first.z)return first;
+      if(z<=last.z)return last;
+      for(let i=0;i<bodySections.length-1;i++){
+        const a=bodySections[i],b=bodySections[i+1];
+        if(z<=a.z&&z>=b.z){
+          const t=(a.z-z)/(a.z-b.z),mix=key=>a[key]+(b[key]-a[key])*t;
+          return {z,w:mix('w'),tw:mix('tw'),bottom:mix('bottom'),shoulder:mix('shoulder'),top:mix('top')};
+        }
+      }
+      return first;
+    };
+    const sideSkinX=(z,y)=>{
+      const p=bodyProfileAt(z),halfWidth=p.w*.5,upperSide=halfWidth*.82;
+      const shoulderY=p.shoulder,rollY=shoulderY+(p.top-shoulderY)*.56;
+      if(y<=shoulderY)return halfWidth;
+      if(y<=rollY){
+        const t=Math.max(0,Math.min(1,(y-shoulderY)/Math.max(.001,rollY-shoulderY)));
+        return halfWidth+(upperSide-halfWidth)*t;
+      }
+      const t=Math.max(0,Math.min(1,(y-rollY)/Math.max(.001,p.top-rollY)));
+      return upperSide+(p.tw*.5-upperSide)*t;
+    };
+    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0)=>{
+      sideTextOnBody(side,centerY,centerZ,label,scale,color,maxWidth,
+        (y,z)=>sideSkinX(z,y)+.012);
+    };
     sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
       {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
@@ -1664,8 +1702,22 @@
       boxData(data,[0,.77,1.52],[.08,.025,.72],accent);
     }
     // Custom 2025-inspired livery geometry for each entry.
-    const top=(z0,z1,w0,w1,color,shift=0)=>pushQuad(data,[shift-w0/2,1.061,z0],[shift+w0/2,1.061,z0],[shift+w1/2,1.061,z1],[shift-w1/2,1.061,z1],parseHex(color));
-    const flank=(side,z0,z1,y0,y1,color)=>{const x=side*.982,a=[x,y0,z0],b=[x,y0,z1],c=[x,y1,z1],d=[x,y1,z0];if(side>0)pushQuad(data,d,c,b,a,parseHex(color));else pushQuad(data,a,b,c,d,parseHex(color));};
+    const top=(z0,z1,w0,w1,color,shift=0,shiftEnd=shift)=>{
+      const p0=bodyProfileAt(z0),p1=bodyProfileAt(z1);
+      const width0=Math.min(w0,p0.tw*.88),width1=Math.min(w1,p1.tw*.88);
+      const offset0=Math.max(-p0.tw*.12,Math.min(p0.tw*.12,shift));
+      const offset1=Math.max(-p1.tw*.12,Math.min(p1.tw*.12,shiftEnd));
+      const a=[offset0-width0*.5,p0.top+.014,z0],b=[offset1-width1*.5,p1.top+.014,z1];
+      const c=[offset1+width1*.5,p1.top+.014,z1],d=[offset0+width0*.5,p0.top+.014,z0];
+      pushQuad(data,a,b,c,d,parseHex(color));
+    };
+    const flank=(side,z0,z1,y0,y1,color)=>{
+      const a=[side*(sideSkinX(z0,y0)+.012),y0,z0];
+      const b=[side*(sideSkinX(z1,y0)+.012),y0,z1];
+      const c=[side*(sideSkinX(z1,y1)+.012),y1,z1];
+      const d=[side*(sideSkinX(z0,y1)+.012),y1,z0];
+      if(side>0)pushQuad(data,d,c,b,a,parseHex(color));else pushQuad(data,a,b,c,d,parseHex(color));
+    };
     const no=String(car.no||''),ink=["1","14","17","37","39","64","100"].includes(no)?'#151a20':'#f7f5ee';
     const layouts={
       "1":[[.72,1.94,.18,.66,car.accent,-.20],[.72,1.92,.10,.13,car.secondary,.28]],
@@ -1696,15 +1748,15 @@
       flank(side,-1.88,-.12,.40,.54,flankColors[0]);
       flank(side,-.62,1.90,.55,.78,flankColors[1]);
       boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
-      vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
+      sideTextOnBody(side,.79,.92,String(car.no||''),.050,'#151a20',.48);
       // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
       // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
       const bodyLuma=parseHex(car.color||'#d8d8d8').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
       const logoInk=bodyLuma>.48?'#111820':'#f7f7f2';
       const logoKeyline=bodyLuma>.48?'#f7f7f2':'#111820';
       // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
-      vehicleSideText(data,side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02,.990);
-      vehicleSideText(data,side,.806,-.214,String(car.logo||''),.025,logoInk,1.02,.999);
+      sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
+      sideTextOnBody(side,.806,-.214,String(car.logo||''),.025,logoInk,1.02);
       boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
@@ -1847,16 +1899,16 @@
         boxData(data,[side*1.058,.705,z],[.018,.025,.115],l%2?secondary:tertiary);
       }
       // Large readable team identity, with a contrasting keyline like the photographed cars.
-      vehicleSideText(data,side,.765,-.17,String(car.logo||''),.052,
-        baseLuma>.47?decalLight:decalDark,1.32,1.005);
-      vehicleSideText(data,side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30,1.012);
+      sideTextOnBody(side,.765,-.17,String(car.logo||''),.052,
+        baseLuma>.47?decalLight:decalDark,1.32);
+      sideTextOnBody(side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
-      vehicleSideText(data,side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94,1.005);
-      vehicleSideText(data,side,.465,1.66,'BOSCH',.020,decalLight,.58,1.005);
-      vehicleSideText(data,side,.345,-.76,tireMark,.014,decalLight,.92,1.005);
+      sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
+      sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
+      sideTextOnBody(side,.345,-.76,tireMark,.014,decalLight,.92);
       // Small homologation / service labels near the number panel and wheel arch.
       boxData(data,[side*1.018,.73,.40],[.018,.17,.34],decalLight);
-      vehicleSideText(data,side,.735,.40,manufacturerMark,.018,decalDark,.30,1.005);
+      sideTextOnBody(side,.735,.40,manufacturerMark,.018,decalDark,.30);
       for(const z of [-1.82,-1.68,1.83]){
         boxData(data,[side*1.015,.30,z],[.025,.055,.10],car.tertiary||'#aeb8bd');
       }

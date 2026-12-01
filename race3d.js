@@ -1849,16 +1849,10 @@
       pushQuad(data,[side*.68,.755,1.797],[side*1.075,.755,1.797],
         [side*1.075,.755,2.43],[side*.68,.755,2.43],body);
     }
-    // Full-width front splitter, side skirts and a shaped rear diffuser.
-    boxData(data,[0,.16,2.22],[2.28,.10,.42],'#111820');
-    for(const side of [-1,1]){
-      boxData(data,[side*1.02,.205,-.08],[.13,.14,2.75],'#111820');
-      boxData(data,[side*1.065,.145,-.08],[.035,.025,2.58],car.accent);
-    }
-    boxData(data,[0,.16,-2.18],[1.96,.15,.44],'#111820');
-    for(const x of [-.86,-.58,-.29,0,.29,.58,.86]){
-      boxData(data,[x,.15,-2.14],[.045,.18,.48],x===0?car.accent:'#303b43');
-    }
+    // Keep the team artwork visually continuous around the lower body.
+    // The oversized black splitter/side-skirt/diffuser blocks previously sat
+    // outside the livery panels and read as unwanted black borders, so omit them.
+    // The body silhouette, wheel-arch details and high rear wing remain intact.
     // A properly aligned high GT wing: two mounts, a deep main plane and end plates.
     const wingY=1.22;
     boxData(data,[0,wingY,-2.23],[2.46,.10,.34],car.accent);

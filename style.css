@@ -13,3 +13,15 @@
 
 /* 2025 official GT500 entry metadata */
 .car-art .car-maker{position:absolute;right:7px;top:6px;font:800 8px var(--display);letter-spacing:1px;color:#c4d2dc;background:#0a121bbd;padding:3px 5px;border-radius:2px}.car-spec{display:block;font-size:8px;color:#7fa0ad;margin-top:5px;line-height:1.4}.car-card{min-height:145px}
+
+/* Racing telemetry and compact live minimap */
+.speedometer{min-width:170px}
+.speed-readout{display:flex;align-items:baseline;gap:8px}
+.speed-readout .gear-readout{margin-left:8px;color:#c8d4da;font:700 10px var(--display);letter-spacing:1px}
+.gear-readout b{color:var(--cyan);font-size:18px;margin-left:4px}
+.rpm-track{height:5px;max-width:170px;margin-top:5px;background:#263640;border-radius:5px;overflow:hidden}
+.rpm-track span{display:block;width:12%;height:100%;background:linear-gradient(90deg,#48c9bd 0%,#c7db68 72%,#e58b46 100%);transition:width .12s linear}
+.rpm-track span.near-redline{background:#f05b57}
+.rpm-caption{display:block;color:#758d9b;font:700 8px var(--display);letter-spacing:1.5px;margin-top:4px}
+.track-minimap{position:absolute;top:12px;left:12px;width:190px;height:auto;aspect-ratio:220/154;border:1px solid #8fa3a9;border-radius:4px;box-shadow:0 5px 18px #06101870;pointer-events:none}
+@media(max-width:640px){.track-minimap{width:130px;top:8px;left:8px}.speedometer{min-width:120px}.speed-readout .gear-readout{margin-left:2px}}

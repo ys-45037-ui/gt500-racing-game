@@ -169,7 +169,7 @@ async function startRace(fromOnline){
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false,raceActive:false};
-    $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは大きく減速します。';
+    $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
     requestAnimationFrame(loop);
     let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});

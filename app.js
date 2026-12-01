@@ -639,6 +639,7 @@ function updatePlayer(dt){
     p.progress=projected.progress;
     recordPlayerSector(old,p.progress);
     p.lane=projected.lane;
+    p.roadY=Number.isFinite(projected.y)?projected.y:p.roadY;
     const gravel=Math.max(0,projected.distance-edge);
     if(gravel>0){
       const severity=Math.min(1,gravel/(width*1.8));

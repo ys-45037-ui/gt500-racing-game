@@ -1711,6 +1711,22 @@
       const c=[offset1+width1*.5,p1.top+.014,z1],d=[offset0+width0*.5,p0.top+.014,z0];
       pushQuad(data,a,b,c,d,parseHex(color));
     };
+    const surfaceTopText=(centerX,centerZ,label,scale,color,maxWidth=.95)=>{
+      const chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+      const cell=scale*.78,fullWidth=chars.length*6*cell-cell;
+      if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+      const unit=scale*.78,width=chars.length*6*unit-unit;
+      for(let k=0;k<chars.length;k++){
+        const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+        for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
+          const x0=centerX-width/2+(k*6+col)*unit,x1=x0+unit*.82;
+          const z1=centerZ+(3-row)*unit,z0=z1-unit*.82;
+          const p0=bodyProfileAt(z0),p1=bodyProfileAt(z1);
+          const y0=p0.top+.022,y1=p1.top+.022;
+          pushQuad(data,[x0,y0,z0],[x0,y1,z1],[x1,y1,z1],[x1,y0,z0],parseHex(color));
+        }
+      }
+    };
     const flank=(side,z0,z1,y0,y1,color)=>{
       const a=[side*(sideSkinX(z0,y0)+.012),y0,z0];
       const b=[side*(sideSkinX(z1,y0)+.012),y0,z1];
@@ -1720,21 +1736,21 @@
     };
     const no=String(car.no||''),ink=["1","14","17","37","39","64","100"].includes(no)?'#151a20':'#f7f5ee';
     const layouts={
-      "1":[[.72,1.94,.18,.66,car.accent,-.20],[.72,1.92,.10,.13,car.secondary,.28]],
-      "3":[[.72,1.98,.82,.52,car.color,0],[.78,1.84,.16,.22,car.secondary,.30]],
-      "8":[[.78,1.98,.90,.76,car.color,0],[.76,1.52,.20,.12,car.secondary,0]],
-      "12":[[.72,1.98,.72,.56,car.accent,0],[.76,1.94,.22,.18,car.secondary,.28]],
-      "14":[[.68,1.96,.56,.82,car.accent,0],[.72,1.85,.22,.18,car.tertiary,.32]],
-      "16":[[.70,1.96,.74,.48,car.accent,0],[.72,1.78,.24,.18,car.tertiary,.30]],
-      "17":[[.72,1.95,.26,.70,car.accent,-.18],[.75,1.90,.10,.12,car.secondary,.30]],
-      "19":[[.72,1.96,.16,.42,car.accent,-.23],[.72,1.96,.10,.18,car.secondary,.20]],
-      "23":[[.70,2.02,.62,.72,car.secondary,0],[.74,1.90,.30,.34,car.color,0]],
-      "24":[[.72,1.96,.12,.56,car.accent,-.22],[.72,1.96,.08,.26,car.tertiary,.26]],
-      "37":[[.72,1.98,.58,.72,car.accent,-.14],[.72,1.88,.14,.16,car.tertiary,.27]],
-      "38":[[.72,1.96,.56,.62,car.secondary,0],[.74,1.88,.20,.20,car.tertiary,.30]],
-      "39":[[.70,1.98,.34,.60,car.accent,0],[.74,1.90,.12,.16,car.secondary,.30]],
-      "64":[[.72,1.96,.22,.68,car.accent,-.16],[.74,1.88,.10,.12,car.secondary,.30]],
-      "100":[[.72,1.98,.52,.28,car.accent,.12],[.72,1.88,.16,.10,car.secondary,-.28]]
+      "1":[[.62,2.12,.20,.68,car.accent,-.40,-.18],[.68,2.05,.055,.14,car.tertiary,-.23,-.02],[.78,2.02,.09,.34,car.secondary,.42,.34]],
+      "3":[[.58,2.18,.26,.68,car.secondary,-.34,-.12],[.64,2.12,.07,.18,car.tertiary,.20,.32],[.78,1.98,.12,.32,car.accent,.42,.32]],
+      "8":[[.62,2.14,.30,.74,car.secondary,-.30,-.02],[.72,2.00,.09,.16,car.tertiary,.32,.24],[.84,1.92,.05,.22,car.secondary,.52,.42]],
+      "12":[[.62,2.16,.22,.70,car.secondary,-.35,-.10],[.70,2.08,.07,.18,car.accent,-.12,.12],[.80,1.96,.10,.32,car.tertiary,.38,.25]],
+      "14":[[.60,2.14,.18,.72,car.accent,-.34,-.12],[.68,2.02,.07,.20,car.tertiary,-.08,.15],[.82,1.94,.08,.26,car.secondary,.42,.34]],
+      "16":[[.62,2.14,.30,.70,car.accent,-.34,-.12],[.70,2.04,.09,.19,car.tertiary,-.02,.18],[.82,1.92,.08,.30,car.secondary,.44,.32]],
+      "17":[[.62,2.13,.17,.68,car.accent,-.42,-.18],[.70,2.05,.06,.17,car.secondary,-.14,.10],[.84,1.94,.05,.24,car.tertiary,.38,.30]],
+      "19":[[.60,2.14,.20,.66,car.accent,-.36,-.08],[.70,2.05,.06,.18,car.secondary,-.02,.20],[.84,1.92,.05,.23,car.accent,.40,.28]],
+      "23":[[.58,2.18,.28,.72,car.secondary,-.36,-.12],[.65,2.08,.08,.19,car.tertiary,-.12,.12],[.78,1.98,.12,.30,car.color,.42,.34]],
+      "24":[[.62,2.13,.20,.68,car.accent,-.40,-.12],[.68,2.04,.07,.19,car.secondary,-.08,.12],[.82,1.94,.06,.28,car.tertiary,.42,.34]],
+      "37":[[.60,2.16,.20,.72,car.accent,-.36,-.10],[.68,2.08,.07,.18,car.secondary,-.04,.17],[.82,1.96,.06,.24,car.tertiary,.40,.30]],
+      "38":[[.62,2.14,.24,.70,car.secondary,-.34,-.10],[.70,2.06,.07,.18,car.tertiary,-.08,.16],[.84,1.94,.05,.24,car.secondary,.40,.30]],
+      "39":[[.60,2.16,.19,.70,car.accent,-.34,-.10],[.69,2.06,.07,.18,car.secondary,-.05,.15],[.82,1.94,.06,.26,car.tertiary,.38,.29]],
+      "64":[[.62,2.14,.18,.72,car.accent,-.38,-.12],[.70,2.04,.07,.18,car.secondary,-.08,.16],[.84,1.94,.05,.25,car.tertiary,.38,.30]],
+      "100":[[.60,2.16,.22,.68,car.accent,-.36,-.10],[.68,2.06,.08,.20,car.secondary,-.06,.16],[.82,1.96,.06,.27,car.tertiary,.40,.30]]
     };
     for(const p of (layouts[no]||[]))top(...p);
     const flankColors={
@@ -1761,8 +1777,8 @@
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
     // Floating-free hood wordmark: sit just above the painted surface with a small dark keyline.
-    vehicleTopText(data,0,1.064,1.505,String(car.logo||''),.034,'#111820',1.12);
-    vehicleTopText(data,0,1.069,1.495,String(car.logo||''),.034,'#f7f7f2',1.12);
+    surfaceTopText(0,1.505,String(car.logo||''),.041,'#111820',1.12);
+    surfaceTopText(0,1.495,String(car.logo||''),.041,'#f7f7f2',1.12);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.
@@ -1914,8 +1930,8 @@
       }
     }
     // The hood and roof carry a layered team mark plus realistic technical labels.
-    vehicleTopText(data,0,.835,1.48,String(car.logo||''),.033,primaryInk,1.08);
-    vehicleTopText(data,0,.846,2.02,manufacturerMark,.020,decalLight,.58);
+    surfaceTopText(0,1.48,String(car.logo||''),.042,primaryInk,1.08);
+    surfaceTopText(0,2.02,manufacturerMark,.024,decalLight,.58);
     // Windshield banner follows the actual rake of each car's laminated front screen.
     const windshieldWord=(label,scale,color,maxWidth=.82,centerZ=.69)=>{
       let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');

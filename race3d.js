@@ -675,28 +675,46 @@
       cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
       cylinderX(data,x,.38,z,.105,.385,'#5a6871');
     }
-    // Multi-layer team livery: separated color bands, nose chevrons, hood panels and roof striping.
+    // Custom 2025-inspired livery geometry for each entry.
+    const top=(z0,z1,w0,w1,color,shift=0)=>pushQuad(data,[shift-w0/2,1.061,z0],[shift+w0/2,1.061,z0],[shift+w1/2,1.061,z1],[shift-w1/2,1.061,z1],parseHex(color));
+    const flank=(side,z0,z1,y0,y1,color)=>{const x=side*.982,a=[x,y0,z0],b=[x,y0,z1],c=[x,y1,z1],d=[x,y1,z0];if(side>0)pushQuad(data,d,c,b,a,parseHex(color));else pushQuad(data,a,b,c,d,parseHex(color));};
+    const no=String(car.no||''),ink=["1","14","17","37","39","64","100"].includes(no)?'#151a20':'#f7f5ee';
+    const layouts={
+      "1":[[.72,1.94,.18,.66,car.accent,-.20],[.72,1.92,.10,.13,car.secondary,.28]],
+      "3":[[.72,1.98,.82,.52,car.color,0],[.78,1.84,.16,.22,car.secondary,.30]],
+      "8":[[.78,1.98,.90,.76,car.color,0],[.76,1.52,.20,.12,car.secondary,0]],
+      "12":[[.72,1.98,.72,.56,car.accent,0],[.76,1.94,.22,.18,car.secondary,.28]],
+      "14":[[.68,1.96,.56,.82,car.accent,0],[.72,1.85,.22,.18,car.tertiary,.32]],
+      "16":[[.70,1.96,.74,.48,car.accent,0],[.72,1.78,.24,.18,car.tertiary,.30]],
+      "17":[[.72,1.95,.26,.70,car.accent,-.18],[.75,1.90,.10,.12,car.secondary,.30]],
+      "19":[[.72,1.96,.16,.42,car.accent,-.23],[.72,1.96,.10,.18,car.secondary,.20]],
+      "23":[[.70,2.02,.62,.72,car.secondary,0],[.74,1.90,.30,.34,car.color,0]],
+      "24":[[.72,1.96,.12,.56,car.accent,-.22],[.72,1.96,.08,.26,car.tertiary,.26]],
+      "37":[[.72,1.98,.58,.72,car.accent,-.14],[.72,1.88,.14,.16,car.tertiary,.27]],
+      "38":[[.72,1.96,.56,.62,car.secondary,0],[.74,1.88,.20,.20,car.tertiary,.30]],
+      "39":[[.70,1.98,.34,.60,car.accent,0],[.74,1.90,.12,.16,car.secondary,.30]],
+      "64":[[.72,1.96,.22,.68,car.accent,-.16],[.74,1.88,.10,.12,car.secondary,.30]],
+      "100":[[.72,1.98,.52,.28,car.accent,.12],[.72,1.88,.16,.10,car.secondary,-.28]]
+    };
+    for(const p of (layouts[no]||[]))top(...p);
+    const flankColors={
+      "1":[car.secondary,car.accent],"3":[car.secondary,car.color],"8":[car.secondary,car.color],
+      "12":[car.secondary,car.accent],"14":[car.secondary,car.accent],"16":[car.accent,car.tertiary],
+      "17":[car.secondary,car.accent],"19":[car.accent,car.secondary],"23":[car.secondary,car.color],
+      "24":[car.accent,car.tertiary],"37":[car.secondary,car.accent],"38":[car.secondary,car.tertiary],
+      "39":[car.secondary,car.accent],"64":[car.secondary,car.accent],"100":[car.secondary,car.accent]
+    }[no]||[car.accent,car.secondary];
     for(const side of [-1,1]){
-      boxData(data,[side*.91,.70,-.10],[.025,.065,2.42],car.accent);
-      boxData(data,[side*.925,.61,-.10],[.022,.035,2.18],car.secondary||'#20262d');
-      boxData(data,[side*.92,.80,-1.12],[.024,.045,.88],car.tertiary||'#aeb8bd');
-      boxData(data,[side*.91,.72,1.14],[.024,.055,.64],car.secondary||'#20262d');
-      // Number panel and compact, fitted team/sponsor marks on the flatter door area.
+      flank(side,-1.88,-.12,.40,.54,flankColors[0]);
+      flank(side,-.62,1.90,.55,.78,flankColors[1]);
       boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
       vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
-      vehicleSideText(data,side,.73,-.20,String(car.logo||''),.022,'#f8f6ef',1.12);
-      vehicleSideText(data,side,.57,-.22,String(car.sponsor||''),.014,'#f4f2e9',.92);
-      // Lower sill and rear-quarter color blocks.
+      vehicleSideText(data,side,.73,-.20,String(car.logo||''),.022,ink,1.12);
+      vehicleSideText(data,side,.57,-.22,String(car.sponsor||''),.014,ink,.92);
       boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
-    // Layered bonnet stripes are short enough to stay within the nose and hood surfaces.
-    boxData(data,[0,1.055,1.24],[.86,.025,1.02],car.secondary||'#20262d');
-    boxData(data,[0,1.073,1.24],[.58,.018,.94],car.accent);
-    boxData(data,[0,1.086,1.24],[.22,.014,.88],car.tertiary||'#aeb8bd');
-    boxData(data,[0,1.255,-.02],[.64,.018,.48],car.secondary||'#20262d');
-    boxData(data,[0,1.268,-.02],[.28,.014,.44],car.accent);
-    vehicleTopText(data,0,1.097,1.20,String(car.logo||''),.030,'#111820',.76);
+    vehicleTopText(data,0,1.097,1.20,String(car.logo||''),.030,ink,.76);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.

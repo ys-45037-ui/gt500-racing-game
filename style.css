@@ -157,3 +157,10 @@
 /* Live slipstream indicator */
 .race-telemetry .telemetry-draft{display:none;width:max-content;margin-top:6px;padding:3px 6px;border:1px solid #468f8d;border-radius:2px;background:#123c3b;color:#9cf2df;font:800 7px var(--display);letter-spacing:1.1px;box-shadow:0 0 12px #35c9a122}
 .race-telemetry .telemetry-draft.active{display:block}
+
+/* Individual editable GLB vehicle export */
+.car-export-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:14px 0 28px;padding:13px 15px;border:1px solid var(--line);background:linear-gradient(110deg,#172733,#111a23)}
+.export-car-button{border:1px solid #61cfc5;background:#173b40;color:#e8fffb;padding:11px 18px;border-radius:3px;font:800 11px var(--display);letter-spacing:.7px;cursor:pointer;transition:.16s}
+.export-car-button:hover{background:#20545a;box-shadow:0 0 18px #56d6c52b}
+#export-car-note{font-size:10px;color:#9eafb9;line-height:1.5}
+@media(max-width:640px){.car-export-tools{align-items:flex-start;flex-direction:column;gap:8px}.export-car-button{width:100%}}

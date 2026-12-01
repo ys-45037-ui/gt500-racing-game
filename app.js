@@ -350,7 +350,7 @@ function drawTrackMiniMap(){
   const dot=(x,z,color,r)=>{const q=xy(x,z);ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();};
   for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress);dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
   if(Number.isFinite(game.player.x)&&Number.isFinite(game.player.z)){
-    const p=game.player,q=xy(p.x,p.z),angle=Math.atan2(-Math.cos(p.headingWorld||0),Math.sin(p.headingWorld||0));
+    const p=game.player,q=xy(p.x,p.z),angle=Math.atan2(-Math.cos(p.headingWorld||0),Math.sin(p.headingWorld||0))+Math.PI/2;
     ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(angle);ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(-4.5,5);ctx.lineTo(4.5,5);ctx.closePath();ctx.fillStyle='#ff5454';ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
   }
   map.title='コース全体図：赤い矢印が自車、橙がAI';

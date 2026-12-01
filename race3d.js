@@ -19,6 +19,7 @@
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
+  const HONDA_CIVIC_LIVERY_NUMBERS=new Set(['8','17','64','100']);
   const LIVERY_VERTEX_SHADER=`
     attribute vec3 aPosition; attribute vec2 aUv;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
@@ -1935,13 +1936,19 @@
     const nissanTeamBodyColors={'3':'#087c70','12':'#0752ad','23':'#c51d2b','24':'#08458f'};
     const nissanTeamBodyColor=nissanTeamBodyColors[String(car.no||'')];
     const useNissanTeamBody=isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||''));
-    const data=[],body=parseHex(useNissanTeamBody?(nissanTeamBodyColor||car.color):car.color),
+    const hondaTeamBodyColors={'8':'#f04a16','17':'#76172d','64':'#f4f3ee','100':'#c4cbd0'};
+    const hondaTeamBodyColor=hondaTeamBodyColors[String(car.no||'')];
+    const useHondaTeamBody=isHonda&&HONDA_CIVIC_LIVERY_NUMBERS.has(String(car.no||''));
+    const bodyColor=useNissanTeamBody?(nissanTeamBodyColor||car.color)
+      :useHondaTeamBody?(hondaTeamBodyColor||car.color):car.color;
+    const data=[],body=parseHex(bodyColor),
       accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),
       tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     const hasImageLivery=(isToyota&&SUPRA_LIVERY_NUMBERS.has(String(car.no||'')))
-      ||(isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||'')));
+      ||(isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||'')))
+      ||(isHonda&&HONDA_CIVIC_LIVERY_NUMBERS.has(String(car.no||'')));
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isHonda ? [
@@ -2032,11 +2039,10 @@
         }
       }
     };
-    // The Honda Civic's bulky primary shell is temporarily omitted, matching
-    // the Nissan Z simplification pass. Keep its separate canopy, windows, lights,
-    // wheels and essential aero pieces intact for the next body rebuild stage.
-    // Nissan image-livery cars retain their team-color shell; other cars are unchanged.
-    if(!isHonda&&(!isNissan||hasImageLivery))sectionShell(data,bodySections,body);
+    // The simplified Civic gets one continuous clean shell so its new team wrap
+    // can sit on real body volume instead of floating over the chassis details.
+    // Nissan Z image-livery shells retain their team-color base; other cars are unchanged.
+    if(isHonda||(!isNissan||hasImageLivery))sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
       {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
       {z:.42,w:1.30,tw:1.14,bottom:.72,shoulder:.97,top:1.40},
@@ -2497,7 +2503,7 @@
         }
       }
     };
-    windshieldWord('BOSCH',.045,'#d62d34',1.18,isHonda?.72:.66);
+    if(!isHonda)windshieldWord('BOSCH',.045,'#d62d34',1.18,.66);
     // Subtle bonnet louvers and flush quarter-panel fasteners.
     for(const side of [-1,1]){
       for(let l=0;l<4;l++){
@@ -2699,7 +2705,7 @@
         return first;
       };
       roofLivery=topSurface(canopyProfileAt,.50,-.64);
-      if(isNissan)deckLivery=topSurface(bodyProfileAt,-.58,-2.36);
+      if(isNissan||isHonda)deckLivery=topSurface(bodyProfileAt,-.58,-2.36);
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
@@ -3295,11 +3301,14 @@
       model=String(car?.model||'').toLowerCase();
     const isSupra=SUPRA_LIVERY_NUMBERS.has(no)&&(maker==='toyota'||model.includes('supra'));
     const isNissan=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
-    if((!isSupra&&!isNissan)||!gl||gl.isContextLost?.())return null;
-    const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
-    const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
-    // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202':assetPath;
+    const isHonda=HONDA_CIVIC_LIVERY_NUMBERS.has(no)&&(maker==='honda'||model.includes('civic'));
+    if((!isSupra&&!isNissan&&!isHonda)||!gl||gl.isContextLost?.())return null;
+    const cacheKey=isNissan?'nissan-z-2025-atlas':isHonda?'honda-civic-2025-atlas':'supra-'+no;
+    const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg'
+      :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
+    // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
+    const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202'
+      :isHonda?assetPath+'?v=honda-civic-team-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3385,6 +3394,7 @@
     const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
       model=String(car?.model||'').toLowerCase();
     const isNissanAtlas=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
+    const isHondaAtlas=HONDA_CIVIC_LIVERY_NUMBERS.has(no)&&(maker==='honda'||model.includes('civic'));
     if(mesh.atlasBuffer){
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.atlasBuffer);
       gl.enableVertexAttribArray(liveryLoc.position);
@@ -3442,6 +3452,22 @@
         drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,393));
         // Restore the previous rear-end team panel as part of the full-body wrap.
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
+      }else if(isHondaAtlas){
+        const teamX=(no==='17'||no==='100')?600:0;
+        const teamY=(no==='64'||no==='100')?448:0;
+        const crop=(x0,y0,x1,y1)=>[
+          (teamX+x0)/1200,1-(teamY+y1)/896,
+          (teamX+x1)/1200,1-(teamY+y0)/896
+        ];
+        const sideUV=[teamX/1200,1-(teamY+160)/896,(teamX+600)/1200,1-teamY/896];
+        drawLiverySide(mesh.sideLivery[0],sideUV,true);
+        drawLiverySide(mesh.sideLivery[1],sideUV,false);
+        drawLiverySide(mesh.hoodLivery,crop(15,214,245,372),false,9,25);
+        drawLiverySide(mesh.roofLivery,crop(265,214,420,372),false,9,25);
+        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(435,214,585,372),false,9,25);
+        // Small front and rear cap wraps use the matching nose/deck artwork.
+        drawLiveryPanel([[-.63,.72,2.468],[.63,.72,2.468],[.63,.18,2.468],[-.63,.18,2.468]],crop(15,382,245,432));
+        drawLiveryPanel([[.66,.78,-2.428],[-.66,.78,-2.428],[-.66,.18,-2.428],[.66,.18,-2.428]],crop(263,382,585,432));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];

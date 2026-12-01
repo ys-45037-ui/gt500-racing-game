@@ -1518,11 +1518,39 @@
       const t=Math.max(0,Math.min(1,(y-rollY)/Math.max(.001,p.top-rollY)));
       return upperSide+(p.tw*.5-upperSide)*t;
     };
-    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0)=>{
-      // Project each glyph onto the actual body cross-section. Keep this as a
-      // single call into the low-level text builder; recursive calls overflow the stack.
+    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceOffset=.018)=>{
+      // Project each glyph onto the actual body cross-section, with adjustable
+      // height above the paint for the contrasting outline layer.
       vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth,
-        (y,z)=>sideSkinX(z,y)+.022);
+        (y,z)=>sideSkinX(z,y)+surfaceOffset);
+    };
+    const frontFaceText=(centerX,centerY,z,label,scale,color,maxWidth=1.4)=>{
+      const chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+      const cell=scale*.78,fullWidth=chars.length*6*cell-cell;
+      if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+      const unit=scale*.78,width=chars.length*6*unit-unit;
+      for(let k=0;k<chars.length;k++){
+        const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+        for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
+          const x0=centerX-width/2+(k*6+col)*unit,x1=x0+unit*.90;
+          const y0=centerY+(3-row)*unit,y1=y0+unit*.90;
+          pushQuad(data,[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z],parseHex(color));
+        }
+      }
+    };
+    const rearFaceText=(centerX,centerY,z,label,scale,color,maxWidth=1.4)=>{
+      const chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+      const cell=scale*.78,fullWidth=chars.length*6*cell-cell;
+      if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+      const unit=scale*.78,width=chars.length*6*unit-unit;
+      for(let k=0;k<chars.length;k++){
+        const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+        for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
+          const x0=centerX-width/2+(k*6+col)*unit,x1=x0+unit*.90;
+          const y0=centerY+(3-row)*unit,y1=y0+unit*.90;
+          pushQuad(data,[x0,y0,z],[x0,y1,z],[x1,y1,z],[x1,y0,z],parseHex(color));
+        }
+      }
     };
     sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
@@ -1833,7 +1861,7 @@
     boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
     boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
     // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
-    const frontZ=isNissan?2.445:2.335,rearZ=-2.315;
+    const frontZ=isNissan?2.64:2.60,rearZ=-2.62;
     for(const side of [-1,1]){
       // Sculpted mirror stalk and aerodynamic mirror housing.
       boxData(data,[side*.76,.82,.76],[.16,.16,.34],'#171d24');
@@ -1950,10 +1978,13 @@
         const z=-1.30+l*.145;
         boxData(data,[side*1.058,.705,z],[.018,.025,.115],l%2?secondary:tertiary);
       }
-      // Large readable team identity, with a contrasting keyline like the photographed cars.
-      sideTextOnBody(side,.765,-.17,String(car.logo||''),.052,
-        baseLuma>.47?decalLight:decalDark,1.32);
-      sideTextOnBody(side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30);
+      // Main sponsor lettering is deliberately large, like the real 2025 liveries.
+      // Two offset layers create a contrasting keyline rather than tiny pixel text.
+      const mainLogoColor=car.logoColor||primaryInk;
+      const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
+      const logoOutline=mainLogoLuma>.48?decalDark:decalLight;
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.086,logoOutline,2.72,.034);
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.078,mainLogoColor,2.64,.018);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
       sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
       sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
@@ -1965,9 +1996,9 @@
         boxData(data,[side*1.015,.30,z],[.025,.055,.10],car.tertiary||'#aeb8bd');
       }
     }
-    // The hood and roof carry a layered team mark plus realistic technical labels.
-    surfaceTopText(0,1.48,String(car.logo||''),.042,car.logoColor||primaryInk,1.08);
-    surfaceTopText(0,2.02,manufacturerMark,.024,decalLight,.58);
+    // Hood branding is large enough to read from the front three-quarter camera.
+    surfaceTopText(0,1.48,String(car.logo||''),.078,car.logoColor||primaryInk,2.30);
+    surfaceTopText(0,2.02,manufacturerMark,.040,decalLight,1.00);
     // Windshield banner follows the actual rake of each car's laminated front screen.
     const windshieldWord=(label,scale,color,maxWidth=.82,centerZ=.69)=>{
       let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
@@ -1986,7 +2017,7 @@
         }
       }
     };
-    windshieldWord('BOSCH',.030,'#d62d34',.78,isHonda?.72:.66);
+    windshieldWord('BOSCH',.045,'#d62d34',1.18,isHonda?.72:.66);
     // Subtle bonnet louvers and flush quarter-panel fasteners.
     for(const side of [-1,1]){
       for(let l=0;l<4;l++){
@@ -2030,6 +2061,94 @@
       boxData(data,[side*.89,.255,2.30],[.08,.07,.16],car.accent);
       boxData(data,[side*.46,.24,-2.405],[.11,.06,.045],'#b9c3c7');
     }
+    // Distinctive, forward-facing GT500 nose assembly. The former lamps and intake
+    // sat behind the body cap; these pieces sit beyond the nose for clear front views.
+    const noseFace=frontZ+.075;
+    boxData(data,[0,.505,noseFace],[1.58,.31,.12],decalDark);
+    boxData(data,[0,.335,noseFace+.035],[1.82,.115,.14],'#080d12');
+    boxData(data,[0,.245,noseFace+.07],[2.30,.055,.24],decalDark);
+    boxData(data,[0,.205,noseFace+.145],[2.42,.032,.16],car.accent);
+    for(const side of [-1,1]){
+      boxData(data,[side*.82,.49,noseFace+.06],[.29,.31,.13],'#080d12');
+      boxData(data,[side*1.04,.37,noseFace+.08],[.075,.25,.17],decalDark);
+      boxData(data,[side*1.12,.22,noseFace+.13],[.055,.22,.25],car.accent);
+      for(let vane=0;vane<3;vane++){
+        boxData(data,[side*(.73+vane*.085),.49,noseFace+.14],[.018,.16,.018],tertiary);
+      }
+      if(isNissan){
+        // Z: round outer lamps and a sharply pointed V-motion grille.
+        boxData(data,[side*.72,.70,noseFace-.005],[.40,.17,.10],'#0b1218');
+        cylinderZ(data,side*.73,.705,noseFace+.075,.104,.065,'#8edbe5');
+        cylinderZ(data,side*.73,.705,noseFace+.115,.052,.025,'#f5fdff');
+        cylinderZ(data,side*.54,.66,noseFace+.12,.035,.025,'#f7fbf4');
+      }else if(isHonda){
+        // Civic: long, flat LED bars and a very wide horizontal intake.
+        boxData(data,[side*.70,.695,noseFace],[.57,.105,.10],'#0c1218');
+        pushQuad(data,[side*.43,.67,noseFace+.07],[side*.99,.65,noseFace+.07],
+          [side*.91,.725,noseFace+.07],[side*.48,.735,noseFace+.07],parseHex('#dcebf0'));
+        for(let led=0;led<6;led++)boxData(data,[side*(.52+led*.078),.69,noseFace+.09],[.026,.025,.02],'#f7ffff');
+      }else{
+        // GR Supra: narrow swept headlamps with segmented projector strips.
+        boxData(data,[side*.70,.70,noseFace],[.55,.13,.10],'#0b1218');
+        pushQuad(data,[side*.43,.66,noseFace+.07],[side*.99,.665,noseFace+.07],
+          [side*.91,.735,noseFace+.07],[side*.51,.755,noseFace+.07],parseHex('#e8f2f4'));
+        for(let led=0;led<4;led++)boxData(data,[side*(.55+led*.09),.705,noseFace+.095],[.035,.022,.02],'#ffffff');
+      }
+      pushTriangle(data,[side*.74,.40,noseFace+.08],[side*1.17,.34,noseFace+.12],
+        [side*1.12,.50,noseFace+.11],car.accent);
+    }
+    if(isNissan){
+      pushQuad(data,[-.56,.61,noseFace+.09],[0,.74,noseFace+.09],
+        [.56,.61,noseFace+.09],[.43,.39,noseFace+.09],parseHex('#05090d'));
+      pushQuad(data,[-.60,.62,noseFace+.105],[0,.69,noseFace+.105],
+        [.60,.62,noseFace+.105],[.48,.57,noseFace+.105],secondary);
+    }else if(isHonda){
+      boxData(data,[0,.535,noseFace+.11],[1.42,.24,.08],'#05090d');
+      for(let slat=0;slat<8;slat++)boxData(data,[-.55+slat*.157,.535,noseFace+.16],[.018,.17,.025],'#77858b');
+    }else{
+      pushQuad(data,[-.64,.58,noseFace+.09],[.64,.58,noseFace+.09],
+        [.48,.39,noseFace+.09],[-.48,.39,noseFace+.09],parseHex('#05090d'));
+      for(let slat=0;slat<7;slat++)boxData(data,[-.48+slat*.16,.49,noseFace+.15],[.018,.16,.02],'#748188');
+    }
+    frontFaceText(0,.47,noseFace+.175,manufacturerMark,.040,decalLight,1.06);
+    // Separate rear fascia, tail lamps and diffuser, beyond the rear body cap.
+    const tailFace=rearZ-.10;
+    boxData(data,[0,.545,tailFace],[1.92,.43,.14],'#10161c');
+    boxData(data,[0,.315,tailFace-.045],[1.72,.20,.17],'#080d12');
+    for(const side of [-1,1]){
+      if(isNissan){
+        // Z: paired round lamps at each rear corner.
+        for(let lamp=0;lamp<2;lamp++){
+          const x=side*(.70+lamp*.16);
+          cylinderZ(data,x,.665,tailFace-.10,.105,.065,'#6c1723');
+          cylinderZ(data,x,.665,tailFace-.145,.070,.028,'#ff4b56');
+        }
+      }else if(isHonda){
+        // Civic: wide horizontal LED clusters high on the hatchback tail.
+        boxData(data,[side*.67,.68,tailFace-.10],[.57,.14,.12],'#080d12');
+        pushQuad(data,[side*.39,.65,tailFace-.17],[side*.96,.65,tailFace-.17],
+          [side*.91,.715,tailFace-.17],[side*.43,.715,tailFace-.17],tail);
+        boxData(data,[side*.67,.685,tailFace-.19],[.44,.018,.018],'#ff7378');
+      }else{
+        // Supra: thin tapered lamps extending from each outer rear quarter.
+        boxData(data,[side*.70,.68,tailFace-.10],[.60,.13,.12],'#080d12');
+        pushQuad(data,[side*.98,.64,tailFace-.17],[side*.42,.665,tailFace-.17],
+          [side*.48,.725,tailFace-.17],[side*1.00,.71,tailFace-.17],tail);
+        boxData(data,[side*.67,.682,tailFace-.19],[.39,.016,.018],'#ff7178');
+      }
+      boxData(data,[side*.89,.42,tailFace-.10],[.20,.18,.17],decalDark);
+      cylinderX(data,side*.58,.22,tailFace-.08,.070,.18,'#747e83');
+      cylinderX(data,side*.58,.22,tailFace-.17,.044,.19,'#171d22');
+    }
+    boxData(data,[0,.205,tailFace-.08],[1.65,.25,.42],decalDark);
+    for(const x of [-1.0,-.76,-.52,-.26,0,.26,.52,.76,1.0]){
+      boxData(data,[x,.20,tailFace-.18],[.045,.28,.48],x===0?car.accent:'#3b464d');
+    }
+    boxData(data,[0,.37,tailFace-.20],[.27,.10,.035],decalDark);
+    boxData(data,[0,.38,tailFace-.23],[.16,.055,.018],'#ff4249');
+    rearFaceText(0,.60,tailFace-.19,manufacturerMark,.036,decalLight,1.0);
+    vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.17,-2.25,
+      String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;

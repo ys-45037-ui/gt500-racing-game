@@ -261,7 +261,7 @@ function updatePlayer(dt){
     const rollingDrag=.42+speedNow*.0028;
     forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
 
-    const before=window.GT500Race3D.projectPosition(p.x,p.z);
+    const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
     // Asphalt grips strongly; gravel lets the rear slide and needs more steering correction.
@@ -274,7 +274,7 @@ function updatePlayer(dt){
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
     p.longitudinalAccel=dt>0?(p.speed-previousSpeed)/dt:0;
 
-    let projected=window.GT500Race3D.projectPosition(p.x,p.z);
+    let projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     // A continuous safety fence sits about 10 m beyond each asphalt edge.
     const fenceLimit=edge+10;
     if(projected.distance>fenceLimit){
@@ -284,7 +284,7 @@ function updatePlayer(dt){
       const outward=p.vx*nx+p.vz*nz;
       if(outward>0){p.vx-=nx*outward*1.55;p.vz-=nz*outward*1.55;}
       p.speed=Math.hypot(p.vx,p.vz);
-      projected=window.GT500Race3D.projectPosition(p.x,p.z);
+      projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     }
     const old=p.progress;
     p.progress=projected.progress;
@@ -316,17 +316,8 @@ function updateAI(dt){
     const player=game.player;
     for(const a of game.ai){
       if(a.finish)continue;
-      const here=window.GT500Race3D.sampleAt(a.progress);
-      const mid=window.GT500Race3D.sampleAt(a.progress+.007);
-      const far=window.GT500Race3D.sampleAt(a.progress+.022);
-      const heading=s=>Math.atan2(s.tangent[0],s.tangent[1]);
-      const turn1=Math.abs(Math.atan2(Math.sin(heading(mid)-heading(here)),Math.cos(heading(mid)-heading(here))));
-      const turn2=Math.abs(Math.atan2(Math.sin(heading(far)-heading(mid)),Math.cos(heading(far)-heading(mid))));
-      const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
-      const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
-      // Estimate upcoming curvature over roughly 100 m and brake to a tire-G-based corner speed.
-      const curvature=(turn1+turn2)/Math.max(12,d1+d2);
-      const cornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+      // The course curvature and baseline corner-speed profile are precomputed once at load time.
+      const cornerSpeed=window.GT500Race3D.aiCornerSpeed(a.progress);
       let target=Math.max(29,Math.min(91,cornerSpeed))*a.aiSkill;
       let nearest=null,nearestGap=Infinity;
       // Scan the existing grid in place to avoid allocating a filtered rivals array per AI car per frame.
@@ -394,13 +385,15 @@ function drawTrackMiniMap(){
   }
   map.title='コース全体図：赤い矢印が自車、橙がAI';
 }
+let cockpitOverlayReady=false;
 function drawCockpitOverlay(enabled,player){
   const canvas=$('cockpit-overlay'),base=$('race-canvas');
   if(!canvas||!base)return;
   if(!enabled){canvas.classList.add('hidden');return;}
   canvas.classList.remove('hidden');
   const w=base.width,h=base.height;
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;cockpitOverlayReady=false;}
+  if(cockpitOverlayReady)return;
   const ctx=canvas.getContext('2d');
   if(!ctx){canvas.classList.add('hidden');return;}
   ctx.clearRect(0,0,w,h);
@@ -416,6 +409,7 @@ function drawCockpitOverlay(enabled,player){
   ctx.strokeStyle='#65737a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(w*.13,h*.806);ctx.quadraticCurveTo(w*.5,h*.745,w*.87,h*.806);ctx.stroke();
   // The steering wheel and column are rendered as a live 3D assembly in race3d.js.
   ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('DRIVER VIEW',w*.035,h*.075);
+  cockpitOverlayReady=true;
 }
 function updateRaceTelemetry(kmh,gear,rpmRatio){
   $('hud-speed-value').textContent=kmh;
@@ -423,25 +417,30 @@ function updateRaceTelemetry(kmh,gear,rpmRatio){
   $('hud-rpm-fill').style.width=(12+rpmRatio*88)+'%';
   $('hud-rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
 }
+let lastRaceHudUpdate=0;
 function drawRace(){
   if(game?.is3d){
     const viewMode=$('camera-mode').value;
     window.GT500Race3D.render(game,peerStates,viewMode);
     const p=game.player;
     drawCockpitOverlay(viewMode==='driver',p);
-    const kmh=Math.round(p.speed*3.6);
-    let carsAhead=0;for(const rival of game.ai)if(rival.lap>p.lap||(rival.lap===p.lap&&rival.progress>p.progress))carsAhead++;
-    const place=1+carsAhead;
-    $('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;
-    $('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;
-    $('time-value').textContent=formatTime(game.elapsed);
-    $('speed-value').textContent=kmh;
-    const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));
-    const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
-    $('gear-value').textContent=gear;
-    $('rpm-fill').style.width=`${(12+rpmRatio*88)}%`;
-    updateRaceTelemetry(kmh,gear,rpmRatio);
-    $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
+    const hudNow=performance.now();
+    if(hudNow-lastRaceHudUpdate>=50){
+      lastRaceHudUpdate=hudNow;
+      const kmh=Math.round(p.speed*3.6);
+      let carsAhead=0;for(const rival of game.ai)if(rival.lap>p.lap||(rival.lap===p.lap&&rival.progress>p.progress))carsAhead++;
+      const place=1+carsAhead;
+      $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
+      $('position-value').textContent=place+' / '+(room?room.players.length+game.ai.length:15);
+      $('time-value').textContent=formatTime(game.elapsed);
+      $('speed-value').textContent=kmh;
+      const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));
+      const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
+      $('gear-value').textContent=gear;
+      $('rpm-fill').style.width=(12+rpmRatio*88)+'%';
+      updateRaceTelemetry(kmh,gear,rpmRatio);
+      $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
+    }
     drawTrackMiniMap();
     return;
   }

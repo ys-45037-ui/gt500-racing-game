@@ -3346,9 +3346,9 @@
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
-    const sideUV=[.015,.628,.985,.784],hoodUV=[.02,.348,.66,.604],
-      roofUV=[.71,.348,.985,.604],frontUV=[.02,.016,.465,.308],rearUV=[.51,.016,.985,.308],
-      rearDeckUV=[.34,0,.66,.20];
+    const sideUV=[.015,.3925,.985,.49],hoodUV=[.02,.2175,.66,.3775],
+      roofUV=[.71,.2175,.985,.3775],frontUV=[.02,.01,.465,.1925],rearUV=[.51,.01,.985,.1925],
+      rearDeckUV=[.34,.375,.66,.50];
     const mesh=getCarBuffer(car);
     if(mesh.atlasBuffer){
       // The atlas triangles are coincident with the body shell by construction:

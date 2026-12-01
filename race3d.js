@@ -1796,7 +1796,7 @@
     const path=pathBytes?.courses?.[id];
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
-    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],aiCornerSpeeds:buildAICornerSpeedProfile(path)};
+    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],spatialIndex:buildCourseSpatialIndex(path),aiCornerSpeeds:buildAICornerSpeedProfile(path)};
     cache.set(id,c);currentCourse=c;
     try{uploadCourse();}
     catch(error){cache.delete(id);currentCourse=null;throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);}
@@ -1920,30 +1920,59 @@
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
   }
+  function buildCourseSpatialIndex(path,cellSize=32){
+    const cells=new Map(),n=path.length;
+    for(let i=0;i<n;i++){
+      const a=path[i],b=path[(i+1)%n];
+      const minX=Math.floor(Math.min(a[0],b[0])/cellSize),maxX=Math.floor(Math.max(a[0],b[0])/cellSize);
+      const minZ=Math.floor(Math.min(a[2],b[2])/cellSize),maxZ=Math.floor(Math.max(a[2],b[2])/cellSize);
+      for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
+        const key=x+','+z;
+        let bucket=cells.get(key);
+        if(!bucket){bucket=[];cells.set(key,bucket);}
+        bucket.push(i);
+      }
+    }
+    return {cells,cellSize,visited:new Uint32Array(n),stamp:0};
+  }
   function projectPosition(x,z,hintProgress=null) {
-    const pts=currentCourse.path,n=pts.length;
+    const pts=currentCourse.path,n=pts.length,index=currentCourse.spatialIndex;
     let bestDistanceSq=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
-    const scan=(start,end)=>{
-      for(let step=start;step<=end;step++){
-        const i=(step+n)%n,a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
-        const len2=dx*dx+dz*dz||1;
-        const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
-        const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distanceSq=ex*ex+ez*ez;
-        if(distanceSq<bestDistanceSq){
-          const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
-          bestDistanceSq=distanceSq;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
-        }
+    let stamp=0;
+    if(index){
+      stamp=(index.stamp+1)>>>0;
+      if(stamp===0){index.visited.fill(0);stamp=1;}
+      index.stamp=stamp;
+    }
+    const testSegment=i=>{
+      if(index&&index.visited[i]===stamp)return;
+      if(index)index.visited[i]=stamp;
+      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
+      const len2=dx*dx+dz*dz||1;
+      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
+      const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distanceSq=ex*ex+ez*ez;
+      if(distanceSq<bestDistanceSq){
+        const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
+        bestDistanceSq=distanceSq;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
       }
     };
-    if(Number.isFinite(hintProgress)){
-      const center=Math.floor((((hintProgress%1)+1)%1)*n),window=24;
-      scan(center-window,center+window);
-      // A generous recovery radius preserves correct projection after a spin, reset or large displacement.
-      const recoveryDistance=Math.max(55,currentCourse.width*5);
-      if(bestDistanceSq>recoveryDistance*recoveryDistance){
-        bestDistanceSq=Infinity;scan(0,n-1);
+    if(index){
+      const cellX=Math.floor(x/index.cellSize),cellZ=Math.floor(z/index.cellSize);
+      // Search all track segments in the surrounding 5x5 spatial cells. The AABB index
+      // includes every segment intersecting a cell, including adjacent hairpins and crossovers.
+      for(let cx=cellX-2;cx<=cellX+2;cx++)for(let cz=cellZ-2;cz<=cellZ+2;cz++){
+        const bucket=index.cells.get(cx+','+cz);
+        if(bucket)for(const segment of bucket)testSegment(segment);
       }
-    }else scan(0,n-1);
+      // Normal driving stays within this radius, so the local query is exact. Fall back
+      // to the complete path after a reset/teleport or when the car is far off circuit.
+      const recoveryDistance=45;
+      if(bestDistanceSq>recoveryDistance*recoveryDistance){
+        for(let i=0;i<n;i++)testSegment(i);
+      }
+    }else{
+      for(let i=0;i<n;i++)testSegment(i);
+    }
     return {progress:bestProgress,lane:bestLane,distance:Math.sqrt(bestDistanceSq),y:bestY,centerX:bestX,centerZ:bestZ};
   }
   let vehicleShadowBuffer=null;

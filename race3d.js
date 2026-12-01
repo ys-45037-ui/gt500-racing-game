@@ -1620,18 +1620,18 @@
       vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
       // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
       // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
-      const flankLuma=flankColors[1]?parseHex(flankColors[1]).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0):.35;
-      const logoInk=flankLuma>.48?'#111820':'#f7f7f2';
-      const logoKeyline=flankLuma>.48?'#f7f7f2':'#111820';
-      vehicleSideText(data,side,.718,-.222,String(car.logo||''),.034,logoKeyline,1.02,.990);
-      vehicleSideText(data,side,.726,-.214,String(car.logo||''),.034,logoInk,1.02,.999);
-      vehicleSideText(data,side,.605,-.205,String(car.sponsor||''),.018,logoInk,1.02,.999);
+      const bodyLuma=parseHex(car.color||'#d8d8d8').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
+      const logoInk=bodyLuma>.48?'#111820':'#f7f7f2';
+      const logoKeyline=bodyLuma>.48?'#f7f7f2':'#111820';
+      // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
+      vehicleSideText(data,side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02,.990);
+      vehicleSideText(data,side,.806,-.214,String(car.logo||''),.025,logoInk,1.02,.999);
       boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
     // Floating-free hood wordmark: sit just above the painted surface with a small dark keyline.
-    vehicleTopText(data,0,1.074,1.505,String(car.logo||''),.034,'#111820',1.12);
-    vehicleTopText(data,0,1.080,1.495,String(car.logo||''),.034,'#f7f7f2',1.12);
+    vehicleTopText(data,0,1.064,1.505,String(car.logo||''),.034,'#111820',1.12);
+    vehicleTopText(data,0,1.069,1.495,String(car.logo||''),.034,'#f7f7f2',1.12);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.

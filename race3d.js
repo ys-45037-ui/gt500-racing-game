@@ -447,8 +447,14 @@
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=900;d<4450;d+=115){tree(d,d%2?1:-1,7+(d%3));}
     }else{
-      const pit=at(95,1,half+39);
-      // Keep the pit complex well beyond the asphalt edge on the outside of the start straight.
+      const pit=at(600,1,half+39);
+      // Align the long pit frontage to the main-straight direction, averaged across its straight section.
+      const axisStart=at(430,1,half+39).road,axisEnd=at(800,1,half+39).road;
+      const axisLen=Math.hypot(axisEnd[0]-axisStart[0],axisEnd[2]-axisStart[2])||1;
+      pit.forward=[(axisEnd[0]-axisStart[0])/axisLen,(axisEnd[2]-axisStart[2])/axisLen];
+      pit.right=[pit.forward[1],-pit.forward[0]];
+      pit.pos=[pit.road[0]+pit.right[0]*(half+39),pit.y,pit.road[2]+pit.right[1]*(half+39)];
+      // Keep the pit complex outside the asphalt and parallel to the main straight.
       orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');
       for(let bay=0;bay<14;bay++){
@@ -531,24 +537,25 @@
     return {buffer,count:data.length/10};
   }
   function buildOuterBarrier(course){
-    if(course.id!=='motegi')return null;
-    const pts=course.path,n=pts.length,offset=course.width*.5+4.2,data=[];
-    const body=parseHex('#9aa3a7'),inside=parseHex('#7e898e'),top=parseHex('#8c969a'),post=parseHex('#858f94');
-    const edge=pts.map((p,i)=>{
-      const prev=pts[(i+n-1)%n],next=pts[(i+1)%n],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
-      const nx=-dz/len,nz=dx/len;
-      return {x:p[0]+nx*offset,y:p[1],z:p[2]+nz*offset,nx,nz};
-    });
-    for(let i=0;i<n;i++){
-      const a=edge[i],b=edge[(i+1)%n];
-      const outerA=[a.x+a.nx*.16,a.y-.15,a.z+a.nz*.16],outerB=[b.x+b.nx*.16,b.y-.15,b.z+b.nz*.16];
-      const innerA=[a.x-a.nx*.16,a.y-.15,a.z-a.nz*.16],innerB=[b.x-b.nx*.16,b.y-.15,b.z-b.nz*.16];
-      const topOuterA=[outerA[0],a.y+1.05,outerA[2]],topOuterB=[outerB[0],b.y+1.05,outerB[2]];
-      const topInnerA=[innerA[0],a.y+1.05,innerA[2]],topInnerB=[innerB[0],b.y+1.05,innerB[2]];
-      pushQuad(data,outerA,outerB,topOuterB,topOuterA,body);
-      pushQuad(data,innerB,innerA,topInnerA,topInnerB,inside);
-      pushQuad(data,topOuterA,topOuterB,topInnerB,topInnerA,top);
-      if(i%2===0)boxData(data,[a.x,a.y-.15,a.z],[.28,2.4,.28],post);
+    const pts=course.path,n=pts.length,offset=course.width*.5+10,data=[];
+    const body=parseHex('#a4adb0'),inside=parseHex('#7e898e'),top=parseHex('#d0d5d4'),post=parseHex('#59666b');
+    for(const side of [-1,1]){
+      const edge=pts.map((p,i)=>{
+        const prev=pts[(i+n-1)%n],next=pts[(i+1)%n],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
+        const nx=-dz/len,nz=dx/len;
+        return {x:p[0]+nx*offset*side,y:p[1],z:p[2]+nz*offset*side,nx,nz};
+      });
+      for(let i=0;i<n;i++){
+        const a=edge[i],b=edge[(i+1)%n];
+        const outerA=[a.x+a.nx*.18*side,a.y-.12,a.z+a.nz*.18*side],outerB=[b.x+b.nx*.18*side,b.y-.12,b.z+b.nz*.18*side];
+        const innerA=[a.x-a.nx*.18*side,a.y-.12,a.z-a.nz*.18*side],innerB=[b.x-b.nx*.18*side,b.y-.12,b.z-b.nz*.18*side];
+        const topOuterA=[outerA[0],a.y+1.18,outerA[2]],topOuterB=[outerB[0],b.y+1.18,outerB[2]];
+        const topInnerA=[innerA[0],a.y+1.18,innerA[2]],topInnerB=[innerB[0],b.y+1.18,innerB[2]];
+        pushQuad(data,outerA,outerB,topOuterB,topOuterA,body);
+        pushQuad(data,innerB,innerA,topInnerA,topInnerB,inside);
+        pushQuad(data,topOuterA,topOuterB,topInnerB,topInnerA,top);
+        if(i%3===0)boxData(data,[a.x,a.y-.12,a.z],[.32,2.6,.32],'#59666b');
+      }
     }
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
@@ -594,12 +601,12 @@
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     sectionShell(data,[
-      {z:2.30,w:1.28,tw:.76,bottom:.35,shoulder:.61,top:.67},
-      {z:1.86,w:1.76,tw:1.10,bottom:.34,shoulder:.74,top:.82},
-      {z:1.08,w:2.06,tw:1.40,bottom:.34,shoulder:.81,top:.88},
-      {z:-.82,w:2.10,tw:1.42,bottom:.34,shoulder:.80,top:.87},
-      {z:-1.70,w:1.90,tw:1.18,bottom:.36,shoulder:.73,top:.80},
-      {z:-2.28,w:1.58,tw:.88,bottom:.38,shoulder:.62,top:.68}
+      {z:2.30,w:1.20,tw:.70,bottom:.28,shoulder:.64,top:.82},
+      {z:1.86,w:1.64,tw:1.02,bottom:.26,shoulder:.75,top:.98},
+      {z:1.08,w:1.92,tw:1.30,bottom:.26,shoulder:.82,top:1.04},
+      {z:-.82,w:1.96,tw:1.32,bottom:.26,shoulder:.81,top:1.03},
+      {z:-1.70,w:1.78,tw:1.10,bottom:.28,shoulder:.75,top:.96},
+      {z:-2.28,w:1.48,tw:.82,bottom:.30,shoulder:.65,top:.84}
     ],body);
     // Cockpit canopy with sloped windscreen and rear window.
     sectionShell(data,[
@@ -618,19 +625,19 @@
     boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
     for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
     // Wheel/tire assemblies with separate sidewall, rim and hub surfaces.
-    for(const x of [-1.04,1.04])for(const z of [-1.40,1.38]){
-      cylinderX(data,x,.38,z,.395,.39,'#080c10');
-      cylinderX(data,x,.38,z,.292,.405,'#252e35');
-      cylinderX(data,x,.38,z,.195,.42,'#aeb8bd');
-      cylinderX(data,x,.38,z,.105,.435,'#5a6871');
+    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
+      cylinderX(data,x,.38,z,.405,.34,'#080c10');
+      cylinderX(data,x,.38,z,.295,.355,'#252e35');
+      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
+      cylinderX(data,x,.38,z,.105,.385,'#5a6871');
     }
     // Mirrors, canards, headlamps, tail lamps and side skirts.
     for(const side of [-1,1]){
       boxData(data,[side*.72,.83,.78],[.30,.14,.28],car.accent);
       boxData(data,[side*.99,.49,1.92],[.38,.10,.36],car.accent);
-      boxData(data,[side*.96,.34,-.10],[.20,.17,3.12],'#111820');
-      boxData(data,[side*1.025,.57,1.20],[.20,.24,.92],car.color);
-      boxData(data,[side*1.035,.57,-1.28],[.20,.24,.86],car.color);
+      boxData(data,[side*.88,.31,-.10],[.18,.22,3.05],'#111820');
+      boxData(data,[side*.96,.61,1.20],[.16,.30,.92],car.color);
+      boxData(data,[side*.97,.61,-1.28],[.16,.30,.86],car.color);
       boxData(data,[side*.57,.58,2.245],[.28,.105,.07],'#e4e9e8');
       boxData(data,[side*.66,.59,-2.245],[.30,.10,.07],'#e32e37');
       // Small aerodynamic fences below the rear diffuser.
@@ -704,7 +711,7 @@
   }
   function projectPosition(x,z) {
     const pts=currentCourse.path,n=pts.length;
-    let bestDistance=Infinity,bestProgress=0,bestLane=0,bestY=0;
+    let bestDistance=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
     for(let i=0;i<n;i++){
       const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
       const len2=dx*dx+dz*dz||1;
@@ -712,10 +719,10 @@
       const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distance=Math.hypot(ex,ez);
       if(distance<bestDistance){
         const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
-        bestDistance=distance;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;
+        bestDistance=distance;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
       }
     }
-    return {progress:bestProgress,lane:bestLane,distance:bestDistance,y:bestY};
+    return {progress:bestProgress,lane:bestLane,distance:bestDistance,y:bestY,centerX:bestX,centerZ:bestZ};
   }
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0) {
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);

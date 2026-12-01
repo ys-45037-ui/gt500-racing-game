@@ -415,15 +415,19 @@
       const isMotegi=course.id==='motegi';
       const standOffset=half+(isMotegi?155:20);
       const p=at(d,side,standOffset),c=p.pos;
+      // Motegi stands are angled outward so their long ends do not intrude toward the circuit.
+      const angle=isMotegi?side*.38:0,co=Math.cos(angle),si=Math.sin(angle);
+      const forward=[p.forward[0]*co+p.right[0]*si,p.forward[1]*co+p.right[1]*si];
+      const right=[p.right[0]*co-p.forward[0]*si,p.right[1]*co-p.forward[1]*si];
       const standWidth=(isMotegi?17:30)*scale,standLength=(isMotegi?52:78)*scale;
-      orientedBox(data,[c[0],p.y+1.2,c[2]],[standWidth,2.4,standLength],p.forward,'#56636a');
+      orientedBox(data,[c[0],p.y+1.2,c[2]],[standWidth,2.4,standLength],forward,'#56636a');
       const rows=isMotegi?5:7;
       for(let row=0;row<rows;row++){
         const lateral=side*(row*(isMotegi?1.15:1.35)-(isMotegi?2.3:4))*scale;
-        const q=[c[0]+p.right[0]*lateral,p.y+2.1+row*(isMotegi?.48:.58),c[2]+p.right[1]*lateral];
-        orientedBox(data,q,[isMotegi?1.0:1.35,.45,(isMotegi?56:74)*scale],p.forward,row%2?'#a83b3e':'#c5c9c4');
+        const q=[c[0]+right[0]*lateral,p.y+2.1+row*(isMotegi?.48:.58),c[2]+right[1]*lateral];
+        orientedBox(data,q,[isMotegi?1.0:1.35,.45,(isMotegi?56:74)*scale],forward,row%2?'#a83b3e':'#c5c9c4');
       }
-      if(!isMotegi)orientedBox(data,[c[0]+p.right[0]*side*5,p.y+7.3,c[2]+p.right[1]*side*5],[standWidth+2,.65,standLength+4],p.forward,'#414e55');
+      if(!isMotegi)orientedBox(data,[c[0]+right[0]*side*5,p.y+7.3,c[2]+right[1]*side*5],[standWidth+2,.65,standLength+4],forward,'#414e55');
     };
     const tree=(d,side,h=8)=>{
       const p=at(d,side,half+23),c=p.pos;

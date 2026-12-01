@@ -78,7 +78,7 @@
     <text x="170" y="22" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#111318">AUTOBACS</text>
     <text x="170" y="41" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#fff">HONDA  •  8</text>
   </g>
-</g>g transform="translate(600 0)" id="civic-17">
+</g><g transform="translate(600 0)" id="civic-17">
   <rect width="600" height="448" fill="#74172b"/>
   <path d="M0 0H600V448H0Z" fill="#74172b"/>
   

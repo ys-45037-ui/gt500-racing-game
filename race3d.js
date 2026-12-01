@@ -2641,27 +2641,25 @@
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     
     }
-    let sideLivery=null,nissanLowerSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
+    let sideLivery=null,nissanLowerSideLivery=null,nissanMiddleSideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
-      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.16,zMin=-2.43,zMax=2.49;
-      const buildSideLivery=yLimit=>[-1,1].map(side=>{
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,baseYMin=.16,zMin=-2.43,zMax=2.49;
+      const buildSideLivery=(yStart,yLimit)=>[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
         for(let row=0;row<rows;row++){
           for(let col=0;col<cols;col++){
             const z=zMin+(zMax-zMin)*col/(cols-1);
-            // Follow the local body height so the decal reaches the shoulder without
-            // floating above the short nose or clipping into the roof line.
+            // Follow the local body height so each wrap remains on the sculpted side skin.
             const profile=bodyProfileAt(z);
-            const fullSideTop=Math.max(yMin+.20,profile.top-.035);
-            // Keep a separate, precisely bounded lower strip for the new side artwork.
+            const fullSideTop=Math.max(baseYMin+.20,profile.top-.035);
             const yMax=yLimit===null?fullSideTop:Math.min(yLimit,fullSideTop);
-            const y=yMin+(yMax-yMin)*row/(rows-1);
+            const safeYMax=Math.max(yStart+.10,yMax);
+            const y=yStart+(safeYMax-yStart)*row/(rows-1);
             const surface=sideSkinX(z,y),epsilon=.003;
             const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
             const dxDz=(sideSkinX(z+epsilon,y)-sideSkinX(z-epsilon,y))/(2*epsilon);
-            // Offset along the true outward surface normal so the artwork stays on the
-            // outside of the rolled fender and shoulder.
+            // Offset along the true outward surface normal so the art does not float.
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
@@ -2673,9 +2671,12 @@
         }
         return points;
       });
-      // Restore the full-height side wrap, then overlay a separate lower band on Nissan Z.
-      sideLivery=buildSideLivery(null);
-      if(isNissan)nissanLowerSideLivery=buildSideLivery(.50);
+      // Full-height body wrap plus dedicated middle and lower side bands for Nissan Z.
+      sideLivery=buildSideLivery(.16,null);
+      if(isNissan){
+        nissanMiddleSideLivery=buildSideLivery(.49,.83);
+        nissanLowerSideLivery=buildSideLivery(.16,.50);
+      }
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
         const points=new Float32Array(rowCount*colCount*3);let cursor=0;
         for(let row=0;row<rowCount;row++){
@@ -2705,7 +2706,7 @@
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,nissanMiddleSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -3301,7 +3302,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-teamcolor-front-upper-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-mid-side-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3399,8 +3400,8 @@
         const teamX=(no==='12'||no==='24')?600:0;
         const teamY=(no==='23'||no==='24')?448:0;
         const crop=(x0,y0,x1,y1)=>[
-          (teamX+x0)/1200,1-(teamY+y1)/896,
-          (teamX+x1)/1200,1-(teamY+y0)/896
+          (teamX+x0)/1200,1-(teamY+y1)/1056,
+          (teamX+x1)/1200,1-(teamY+y0)/1056
         ];
         // Restore the earlier full team wrap on the upper sides, hood, roof and rear deck.
         drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
@@ -3408,6 +3409,16 @@
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
         drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
+        if(mesh.nissanMiddleSideLivery){
+          const middleAtlasX=(no==='12'||no==='24')?600:0;
+          const middleAtlasY=(no==='23'||no==='24')?976:896;
+          const middleSideUV=[
+            middleAtlasX/1200,1-(middleAtlasY+80)/1056,
+            (middleAtlasX+600)/1200,1-middleAtlasY/1056
+          ];
+          drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
+          drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);
+        }
         if(mesh.nissanLowerSideLivery){
           drawLiverySide(mesh.nissanLowerSideLivery[0],crop(14,40,586,80),true);
           drawLiverySide(mesh.nissanLowerSideLivery[1],crop(14,154,586,194),false);

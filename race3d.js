@@ -3260,7 +3260,7 @@
     const mesh=getCarBuffer(car);
     // Render the sculpted painted body volume first, then its undistorted image panels,
     // then the separate glazing, lighting and aero support geometry.
-    if(mesh.shellBuffer){
+    if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
       bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
@@ -3401,7 +3401,7 @@
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);
-    if(mesh.shellBuffer){
+    if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
       bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
@@ -3827,7 +3827,7 @@
       const baseY=.097;
       drawVehicleShadow(0,.027,0,yaw);
       const mesh=getCarBuffer(car);
-      if(mesh.shellBuffer){
+      if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
         bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
         gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
         gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);

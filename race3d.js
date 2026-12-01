@@ -351,9 +351,16 @@
     const z=norm(sub(eye,target)), x=norm(cross(up,z)), y=cross(z,x);
     return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
   }
+  const modelMatrixScratch=new Float32Array(16);
+  const wheelMatrixScratch=new Float32Array(16);
+  const steeringMatrixScratch=new Float32Array(16);
   function modelMatrix(p, yaw) {
-    const c=Math.cos(yaw), s=Math.sin(yaw);
-    return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, p[0],p[1],p[2],1]);
+    const c=Math.cos(yaw),s=Math.sin(yaw),m=modelMatrixScratch;
+    m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
+    m[4]=0;m[5]=1;m[6]=0;m[7]=0;
+    m[8]=s;m[9]=0;m[10]=c;m[11]=0;
+    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    return m;
   }
   function bindInterleaved(buffer, stride, colorType, normalized, colorOffset) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -1273,21 +1280,21 @@
     const result={buffer,count:arr.length/10};wheelBuffers.set(key,result);return result;
   }
   function wheelModelMatrix(p,yaw,spin){
-    const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin);
-    return new Float32Array([
-      c,0,-s,0,
-      s*ss,cs,c*ss,0,
-      s*cs,-ss,c*cs,0,
-      p[0],p[1],p[2],1
-    ]);
+    const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin),m=wheelMatrixScratch;
+    m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
+    m[4]=s*ss;m[5]=cs;m[6]=c*ss;m[7]=0;
+    m[8]=s*cs;m[9]=-ss;m[10]=c*cs;m[11]=0;
+    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    return m;
   }
   function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0){
-    const mesh=getWheelBuffer(car);
+    const mesh=getWheelBuffer(car),cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
       const front=wz>0,turn=front?steer:0;
-      bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([x+wx*Math.cos(yaw)+wz*Math.sin(yaw),y+.38,
-        z-wx*Math.sin(yaw)+wz*Math.cos(yaw)],yaw+turn,spin));
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
+        x+wx*cosYaw+wz*sinYaw,y+.38,z-wx*sinYaw+wz*cosYaw
+      ],yaw+turn,spin));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
   }
@@ -1395,15 +1402,14 @@
     const result={buffer,count:arr.length/10};steeringWheelBuffers.set(key,result);return result;
   }
   function steeringWheelMatrix(base,yaw,angle){
-    const c=Math.cos(yaw),s=Math.sin(yaw),ca=Math.cos(angle),sa=Math.sin(angle);
+    const c=Math.cos(yaw),s=Math.sin(yaw),ca=Math.cos(angle),sa=Math.sin(angle),m=steeringMatrixScratch;
     const x=base[0]+s*.34,y=base[1]+1.12,z=base[2]+c*.34;
     // Vehicle heading multiplied by local Z-axis steering rotation.
-    return new Float32Array([
-      c*ca,sa,-s*ca,0,
-      -c*sa,ca,s*sa,0,
-      s,0,c,0,
-      x,y,z,1
-    ]);
+    m[0]=c*ca;m[1]=sa;m[2]=-s*ca;m[3]=0;
+    m[4]=-c*sa;m[5]=ca;m[6]=s*sa;m[7]=0;
+    m[8]=s;m[9]=0;m[10]=c;m[11]=0;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
+    return m;
   }
   function getBrakeLightBuffer(car){
     const key=String(car.id)+'|'+String(car.accent||'#d6dce0');

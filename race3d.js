@@ -63,10 +63,25 @@
       float fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
       float broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
       albedo*=1.0+(fineGrain*0.045+broadGrain*0.055)*asphaltMask;
+      // Green turf and foliage receive broad, fine and mottled color variation.
+      float greenDominance=vColor.g-max(vColor.r,vColor.b);
+      float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,vColor.g);
+      float turfFine=noise21(vWorldPosition.xz*1.65)-0.5;
+      float turfBroad=noise21(vWorldPosition.xz*0.085)-0.5;
+      albedo*=1.0+(turfFine*0.13+turfBroad*0.20)*foliageMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
-      float glassLike=(1.0-smoothstep(0.02,0.22,chroma))*(1.0-smoothstep(0.10,0.24,luminance));
-      roughness=mix(roughness,0.13,glassLike*0.55);
+      // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
+      float glassLike=(1.0-smoothstep(0.02,0.18,chroma))
+        *smoothstep(0.075,0.14,luminance)*(1.0-smoothstep(0.30,0.46,luminance));
+      float rubberMask=neutralSurface*(1.0-smoothstep(0.025,0.105,luminance));
+      float metalSurface=neutralSurface*smoothstep(0.42,0.62,luminance)*(1.0-smoothstep(0.92,0.98,luminance));
+      roughness=mix(roughness,0.13,glassLike*0.72);
+      roughness=mix(roughness,0.91,rubberMask);
+      roughness=mix(roughness,0.34,metalSurface*0.70);
+      roughness=mix(roughness,0.93,foliageMask*0.88);
       float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
+      metalness=mix(metalness,0.76,metalSurface*0.68);
+      metalness*=1.0-foliageMask*0.92;
       vec3 h=normalize(l+v);
       float ndh=max(dot(n,h),0.0), vdh=max(dot(v,h),0.0);
       float a=roughness*roughness, a2=a*a;

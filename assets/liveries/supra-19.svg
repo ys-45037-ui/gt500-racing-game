@@ -19,7 +19,21 @@
   <text x="84" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">19</text>
   <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#111b2a" stroke-width="8"/>
   <text x="940" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">19</text>
- </g>
+ <g class="supra-micro-sponsor-decals">
+   <path d="M158 49h193l12 9v40h-205Z" fill="#f5f4ee" stroke="#111b2a" stroke-width="2"/>
+ <path d="M158 49h12v49h-12Z" fill="#f2d52d"/>
+ <path d="M175 53h169" stroke="#f2d52d" stroke-width="1.3" opacity=".9"/>
+ <text x="265.5" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#111b2a" textLength="171" lengthAdjust="spacingAndGlyphs">YOKOHAMA</text>
+ <text x="265.5" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="900" letter-spacing="1" fill="#f2d52d">ADVAN / OFFICIAL TIRE</text>
+   <path d="M661 49h193l12 9v40h-205Z" fill="#f5f4ee" stroke="#111b2a" stroke-width="2"/>
+ <path d="M661 49h12v49h-12Z" fill="#f2d52d"/>
+ <path d="M678 53h169" stroke="#f2d52d" stroke-width="1.3" opacity=".9"/>
+ <text x="768.5" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="900" letter-spacing=".15" fill="#111b2a" textLength="171" lengthAdjust="spacingAndGlyphs">WedsSport</text>
+ <text x="768.5" y="78" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" font-weight="900" letter-spacing="1" fill="#f2d52d">BANDOH</text>
+   <path d="M150 202H875" stroke="#f2d52d" stroke-width="2.4"/>
+   <path d="M150 207H875" stroke="#f4f3ed" stroke-width="1" opacity=".82"/>
+   <path d="M150 213H875" stroke="#111b2a" stroke-width="1.2" opacity=".8"/>
+  </g></g>
  <!-- hood -->
  <g>
   <path d="M20 270 660 270 620 568 60 568Z" fill="url(#g)"/>

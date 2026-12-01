@@ -1204,14 +1204,16 @@
     cylinderX(d,0,0,0,.245,.37,'#59666e');
     cylinderX(d,0,0,0,.218,.365,'#7b858a');
     cylinderX(d,0,0,0,.195,.372,'#30383d');
+    // Cross-drilled rotor holes follow the rotating disc, while the caliper stays fixed to the chassis.
+    for(const side of [-1,1])for(let hole=0;hole<18;hole++){
+      const angle=hole*Math.PI*2/18;
+      const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
+      cylinderX(d,side*.187,hy,hz,.010,.012,'#20292e');
+    }
     cylinderX(d,0,0,0,.195,.37,'#aeb8bd');
     cylinderX(d,0,0,0,.105,.385,'#5a6871');
     wheelSidewall(d,-1);wheelSidewall(d,1);
     wheelSpokes(d,0,0,0);
-    for(const side of [-1,1]){
-      boxData(d,[side*.175,.105,.225],[.055,.19,.11],car.accent||'#d04a43');
-      boxData(d,[side*.178,.105,.225],[.012,.12,.075],'#20262c');
-    }
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};wheelBuffers.set(key,result);return result;
@@ -1437,6 +1439,15 @@
       for(let vent=0;vent<4;vent++){
         const zz=zc+(vent-1.5)*.105;
         boxData(data,[side*1.012,.765,zz],[.035,.018,.072],'#171d22');
+      }
+    }
+    // Fixed monobloc brake calipers are attached to the chassis, not the spinning wheel mesh.
+    for(const side of [-1,1])for(const zc of [-1.40,1.38]){
+      const isFront=zc>0;
+      boxData(data,[side*1.035,.39,zc+.16],[.115,isFront?.23:.18,isFront?.27:.23],car.accent);
+      boxData(data,[side*1.097,.39,zc+.16],[.016,.125,isFront?.18:.16],'#202a31');
+      for(let bolt=0;bolt<2;bolt++){
+        boxData(data,[side*1.106,.34+bolt*.09,zc+.16],[.012,.025,.035],'#b9c4c7');
       }
     }
     // Hood reliefs, front canard planes and rear-quarter cooling details.

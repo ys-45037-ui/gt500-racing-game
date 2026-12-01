@@ -757,10 +757,8 @@
         target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
       }
     }
-    const slip=Math.atan2(Math.sin(playerYaw-here.yaw),Math.cos(playerYaw-here.yaw));
-    const bankLimit=cameraMode==='driver'?.22:.14;
-    const bank=Math.max(-bankLimit,Math.min(bankLimit,slip*(cameraMode==='driver'?.32:.16)));
-    const cameraUp=cameraMode==='overview'?[0,1,0]:[Math.cos(playerYaw)*bank,1,-Math.sin(playerYaw)*bank];
+    // Keep the horizon level while steering; do not roll the camera with chassis slip.
+    const cameraUp=[0,1,0];
     if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
     else {const follow=cameraMode==='driver'?.24:.16;for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;}}
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);

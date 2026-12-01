@@ -3295,7 +3295,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-livery-webgl-fix-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-front-lower-only-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3398,10 +3398,10 @@
         ];
         // Only the two lower side strips are wrapped on Nissan Z; upper door,
         // hood, roof, deck and rear body remain untouched.
-        drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
-        drawLiverySide(mesh.sideLivery[1],crop(14,114,586,221),false);
-        // Fit the team-number/signature strip into the lower front bumper margin.
-        drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,440));
+        drawLiverySide(mesh.sideLivery[0],crop(14,40,586,80),true);
+        drawLiverySide(mesh.sideLivery[1],crop(14,154,586,194),false);
+        // A narrow, logo-led strip follows only the painted lower front bumper margin.
+        drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,393));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];

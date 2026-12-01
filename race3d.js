@@ -606,22 +606,40 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
   }
-  function vehicleSideText(data,side,centerY,centerZ,label,scale,color){
-    const chars=String(label||'').toUpperCase(),cell=scale*.78,fullWidth=chars.length*6*cell-scale*.78;
+  function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0){
+    let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+    if(side<0)chars=chars.split('').reverse().join('');
+    const cell=scale*.78,fullWidth=chars.length*6*cell-scale*.78;
+    if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+    const unit=scale*.78,width=chars.length*6*unit-unit;
     for(let k=0;k<chars.length;k++){
       const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
       for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
-        const z0=centerZ-fullWidth/2+(k*6+col)*cell,z1=z0+cell*.88;
-        const y0=centerY+(3-row)*cell,y1=y0+cell*.88,x=side*1.035;
+        const z0=centerZ-width/2+(k*6+col)*unit,z1=z0+unit*.82;
+        const y0=centerY+(3-row)*unit,y1=y0+unit*.82,x=side*.948;
         const p1=[x,y0,z0],p2=[x,y0,z1],p3=[x,y1,z1],p4=[x,y1,z0];
         if(side>0)pushQuad(data,p4,p3,p2,p1,parseHex(color));else pushQuad(data,p1,p2,p3,p4,parseHex(color));
       }
     }
   }
+  function vehicleTopText(data,centerX,y,centerZ,label,scale,color,maxWidth=.85){
+    const chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+    const cell=scale*.78,fullWidth=chars.length*6*cell-scale*.78;
+    if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+    const unit=scale*.78,width=chars.length*6*unit-unit;
+    for(let k=0;k<chars.length;k++){
+      const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+      for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
+        const x0=centerX-width/2+(k*6+col)*unit,x1=x0+unit*.82;
+        const z0=centerZ+(3-row)*unit,z1=z0+unit*.82;
+        pushQuad(data,[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],parseHex(color));
+      }
+    }
+  }
   const carBuffers = new Map();
   function getCarBuffer(car) {
-    const key=car.id+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
-    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d');
+    const key=car.id+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
+    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     const isToyota=String(car.model||'').includes('Supra'),isNissan=String(car.model||'').includes('Nissan')||String(car.model||'').includes('Z NISMO'),isHonda=String(car.model||'').includes('CIVIC');
@@ -657,19 +675,30 @@
       cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
       cylinderX(data,x,.38,z,.105,.385,'#5a6871');
     }
-    // Team-specific aero graphics: layered stripes, number panels and sponsor marks.
+    // Multi-layer team livery: separated color bands, nose chevrons, hood panels and roof striping.
     for(const side of [-1,1]){
-      boxData(data,[side*.995,.66,-.10],[.035,.105,2.55],car.accent);
-      boxData(data,[side*1.002,.49,.78],[.04,.075,.82],car.secondary||'#20262d');
-      boxData(data,[side*1.008,.82,.94],[.025,.34,.58],'#f4f2e9');
-      vehicleSideText(data,side,.82,.94,String(car.no||''),.105,'#111820');
-      vehicleSideText(data,side,.76,-.22,String(car.logo||''),.052,'#f7f5ee');
-      vehicleSideText(data,side,.53,-.30,String(car.sponsor||''),.040,'#f4f2e9');
+      boxData(data,[side*.91,.70,-.10],[.025,.065,2.42],car.accent);
+      boxData(data,[side*.925,.61,-.10],[.022,.035,2.18],car.secondary||'#20262d');
+      boxData(data,[side*.92,.80,-1.12],[.024,.045,.88],car.tertiary||'#aeb8bd');
+      boxData(data,[side*.91,.72,1.14],[.024,.055,.64],car.secondary||'#20262d');
+      // Number panel and compact, fitted team/sponsor marks on the flatter door area.
+      boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
+      vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
+      vehicleSideText(data,side,.73,-.20,String(car.logo||''),.022,'#f8f6ef',1.12);
+      vehicleSideText(data,side,.57,-.22,String(car.sponsor||''),.014,'#f4f2e9',.92);
+      // Lower sill and rear-quarter color blocks.
+      boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
+      boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
-    boxData(data,[0,1.055,.38],[.22,.025,1.75],car.accent);
-    boxData(data,[0,1.058,.38],[.075,.028,1.65],car.secondary||'#20262d');
-    bitmapText(data,[0,1.075,1.18],[1,0],String(car.logo||''),.085,'#111820',1);
-    bitmapText(data,[0,1.28,-.02],[1,0],String(car.no||''),.13,'#f7f5ee',1);
+    // Layered bonnet stripes are short enough to stay within the nose and hood surfaces.
+    boxData(data,[0,1.055,1.24],[.86,.025,1.02],car.secondary||'#20262d');
+    boxData(data,[0,1.073,1.24],[.58,.018,.94],car.accent);
+    boxData(data,[0,1.086,1.24],[.22,.014,.88],car.tertiary||'#aeb8bd');
+    boxData(data,[0,1.255,-.02],[.64,.018,.48],car.secondary||'#20262d');
+    boxData(data,[0,1.268,-.02],[.28,.014,.44],car.accent);
+    vehicleTopText(data,0,1.097,1.20,String(car.logo||''),.030,'#111820',.76);
+    // Small roof race number is laid flat on the roof plane, not upright through it.
+    vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.
     if(isHonda)boxData(data,[0,.47,2.12],[1.42,.20,.20],'#111820');
     else if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');

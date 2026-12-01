@@ -413,7 +413,7 @@
     };
     const grandstand=(d,side,scale=1)=>{
       const isMotegi=course.id==='motegi';
-      const standOffset=half+(isMotegi?125:20);
+      const standOffset=half+(isMotegi?155:20);
       const p=at(d,side,standOffset),c=p.pos;
       const standWidth=(isMotegi?17:30)*scale,standLength=(isMotegi?52:78)*scale;
       orientedBox(data,[c[0],p.y+1.2,c[2]],[standWidth,2.4,standLength],p.forward,'#56636a');

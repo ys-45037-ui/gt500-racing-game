@@ -73,6 +73,29 @@ try {
 graphicsQualitySelect?.addEventListener('change', () => applyGraphicsQuality(graphicsQualitySelect.value));
 applyGraphicsQuality(graphicsQualitySelect?.value || 'high', false);
 
+function syncSoundButton(){
+  const button=$('sound-toggle'),audio=window.GT500Sound;
+  if(!button)return;
+  if(!audio?.available){button.textContent='音声非対応';button.disabled=true;return;}
+  const isMuted=audio.isMuted();
+  button.textContent=isMuted?'音声 ON':'音声 OFF';
+  button.setAttribute('aria-pressed',String(!isMuted));
+}
+$('sound-toggle')?.addEventListener('click',async()=>{
+  const audio=window.GT500Sound;
+  if(!audio?.available)return;
+  try{
+    if(audio.isMuted())await audio.start();
+    else audio.setMuted(true);
+    syncSoundButton();
+  }catch(error){
+    console.warn('Audio could not be started:',error);
+    $('race-note').textContent='音声を開始できませんでした。ブラウザの音量・サイト設定を確認してください。';
+    syncSoundButton();
+  }
+});
+syncSoundButton();
+
 function trackCanvasPath(ctx, track, w, h, offsetX=0, offsetY=0, scale=1) {
   const pts = track.points.map(([x,y])=>[offsetX+x*w*scale,offsetY+y*h*scale]);
   ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); return pts;
@@ -178,6 +201,8 @@ async function startRace(fromOnline){
   if(game||startingRace)return;
   startingRace=true;
   try{
+    const audioStart=window.GT500Sound?.start?.();
+    if(audioStart&&typeof audioStart.then==='function')audioStart.then(syncSoundButton).catch(error=>console.warn('Audio start was blocked:',error));
     if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
@@ -247,7 +272,9 @@ function startRace2DFallback(fromOnline,reason){
   let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
 }
 function endRace(message='レースを終了しました。'){
-  if(!game)return;game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
+  if(!game)return;
+  window.GT500Sound?.stop?.();
+  game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
   $('race-fallback-canvas')?.classList.add('hidden');
   raceCanvas?.classList.remove('hidden');
@@ -260,7 +287,16 @@ function endRace(message='レースを終了しました。'){
 function finishRace(){if(!game||game.finished)return;game.finished=true;$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
-$('pause-race').addEventListener('click',()=>{paused=!paused;$('pause-race').textContent=paused?'再開':'一時停止';if(!paused&&game){game.last=performance.now();requestAnimationFrame(loop);}});
+$('pause-race').addEventListener('click',()=>{
+  paused=!paused;
+  $('pause-race').textContent=paused?'再開':'一時停止';
+  if(paused)window.GT500Sound?.pause?.();
+  else if(game){
+    game.last=performance.now();
+    window.GT500Sound?.resume?.().then(syncSoundButton).catch(error=>console.warn('Audio resume was blocked:',error));
+    requestAnimationFrame(loop);
+  }
+});
 function formatTime(ms){const t=Math.max(0,ms)/1000;const m=Math.floor(t/60),s=Math.floor(t%60),mill=Math.floor((t%1)*1000);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
 const keys=new Set();
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});
@@ -270,6 +306,7 @@ function pauseWhenUnfocused(){
   clearRaceInputs();
   if(game&&!paused){paused=true;$('pause-race').textContent='再開';}
   if(game)game.last=performance.now();
+  window.GT500Sound?.pause?.();
 }
 window.addEventListener('blur',pauseWhenUnfocused);
 document.addEventListener('visibilitychange',()=>{
@@ -571,6 +608,7 @@ function loop(now){
       if(steps===12&&game.physicsAccumulator>fixedDt*12)game.physicsAccumulator=fixedDt*12;
     }
     if(game.raceActive)window.GT500Telemetry?.record(game,now);
+    window.GT500Sound?.update?.(game,peerStates);
     drawRace();
     if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;

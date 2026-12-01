@@ -352,11 +352,11 @@
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
     } else {
-      const back=13+speedRatio*5.2,ahead=10+speedRatio*6.5;
+      const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
-      eye=[px-fx*back,playerY+6.2+speedRatio*1.3,pz-fz*back];
-      target=[px+fx*ahead,playerY+1.35,pz+fz*ahead];fogNear=110;fogFar=760;fov=66+speedRatio*7;
+      eye=[px-fx*back,playerY+4.4+speedRatio*.75,pz-fz*back];
+      target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
     }
     const slip=Math.atan2(Math.sin(playerYaw-here.yaw),Math.cos(playerYaw-here.yaw));
     const bank=Math.max(-.14,Math.min(.14,slip*.16));

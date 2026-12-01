@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f3ed"/><stop offset="1" stop-color="#171a20"/></linearGradient>
+  <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ </defs>
+ <!-- mirrored side livery strip -->
+ <g>
+  <path d="M12 24H1012V216H12Z" fill="url(#g)"/>
+  <path d="M12 24H1012L810 82 570 24 370 112 170 24Z" fill="#f47a22"/>
+  <path d="M12 180 225 92 450 180 670 80 1012 180V216H12Z" fill="#e13a32"/>
+  <path d="M12 24 165 24 390 216H250Z" fill="#171a20"/>
+  <path d="M1012 24 870 24 660 216H810Z" fill="#171a20"/>
+  <path d="M22 156 245 52 300 52 86 180Z" fill="#f5f3ed" opacity=".9"/>
+  <path d="M930 45 1000 24 1000 70 900 140Z" fill="#f47a22"/>
+  <path d="M18 24H1006V38H18Z" fill="url(#shine)"/>
+  <text x="512" y="132" font-family="Arial,sans-serif" font-size="76" font-weight="900" font-style="italic" text-anchor="middle" fill="#191b20" stroke="#f5f3ed" stroke-width="2" paint-order="stroke">au TOM'S</text>
+  <text x="512" y="184" font-family="Arial,sans-serif" font-size="24" font-weight="800" letter-spacing="8" text-anchor="middle" fill="#191b20">TGR TEAM</text>
+  <rect x="32" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#171a20" stroke-width="8"/>
+  <text x="84" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">1</text>
+  <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#171a20" stroke-width="8"/>
+  <text x="940" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">1</text>
+ </g>
+ <!-- hood -->
+ <g>
+  <path d="M20 270 660 270 620 568 60 568Z" fill="url(#g)"/>
+  <path d="M20 270 220 270 420 568 240 568Z" fill="#f47a22"/>
+  <path d="M660 270 500 270 350 568 520 568Z" fill="#e13a32"/>
+  <path d="M55 530 300 300 365 300 180 568Z" fill="#171a20"/>
+  <text x="340" y="430" font-family="Arial,sans-serif" font-size="60" font-weight="900" font-style="italic" text-anchor="middle" fill="#191b20" stroke="#f5f3ed" stroke-width="2" paint-order="stroke">au TOM'S</text>
+ </g>
+ <!-- roof -->
+ <g>
+  <path d="M730 270H1004V568H730Z" fill="#171a20"/>
+  <path d="M730 270H1004L890 568H730Z" fill="#f47a22"/>
+  <path d="M930 270H1004V568H820Z" fill="#e13a32"/>
+  <text x="865" y="420" font-family="Arial,sans-serif" font-size="54" font-weight="900" text-anchor="middle" fill="#191b20">1</text>
+ </g>
+ <!-- front fascia graphic -->
+ <g>
+  <path d="M20 630H480V984H20Z" fill="#171a20"/>
+  <path d="M20 630H480L350 984H20Z" fill="#f47a22"/>
+  <path d="M480 630 350 630 230 984H360Z" fill="#e13a32"/>
+  <path d="M70 830 240 680 420 830 390 870 240 780 100 880Z" fill="#f5f3ed"/>
+  <text x="250" y="930" font-family="Arial,sans-serif" font-size="72" font-weight="900" text-anchor="middle" fill="#191b20">1</text>
+ </g>
+ <!-- rear fascia graphic -->
+ <g>
+  <path d="M530 630H1004V984H530Z" fill="#171a20"/>
+  <path d="M530 630H780L1004 830V984H900Z" fill="#f47a22"/>
+  <path d="M1004 630H850L650 984H800Z" fill="#e13a32"/>
+  <path d="M570 850H965V900H570Z" fill="#f5f3ed"/>
+  <text x="770" y="890" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#191b20">au TOM'S</text>
+ </g>
+ </svg>

@@ -1876,7 +1876,7 @@
     const path=pathBytes?.courses?.[id];
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
-    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],spatialIndex:buildCourseSpatialIndex(path),aiCornerSpeeds:buildAICornerSpeedProfile(path)};
+    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],spatialIndex:buildCourseSpatialIndex(path)};
     switchActiveCourse(c);
     try{
       uploadCourse();
@@ -1972,30 +1972,6 @@
     const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
     return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};
-  }
-  function buildAICornerSpeedProfile(path){
-    const n=path.length,profile=new Float32Array(n);
-    const sample=progress=>{
-      const p=((progress%1)+1)%1*n,i=Math.floor(p),t=p-i,a=path[i],b=path[(i+1)%n];
-      const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)||1;
-      return {pos:[a[0]+dx*t,a[1]+(b[1]-a[1])*t,a[2]+dz*t],yaw:Math.atan2(dx,dz)};
-    };
-    for(let i=0;i<n;i++){
-      const progress=i/n,here=sample(progress),mid=sample(progress+.007),far=sample(progress+.022);
-      const turn1=Math.abs(Math.atan2(Math.sin(mid.yaw-here.yaw),Math.cos(mid.yaw-here.yaw)));
-      const turn2=Math.abs(Math.atan2(Math.sin(far.yaw-mid.yaw),Math.cos(far.yaw-mid.yaw)));
-      const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
-      const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
-      const curvature=(turn1+turn2)/Math.max(12,d1+d2);
-      profile[i]=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
-    }
-    return profile;
-  }
-  function aiCornerSpeedAt(progress){
-    const profile=currentCourse?.aiCornerSpeeds;
-    if(!profile?.length)return 70;
-    const p=((progress%1)+1)%1*profile.length,i=Math.floor(p),t=p-i;
-    return profile[i]+(profile[(i+1)%profile.length]-profile[i])*t;
   }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
@@ -2493,5 +2469,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,aiCornerSpeed:aiCornerSpeedAt,render,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

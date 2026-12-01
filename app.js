@@ -167,8 +167,9 @@ async function startRace(fromOnline){
     }
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
-    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false,raceActive:false};
+    window.GT500Telemetry?.reset();
     $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
     requestAnimationFrame(loop);
     let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
@@ -200,6 +201,7 @@ function endRace(message='レースを終了しました。'){
 }
 function finishRace(){if(!game||game.finished)return;game.finished=true;$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
+$('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
 $('pause-race').addEventListener('click',()=>{paused=!paused;$('pause-race').textContent=paused?'再開':'一時停止';if(!paused&&game){game.last=performance.now();requestAnimationFrame(loop);}});
 function formatTime(ms){const t=Math.max(0,ms)/1000;const m=Math.floor(t/60),s=Math.floor(t%60),mill=Math.floor((t%1)*1000);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
 const keys=new Set();window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
@@ -216,6 +218,8 @@ function updatePlayer(dt){
       p.vz=Math.cos(p.headingWorld)*(p.speed||0);
     }
     const speedNow=Math.hypot(p.vx,p.vz);
+    const previousSpeed=speedNow;
+    p.controls={throttle:inp.gas?1:0,brake:inp.brake?1:0,steer,handbrake:inp.hand?1:0};
     // Limit cornering yaw by a tire-grip estimate instead of rotating the car at an arbitrary rate.
     const lowSpeedAssist=1+.08*Math.max(0,1-speedNow/38);
     const yawLimit=Math.min(.97,(3.575*9.81)/Math.max(12,speedNow))*lowSpeedAssist;
@@ -245,6 +249,7 @@ function updatePlayer(dt){
     p.x+=p.vx*dt;
     p.z+=p.vz*dt;
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
+    p.longitudinalAccel=dt>0?(p.speed-previousSpeed)/dt:0;
 
     let projected=window.GT500Race3D.projectPosition(p.x,p.z);
     // A continuous safety fence sits about 10 m beyond each asphalt edge.
@@ -436,6 +441,7 @@ function loop(now){
     game.last=now;
     if(game.raceActive)game.elapsed=now-game.started;
     if(!game.finished&&game.raceActive){updatePlayer(dt);updateAI(dt);}
+    if(game.raceActive)window.GT500Telemetry?.record(game,now);
     drawRace();
     if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;

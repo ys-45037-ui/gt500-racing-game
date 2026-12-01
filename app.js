@@ -184,11 +184,15 @@ function startRace2DFallback(fromOnline,reason){
   const laps=Number($('laps').value),difficulty=Number($('ai-level').value),initial=sampleAt(selectedTrack,.005);
   const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,x:initial.x,y:initial.y,angle:initial.angle,speed:0,progress:.005,lap:1,offTrack:0,steer:0,finish:false,place:1};
   const ai=[],aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
-  for(let i=0;i<aiCount;i++){const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];ai.push({id:`ai-${i}`,name:car.team,car,progress:((i+1)*.006)%1,speed:0,lap:1,finish:false,aiSkill:difficulty*(.94+(i%5)*.025),lane:(i%2?1:-1)*(10+(i%3)*4)});}
-  game={track:selectedTrack,player,ai,laps,difficulty,started:performance.now(),last:performance.now(),elapsed:0,fromOnline,is3d:false,finished:false};
+  for(let i=0;i<aiCount;i++){
+    const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];
+    const gap=(i+1)*18,progress=(.005-gap/initial.total+1)%1;
+    ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.94+(i%5)*.025),lane:(i%2?1:-1)*(10+(i%3)*4)});
+  }
+  game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:false,finished:false,raceActive:false};
   $('race-note').textContent='WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);
-  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0)$('countdown').textContent='GO!';else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
 }
 function endRace(message='レースを終了しました。'){
   if(!game)return;game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');

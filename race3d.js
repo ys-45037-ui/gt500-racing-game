@@ -1736,7 +1736,12 @@
   }
   async function loadCourse(trackId) {
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
-    if (!gl) init();
+    if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
+    if (!gl || gl.isContextLost?.()) {
+      gl=null;
+      init();
+    }
+    if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
     const id=COURSE_IDS[trackId] || trackId;
     if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
     const [meshResp,pathResp]=await Promise.all([

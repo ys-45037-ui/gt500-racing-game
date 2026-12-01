@@ -286,7 +286,7 @@ function endRace(message='レースを終了しました。'){
   window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
 }
-function finishRace(){if(!game||game.finished)return;game.finished=true;$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
+function finishRace(){if(!game||game.finished)return;game.finished=true;window.GT500Sound?.stop?.();syncSoundButton();$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
 $('pause-race').addEventListener('click',()=>{

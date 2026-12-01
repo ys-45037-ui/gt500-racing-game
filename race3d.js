@@ -81,8 +81,17 @@
       roughness=mix(roughness,0.91,rubberMask);
       roughness=mix(roughness,0.34,metalSurface*0.70);
       roughness=mix(roughness,0.93,foliageMask*0.88);
+      // Subtle directional carbon weave on low-gloss composite trim and aero surfaces.
+      float carbonMask=neutralSurface*smoothstep(0.11,0.15,luminance)
+        *(1.0-smoothstep(0.235,0.285,luminance))*(1.0-foliageMask)*(1.0-asphaltMask);
+      float weaveA=mod(floor(vWorldPosition.x*42.0)+floor(vWorldPosition.y*42.0),2.0);
+      float weaveB=mod(floor(vWorldPosition.y*42.0)+floor(vWorldPosition.z*42.0),2.0);
+      float carbonWeave=mix(weaveA,weaveB,.42);
+      albedo*=1.0+(carbonWeave-.5)*.095*carbonMask;
+      roughness=mix(roughness,.42,carbonMask*.74);
       float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
       metalness=mix(metalness,0.76,metalSurface*0.68);
+      metalness=mix(metalness,.30,carbonMask*.48);
       metalness*=1.0-foliageMask*0.92;
       vec3 h=normalize(l+v);
       float ndh=max(dot(n,h),0.0), vdh=max(dot(v,h),0.0);
@@ -114,6 +123,10 @@
       vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),reflectionHeight);
       vec3 environmentSpecular=environmentTint*F*(0.18+0.48*(1.0-roughness));
       vec3 color=ambient+direct+environmentSpecular+clearcoat;
+      // Very fine metallic flakes catch the sun only at grazing specular angles.
+      float flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
+      float flakeHighlight=pow(max(dot(reflect(-l,n),v),0.0),36.0);
+      color+=albedo*flakeField*flakeHighlight*paintMask*.085;
       float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
       float whiteLamp=step(0.78,hi)*step(0.72,lo);
       color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;

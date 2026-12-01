@@ -748,6 +748,41 @@
       cylinderX(data,x,.38,z,.105,.385,'#5a6871');
       wheelSpokes(data,x,.38,z);
     }
+    // Sculpted wheel-arch lips: segmented curved fender edges follow the tire radius.
+    // The paired bands create a visible rolled edge instead of a flat polygon cutout.
+    for(const side of [-1,1])for(const zc of [-1.40,1.38]){
+      const steps=18,inner=.405,outer=.485,x0=side*.965,x1=side*1.025;
+      for(let k=0;k<steps;k++){
+        const a0=Math.PI*k/steps,a1=Math.PI*(k+1)/steps;
+        const point=(x,r,a)=>[x,.38+r*Math.sin(a),zc+r*Math.cos(a)];
+        const a=point(x0,inner,a0),b=point(x0,inner,a1),c=point(x0,outer,a1),d=point(x0,outer,a0);
+        const e=point(x1,inner,a0),f=point(x1,inner,a1),g=point(x1,outer,a1),h=point(x1,outer,a0);
+        if(side>0){pushQuad(data,a,b,c,d,body);pushQuad(data,e,h,g,f,accent);}
+        else {pushQuad(data,d,c,b,a,body);pushQuad(data,f,g,h,e,accent);}
+        pushQuad(data,a,e,f,b,secondary);
+      }
+      // Functional-looking louvres behind the front wheel and over the rear quarter.
+      for(let vent=0;vent<4;vent++){
+        const zz=zc+(vent-1.5)*.105;
+        boxData(data,[side*1.012,.765,zz],[.035,.018,.072],'#171d22');
+      }
+    }
+    // Brake rotors and calipers sit behind the multi-spoke wheel faces.
+    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
+      cylinderX(data,x,.38,z,.218,.365,'#7b858a');
+      cylinderX(data,x,.38,z,.195,.372,'#30383d');
+      for(const side of [-1,1]){
+        boxData(data,[x+side*.175,.405,z+.245],[.055,.20,.105],car.accent);
+      }
+    }
+    // Hood reliefs, front canard planes and rear-quarter cooling details.
+    for(const side of [-1,1]){
+      pushQuad(data,[side*.22,.808,1.00],[side*.78,.808,1.00],[side*.67,.808,1.72],[side*.28,.808,1.82],secondary);
+      pushQuad(data,[side*.24,.814,1.08],[side*.70,.814,1.08],[side*.61,.814,1.66],[side*.31,.814,1.73],accent);
+      for(let vent=0;vent<3;vent++){
+        boxData(data,[side*.70,.835,-1.12-vent*.13],[.19,.025,.035],'#151b20');
+      }
+    }
     // Custom 2025-inspired livery geometry for each entry.
     const top=(z0,z1,w0,w1,color,shift=0)=>pushQuad(data,[shift-w0/2,1.061,z0],[shift+w0/2,1.061,z0],[shift+w1/2,1.061,z1],[shift-w1/2,1.061,z1],parseHex(color));
     const flank=(side,z0,z1,y0,y1,color)=>{const x=side*.982,a=[x,y0,z0],b=[x,y0,z1],c=[x,y1,z1],d=[x,y1,z0];if(side>0)pushQuad(data,d,c,b,a,parseHex(color));else pushQuad(data,a,b,c,d,parseHex(color));};

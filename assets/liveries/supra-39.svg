@@ -51,4 +51,23 @@
   <path d="M570 850H965V900H570Z" fill="#f3f1e9"/>
   <text x="770" y="890" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#174d99">DENSO KOBELCO SARD</text>
  </g>
- </svg>
+ 
+ <!-- GT500 supplementary aero graphics: sharp layered shards continue the livery across missing panel edges. -->
+ <g stroke-linejoin="round">
+  <!-- side-panel edge blades -->
+  <path d="M12 34 118 24 310 216 250 216Z M1012 34 906 24 714 216 774 216Z" fill="#e31d35" opacity=".96"/>
+  <path d="M12 112 86 72 250 216 198 216Z M1012 112 938 72 774 216 826 216Z" fill="#174a9a"/>
+  <path d="M28 168 180 92 225 118 92 198Z M996 168 844 92 799 118 932 198Z" fill="#f7f5ee" opacity=".92"/>
+  <path d="M32 192 220 104 244 118 80 210Z M992 192 804 104 780 118 944 210Z" fill="#111923" opacity=".9"/>
+  <!-- bonnet blades -->
+  <path d="M20 284 112 270 260 568 196 568Z M660 284 568 270 420 568 484 568Z" fill="#e31d35"/>
+  <path d="M24 430 164 286 206 286 92 520Z M656 430 516 286 474 286 588 520Z" fill="#f7f5ee" opacity=".9"/>
+  <path d="M40 548 208 332 232 350 118 568Z M640 548 472 332 448 350 562 568Z" fill="#174a9a"/>
+  <!-- roof and fascia pinstripes -->
+  <path d="M730 286 784 270 1004 270 890 568 850 568 952 294Z" fill="#e31d35" opacity=".94"/>
+  <path d="M20 646 92 630 188 984 126 984Z M480 646 408 630 312 984 374 984Z" fill="#e31d35"/>
+  <path d="M530 646 602 630 700 984 642 984Z M1004 646 932 630 836 984 894 984Z" fill="#174a9a"/>
+  <path d="M38 970 170 810 194 830 98 984Z M462 970 330 810 306 830 402 984Z" fill="#f7f5ee" opacity=".85"/>
+  <path d="M548 970 680 810 704 830 608 984Z M986 970 854 810 830 830 926 984Z" fill="#f7f5ee" opacity=".85"/>
+ </g>
+</svg>

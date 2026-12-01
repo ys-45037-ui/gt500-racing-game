@@ -2183,10 +2183,10 @@
     boxData(data,[0,.37,tailFace-.20],[.27,.10,.035],decalDark);
     boxData(data,[0,.38,tailFace-.23],[.16,.055,.018],'#ff4249');
     boxData(data,[0,.60,tailFace-.11],[.98,.18,.12],decalDark);
-    rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
+    if(!hasImageLivery)rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
     if(!hasImageLivery)vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
-    let sideLivery=null;
+    let sideLivery=null,hoodLivery=null,roofLivery=null;
     if(hasImageLivery){
       const rows=5,cols=25,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
       sideLivery=[-1,1].map(side=>{
@@ -2203,10 +2203,35 @@
         }
         return points;
       });
+      const topSurface=(profileAt,zStart,zEnd,rowCount=5,colCount=13)=>{
+        const points=new Float32Array(rowCount*colCount*3);let cursor=0;
+        for(let row=0;row<rowCount;row++){
+          const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
+          for(let col=0;col<colCount;col++){
+            const x=(col/(colCount-1)*2-1)*profile.tw*.44;
+            points[cursor++]=x;points[cursor++]=profile.top+.012;points[cursor++]=z;
+          }
+        }
+        return points;
+      };
+      hoodLivery=topSurface(bodyProfileAt,1.96,.72);
+      const canopyProfileAt=z=>{
+        const first=canopySections[0],last=canopySections[canopySections.length-1];
+        if(z>=first.z)return first;if(z<=last.z)return last;
+        for(let i=0;i<canopySections.length-1;i++){
+          const a=canopySections[i],b=canopySections[i+1];
+          if(z<=a.z&&z>=b.z){
+            const t=(a.z-z)/(a.z-b.z),mix=key=>a[key]+(b[key]-a[key])*t;
+            return {z,w:mix('w'),tw:mix('tw'),bottom:mix('bottom'),shoulder:mix('shoulder'),top:mix('top')};
+          }
+        }
+        return first;
+      };
+      roofLivery=topSurface(canopyProfileAt,.43,-.55);
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -2802,9 +2827,8 @@
     v.set([...a,u0,v0,...b,u1,v0,...c,u1,v1,...a,u0,v0,...c,u1,v1,...d,u0,v1]);
     uploadLiveryVertices(v,6);
   }
-  function drawLiverySide(points,uvRect,reverse=false){
-    const [u0,v0,u1,v1]=uvRect,v=LIVERY_SIDE_UPLOAD,rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS;
-    let at=0;
+  function drawLiverySide(points,uvRect,reverse=false,rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS){
+    const [u0,v0,u1,v1]=uvRect,v=LIVERY_SIDE_UPLOAD;let at=0;
     const vertex=(row,col)=>{
       const i=(row*cols+col)*3,u=reverse?u1-(u1-u0)*col/(cols-1):u0+(u1-u0)*col/(cols-1);
       const vv=v0+(v1-v0)*row/(rows-1);
@@ -2834,10 +2858,9 @@
     if(mesh.sideLivery){
       drawLiverySide(mesh.sideLivery[0],sideUV,true);
       drawLiverySide(mesh.sideLivery[1],sideUV,false);
+      drawLiverySide(mesh.hoodLivery,hoodUV,false,5,13);
+      drawLiverySide(mesh.roofLivery,roofUV,false,5,13);
     }
-    // Smaller, lower-profile panels keep the decals inside the body silhouette.
-    drawLiveryPanel([[-.70,1.105,1.96],[.70,1.105,1.96],[.70,1.105,.78],[-.70,1.105,.78]],hoodUV);
-    drawLiveryPanel([[-.48,1.285,.43],[.48,1.285,.43],[.48,1.285,-.55],[-.48,1.285,-.55]],roofUV);
     drawLiveryPanel([[-.68,.69,2.505],[.68,.69,2.505],[.68,.34,2.505],[-.68,.34,2.505]],frontUV);
     drawLiveryPanel([[.68,.69,-2.505],[-.68,.69,-2.505],[-.68,.34,-2.505],[.68,.34,-2.505]],rearUV);
     gl.depthMask(true);gl.disable(gl.BLEND);

@@ -1757,24 +1757,9 @@
       const b=sampleShellSidePoint(bodyRings,side,-.84,.79);
       const c=sampleShellSidePoint(bodyRings,side,-.84,1.09);
       const d=sampleShellSidePoint(bodyRings,side,.94,1.09);
-      // Black window surround and A/B/C-pillar borders.
-      pushQuad(data,a,b,[b[0]+side*.012,b[1]+.035,b[2]], [a[0]+side*.012,a[1]+.035,a[2]],dark);
-      pushQuad(data,d,c,[c[0]+side*.012,c[1]-.025,c[2]], [d[0]+side*.012,d[1]-.025,d[2]],dark);
-      const pillarA=sampleShellSidePoint(bodyRings,side,.57,.82);
-      const pillarB=sampleShellSidePoint(bodyRings,side,.48,1.07);
-      const pillarC=sampleShellSidePoint(bodyRings,side,.40,1.07);
-      const pillarD=sampleShellSidePoint(bodyRings,side,.48,.82);
-      pushQuad(data,pillarA,pillarB,pillarC,pillarD,trim);
-      const rearA=sampleShellSidePoint(bodyRings,side,-.58,.82);
-      const rearB=sampleShellSidePoint(bodyRings,side,-.69,1.07);
-      const rearC=sampleShellSidePoint(bodyRings,side,-.78,1.07);
-      const rearD=sampleShellSidePoint(bodyRings,side,-.78,.82);
-      pushQuad(data,rearA,rearB,rearC,rearD,trim);
-      // Side mirror pods and painted caps are mounted at the A-pillar base.
-      pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
-        [side*1.12,.98,.39],[side*.82,1.00,.43],dark);
-      pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
-        [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
+      // Keep the side glazing itself, but omit exterior black window bands,
+      // bulky pillar overlays and mirror pods so the full-width team artwork
+      // remains visually uninterrupted along the door and rear quarter.
     }
     // Separate, richly layered cockpit geometry. Kept inside the body and
     // drawn before the transparent glazing so every part reads through the windows.
@@ -1833,11 +1818,8 @@
       // One simple recessed brake duct per corner; remove the extra bar and colored dive-plane layers.
       pushQuad(data,[side*.55,.42,2.468],[side*.70,.42,2.468],
         [side*.70,.57,2.468],[side*.55,.57,2.468],dark);
-      // Rear bumper vent and lower diffuser shoulder remain separate.
-      pushQuad(data,[side*.43,.47,-2.462],[side*.67,.47,-2.462],
-        [side*.67,.63,-2.462],[side*.43,.63,-2.462],dark);
-      pushQuad(data,[side*.69,.22,-2.27],[side*.99,.18,-2.15],
-        [side*.96,.22,-1.94],[side*.68,.27,-2.04],secondary);
+      // Rear bumper openings stay on the fascia; no dark side-quarter fin
+      // is allowed to extend over the team graphics.
     }
     // Single wide central intake gives the nose a clean, readable GT500 focal point.
     pushQuad(data,[-.38,.38,2.469],[.38,.38,2.469],

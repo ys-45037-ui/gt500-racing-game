@@ -5,63 +5,80 @@
 </defs>
 <g transform="translate(0 0)" id="civic-8">
   <rect width="600" height="448" fill="#f04a16"/>
-  <path d="M0 0H600V448H0Z" fill="#f04a16"/>
-  
-   <path d="M0 0H600V160H0Z" fill="#f04a16"/>
-   <path d="M0 0H170L74 160H0Z" fill="#d92213"/>
-   <path d="M600 0H510L390 160H600Z" fill="#17191d"/>
-   <path d="M0 118L600 20V58L0 156Z" fill="#17191d"/>
-   <path d="M0 104L600 6V20L0 118Z" fill="#f2a21b"/>
-   <path d="M0 140L600 42V54L0 152Z" fill="#f7f1e9"/>
-   <path d="M118 18L238 0L150 160H56Z" fill="#ec2d17" opacity=".8"/>
-   <path d="M435 0L600 0V96L515 110Z" fill="#d71c14"/>
-   <rect x="30" y="47" width="78" height="66" rx="4" fill="#fff" stroke="#111318" stroke-width="5"/>
-   <text x="69" y="96" text-anchor="middle" font-size="43" font-weight="900" fill="#111318">8</text>
-   <text x="330" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="72" font-style="italic" font-weight="900" fill="#111318" letter-spacing="1">ARTA</text>
-   <text x="331" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="900" fill="#16191c" letter-spacing="3">AUTOBACS  /  MUGEN</text>
-   <path d="M492 112L576 93L559 143L470 157Z" fill="#101318"/>
-   <text x="528" y="137" text-anchor="middle" font-size="15" font-weight="900" fill="#f5eee5">GT500</text>
-  <path d="M12 180L230 180L250 205L20 205Z" fill="#111318"/>
-  <path d="M270 180L588 180L572 205L286 205Z" fill="#d91f16"/>
+  <!-- Continuous side wrap: orange upper belt, black lower sweep, red lightning accents. -->
+  <path d="M0 0H600V160H0Z" fill="#f04a16"/>
+  <path d="M0 84L600 20V160H0Z" fill="#111318"/>
+  <path d="M0 0H120L44 160H0Z" fill="#d82117"/>
+  <path d="M0 96L600 30V47L0 115Z" fill="#ef3d18"/>
+  <path d="M0 115L600 50V63L0 128Z" fill="#f7f2e9"/>
+  <path d="M0 133L600 66V82L0 149Z" fill="#d82017"/>
+  <path d="M170 0L252 0L145 160H78Z" fill="#f05a1c" opacity=".88"/>
+  <path d="M450 0H600V100L520 119Z" fill="#d92017"/>
+  <path d="M485 0H600V50L554 61Z" fill="#111318"/>
+  <path d="M330 0L390 0L294 160H250Z" fill="#f7f2e9" opacity=".92"/>
+  <rect x="28" y="13" width="77" height="60" rx="3" fill="#fff" stroke="#111318" stroke-width="5"/>
+  <text x="66" y="57" text-anchor="middle" font-family="Arial,sans-serif" font-size="40" font-weight="900" fill="#111318">8</text>
+  <text x="300" y="67" text-anchor="middle" font-family="Arial,sans-serif" font-size="73" font-style="italic" font-weight="900" letter-spacing="1" fill="#111318">ARTA</text>
+  <text x="302" y="91" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" letter-spacing="2.5" fill="#17191c">AUTOBACS</text>
+  <text x="392" y="137" text-anchor="middle" font-family="Arial,sans-serif" font-size="23" font-style="italic" font-weight="900" fill="#fff">MUGEN</text>
+  <path d="M0 151L182 131L168 160H0Z" fill="#d82017"/>
+  <path d="M440 110L600 92V160H394Z" fill="#0c0e12"/>
+  <text x="520" y="151" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="2" fill="#fff">GT500</text>
+  <!-- Hood: orange center with angular carbon edges and the ARTA signature. -->
   <g transform="translate(15 214)">
-    <rect width="230" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
-    <path d="M0 0H58L0 158Z" fill="#111318"/>
-    <path d="M230 0H170L230 158Z" fill="#111318"/>
-    <path d="M0 118L230 45V62L0 142Z" fill="#d91f16"/>
-    <path d="M0 137L230 64V78L0 158Z" fill="#f7f1e9" opacity=".9"/>
-    <rect x="83" y="28" width="65" height="57" rx="4" fill="#f7f1e9" stroke="#111318" stroke-width="3"/>
-    <text x="115" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="#111318">8</text>
-    <text x="115" y="119" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#111318">ARTA</text>
-    <text x="115" y="140" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" fill="#211a17">AUTOBACS  /  MUGEN</text>
+    <rect width="230" height="158" rx="6" fill="#f04a16" stroke="#111318" stroke-width="4"/>
+    <path d="M0 0H46L0 158Z" fill="#111318"/>
+    <path d="M230 0H185L230 158Z" fill="#111318"/>
+    <path d="M0 0L230 30V50L0 22Z" fill="#d82017"/>
+    <path d="M0 111L230 35V53L0 130Z" fill="#111318"/>
+    <path d="M0 128L230 52V67L0 145Z" fill="#f6eee6"/>
+    <path d="M0 144L230 70V87L0 158Z" fill="#d82017"/>
+    <path d="M30 0L67 0L25 75Z" fill="#f7f1e8"/>
+    <rect x="19" y="17" width="54" height="43" rx="3" fill="#fff" stroke="#111318" stroke-width="3"/>
+    <text x="46" y="49" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" font-weight="900" fill="#111318">8</text>
+    <text x="125" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="37" font-style="italic" font-weight="900" fill="#fff">ARTA</text>
+    <text x="126" y="134" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="900" letter-spacing="1.5" fill="#fff">AUTOBACS</text>
   </g>
+  <!-- Roof panel. -->
   <g transform="translate(265 214)">
-    <rect width="155" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
-    <path d="M0 0H155L128 158H27Z" fill="#d91f16" opacity=".85"/>
-    <path d="M0 0H22L0 95Z" fill="#111318"/>
-    <path d="M155 0H133L155 95Z" fill="#111318"/>
-    <text x="77" y="88" text-anchor="middle" font-family="Arial,sans-serif" font-size="54" font-weight="900" fill="#f7f1e9">8</text>
-    <text x="77" y="126" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#111318">HONDA</text>
+    <rect width="155" height="158" rx="6" fill="#ef4a18" stroke="#111318" stroke-width="4"/>
+    <path d="M0 0H155L118 158H37Z" fill="#d82017" opacity=".75"/>
+    <path d="M0 0H27L0 95Z" fill="#111318"/>
+    <path d="M155 0H128L155 95Z" fill="#111318"/>
+    <path d="M76 0H93L70 158H53Z" fill="#f7f1e8"/>
+    <rect x="43" y="34" width="69" height="64" rx="3" fill="#fff" stroke="#111318" stroke-width="4"/>
+    <text x="77" y="81" text-anchor="middle" font-family="Arial,sans-serif" font-size="51" font-weight="900" fill="#111318">8</text>
+    <text x="77" y="130" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" fill="#fff">ARTA</text>
   </g>
+  <!-- Rear deck panel. -->
   <g transform="translate(435 214)">
-    <rect width="150" height="158" rx="8" fill="#f04a16" stroke="#111318" stroke-width="3"/>
-    <path d="M0 0H150L120 158H30Z" fill="#111318"/>
-    <path d="M0 0H18L0 110Z" fill="#d91f16"/>
-    <path d="M150 0H132L150 110Z" fill="#d91f16"/>
-    <text x="75" y="87" text-anchor="middle" font-family="Arial,sans-serif" font-size="45" font-weight="900" fill="#f7f1e9">8</text>
-    <text x="75" y="123" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#f7f1e9">HRC</text>
+    <rect width="150" height="158" rx="6" fill="#111318" stroke="#111318" stroke-width="4"/>
+    <path d="M0 0H40L0 110Z" fill="#d82017"/>
+    <path d="M150 0H111L150 110Z" fill="#d82017"/>
+    <path d="M0 122L150 78V98L0 145Z" fill="#f04a16"/>
+    <path d="M0 139L150 95V112L0 158Z" fill="#f5f0e9"/>
+    <rect x="45" y="29" width="61" height="55" rx="3" fill="#fff" stroke="#f04a16" stroke-width="3"/>
+    <text x="75" y="69" text-anchor="middle" font-family="Arial,sans-serif" font-size="40" font-weight="900" fill="#111318">8</text>
+    <text x="75" y="132" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#fff">HRC</text>
   </g>
+  <!-- Front bumper cap: black/red treatment, kept flush with the simplified nose. -->
   <g transform="translate(15 382)">
-    <rect width="230" height="50" rx="4" fill="#111318"/>
-    <path d="M0 0H80L30 50H0Z" fill="#d91f16"/>
-    <text x="126" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-style="italic" font-weight="900" fill="#f7f1e9">ARTA</text>
+    <rect width="230" height="50" rx="3" fill="#101216"/>
+    <path d="M0 0H92L42 50H0Z" fill="#d82017"/>
+    <path d="M230 0H166L210 50H230Z" fill="#ef4a18"/>
+    <path d="M15 9L84 9L52 39H15Z" fill="#f04a16"/>
+    <text x="130" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-style="italic" font-weight="900" fill="#fff">ARTA</text>
   </g>
+  <!-- Rear cap: orange/black horizontal stripe with a compact number plate. -->
   <g transform="translate(263 382)">
-    <rect width="322" height="50" rx="4" fill="#f04a16" stroke="#111318" stroke-width="3"/>
-    <path d="M0 0H66L30 50H0Z" fill="#d91f16"/>
-    <path d="M322 0H266L300 50H322Z" fill="#111318"/>
-    <text x="160" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" fill="#111318">HONDA  •  GT500  •  8</text>
+    <rect width="322" height="50" rx="3" fill="#111318" stroke="#111318" stroke-width="3"/>
+    <path d="M0 0H100L48 50H0Z" fill="#d82017"/>
+    <path d="M322 0H255L294 50H322Z" fill="#f04a16"/>
+    <path d="M90 0H255L219 50H55Z" fill="#f04a16"/>
+    <text x="170" y="22" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#111318">AUTOBACS</text>
+    <text x="170" y="41" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" fill="#fff">HONDA  •  8</text>
   </g>
- </g><g transform="translate(600 0)" id="civic-17">
+</g>g transform="translate(600 0)" id="civic-17">
   <rect width="600" height="448" fill="#74172b"/>
   <path d="M0 0H600V448H0Z" fill="#74172b"/>
   

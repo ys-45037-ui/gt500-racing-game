@@ -440,7 +440,7 @@
     const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
     data.push(a[0],a[1],a[2],n[0],n[1],n[2],...col,b[0],b[1],b[2],n[0],n[1],n[2],...col,c[0],c[1],c[2],n[0],n[1],n[2],...col);
   }
-  function sectionShell(data,sections,color){
+  function sectionShell(data,sections,color,skipCell=null){
     // Dense Catmull-Rom body stations and interpolated vertex normals produce
     // continuous fender, bonnet, roof and rear-quarter surfaces without faceted bands.
     const values=sections.map(s=>[s.w,s.bottom,s.shoulder,s.tw,s.top,s.z]);
@@ -485,6 +485,11 @@
     };
     for(let i=0;i<rings.length-1;i++)for(let k=0;k<rings[i].length;k++){
       const next=(k+1)%rings[i].length;
+      if(typeof skipCell==='function'){
+        const a=rings[i][k],b=rings[i+1][k],c=rings[i+1][next],d=rings[i][next];
+        const z=(a[2]+b[2]+c[2]+d[2])*.25,y=(a[1]+b[1]+c[1]+d[1])*.25;
+        if(skipCell(z,y,k))continue;
+      }
       emit(i,k);emit(i+1,k);emit(i+1,next);
       emit(i,k);emit(i+1,next);emit(i,next);
     }
@@ -1552,7 +1557,7 @@
     const out=[];
     const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
       roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
-    const emitGrid=(rows,cols,pointAt,uvAt)=>{
+    const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
         const line=[];
@@ -1560,6 +1565,8 @@
         grid.push(line);
       }
       for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++){
+        const v=(r+.5)/(rows-1),u=(c+.5)/(cols-1);
+        if(typeof skipCell==='function'&&skipCell(v,u))continue;
         const a=grid[r][c],b=grid[r][c+1],d=grid[r+1][c],e=grid[r+1][c+1];
         addAtlasTriangle(out,a.p,a.uv,b.p,b.uv,e.p,e.uv);
         addAtlasTriangle(out,a.p,a.uv,e.p,e.uv,d.p,d.uv);
@@ -1583,7 +1590,12 @@
         const z=2.43-4.86*u,p=profileAt(z);
         const y=.29+Math.max(.18,p.top-.035-.29)*v;
         return sampleShellSidePoint(bodyRings,side,z,y);
-      },(v,u)=>[sideUV[0]+(sideUV[2]-sideUV[0])*u,sideUV[1]+(sideUV[3]-sideUV[1])*v]);
+      },(v,u)=>[sideUV[0]+(sideUV[2]-sideUV[0])*u,sideUV[1]+(sideUV[3]-sideUV[1])*v],
+      (v,u)=>{
+        const z=2.43-4.86*u,p=profileAt(z);
+        const y=.29+Math.max(.18,p.top-.035-.29)*v;
+        return z>-.91&&z<.99&&y>.77&&y<1.18;
+      });
     }
     // Hood and roof artwork follow the actual crown curvature of the body/canopy.
     emitGrid(13,25,(v,u)=>{
@@ -1672,9 +1684,10 @@
     }
   }
   function buildSupraAtlasCarBuffer(car,key){
-    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
+    const data=[],glassData=[],cockpitData=[];
+    const body=parseHex(car.color),accent=parseHex(car.accent),
       secondary=parseHex(car.secondary||'#20262d'),dark=parseHex('#10161c'),
-      glass=parseHex('#132633'),trim=parseHex('#283740');
+      glass=parseHex([.075,.15,.19,.34]),trim=parseHex('#283740');
     // Dedicated Supra GT body profile: wider shoulders, a lower nose and a
     // pronounced rear haunch. The paint and panels are generated from this shape.
     const bodySections=[
@@ -1715,7 +1728,7 @@
       const g=[];
       for(let r=0;r<rows;r++){const line=[];for(let c=0;c<cols;c++)line.push(pointAt(r/(rows-1),c/(cols-1)));g.push(line);}
       for(let r=0;r<rows-1;r++)for(let c=0;c<cols-1;c++)
-        pushQuad(data,g[r][c],g[r][c+1],g[r+1][c+1],g[r+1][c],color);
+        pushQuad(glassData,g[r][c],g[r][c+1],g[r+1][c+1],g[r+1][c],color);
     };
     glassGrid(12,15,(v,u)=>{
       const z=1.48-.55*v,across=.08+.84*u;
@@ -1730,24 +1743,24 @@
       // Side glazing is curved in both directions and sits inside the canopy pillars.
       glassGrid(10,17,(v,u)=>{
         const z=.94-1.78*u,y=.78+.43*v;
-        const p=sampleShellSidePoint(canopyRings,side,z,y);p[0]+=side*.018;return p;
+        const p=sampleShellSidePoint(bodyRings,side,z,y);p[0]+=side*.012;return p;
       },glass);
-      const a=sampleShellSidePoint(canopyRings,side,.94,.79);
-      const b=sampleShellSidePoint(canopyRings,side,-.84,.79);
-      const c=sampleShellSidePoint(canopyRings,side,-.84,1.19);
-      const d=sampleShellSidePoint(canopyRings,side,.94,1.19);
+      const a=sampleShellSidePoint(bodyRings,side,.94,.79);
+      const b=sampleShellSidePoint(bodyRings,side,-.84,.79);
+      const c=sampleShellSidePoint(bodyRings,side,-.84,1.09);
+      const d=sampleShellSidePoint(bodyRings,side,.94,1.09);
       // Black window surround and A/B/C-pillar borders.
       pushQuad(data,a,b,[b[0]+side*.012,b[1]+.035,b[2]], [a[0]+side*.012,a[1]+.035,a[2]],dark);
       pushQuad(data,d,c,[c[0]+side*.012,c[1]-.025,c[2]], [d[0]+side*.012,d[1]-.025,d[2]],dark);
-      const pillarA=sampleShellSidePoint(canopyRings,side,.57,.82);
-      const pillarB=sampleShellSidePoint(canopyRings,side,.48,1.18);
-      const pillarC=sampleShellSidePoint(canopyRings,side,.40,1.18);
-      const pillarD=sampleShellSidePoint(canopyRings,side,.48,.82);
+      const pillarA=sampleShellSidePoint(bodyRings,side,.57,.82);
+      const pillarB=sampleShellSidePoint(bodyRings,side,.48,1.07);
+      const pillarC=sampleShellSidePoint(bodyRings,side,.40,1.07);
+      const pillarD=sampleShellSidePoint(bodyRings,side,.48,.82);
       pushQuad(data,pillarA,pillarB,pillarC,pillarD,trim);
-      const rearA=sampleShellSidePoint(canopyRings,side,-.58,.82);
-      const rearB=sampleShellSidePoint(canopyRings,side,-.69,1.18);
-      const rearC=sampleShellSidePoint(canopyRings,side,-.78,1.18);
-      const rearD=sampleShellSidePoint(canopyRings,side,-.78,.82);
+      const rearA=sampleShellSidePoint(bodyRings,side,-.58,.82);
+      const rearB=sampleShellSidePoint(bodyRings,side,-.69,1.07);
+      const rearC=sampleShellSidePoint(bodyRings,side,-.78,1.07);
+      const rearD=sampleShellSidePoint(bodyRings,side,-.78,.82);
       pushQuad(data,rearA,rearB,rearC,rearD,trim);
       // Side mirror pods and painted caps are mounted at the A-pillar base.
       pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
@@ -1755,13 +1768,50 @@
       pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
         [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
     }
-    // Visible cockpit structure beneath the glazing: dashboard, bucket seat,
-    // head restraint and steering wheel, kept inside the enclosed canopy.
-    boxData(data,[0,.79,.86],[1.02,.12,.38],parseHex('#111a21'));
-    boxData(data,[0,.82,-.20],[.54,.78,.48],parseHex('#171d22'));
-    boxData(data,[0,1.19,-.25],[.43,.30,.20],parseHex('#242d34'));
-    cylinderX(data,0,.99,.72,.22,.055,'#171d22');
-    boxData(data,[0,.94,.38],[.78,.08,.16],parseHex('#303b43'));
+    // Separate, richly layered cockpit geometry. Kept inside the body and
+    // drawn before the transparent glazing so every part reads through the windows.
+    // Dashboard and instrument binnacle.
+    boxData(cockpitData,[0,.82,.91],[1.18,.16,.42],'#111820');
+    boxData(cockpitData,[0,.94,.76],[.78,.16,.23],'#202a32');
+    boxData(cockpitData,[0,1.035,.68],[.55,.11,.035],'#080e13');
+    boxData(cockpitData,[-.23,1.04,.655],[.18,.075,.018],'#21a7b8');
+    boxData(cockpitData,[.02,1.04,.652],[.19,.075,.018],'#d5e0e2');
+    boxData(cockpitData,[.25,1.04,.655],[.16,.075,.018],'#e1b54b');
+    // Center console, switch bank and sequential shifter.
+    boxData(cockpitData,[0,.78,.20],[.42,.13,.72],'#182129');
+    boxData(cockpitData,[0,.88,.35],[.34,.08,.30],'#293741');
+    boxData(cockpitData,[0,.96,.28],[.075,.23,.075],'#aeb8bd');
+    boxData(cockpitData,[0,1.075,.27],[.14,.055,.13],'#171d22');
+    for(let row=0;row<2;row++)for(let col=0;col<4;col++)
+      boxData(cockpitData,[-.125+col*.083,.935+row*.045,.435],[.045,.025,.025],
+        (row+col)%3===0?'#c84a42':(row+col)%3===1?'#e0b94e':'#718e9c');
+    // Deep bucket seat, cushion, high head restraint and side bolsters.
+    boxData(cockpitData,[0,.79,-.34],[.70,.16,.68],'#10151a');
+    boxData(cockpitData,[0,.96,-.50],[.54,.18,.48],'#252d34');
+    boxData(cockpitData,[0,1.20,-.70],[.56,.60,.23],'#171d23');
+    boxData(cockpitData,[0,1.51,-.69],[.39,.22,.22],'#303a42');
+    boxData(cockpitData,[-.255,1.16,-.53],[.12,.48,.50],'#0b1116');
+    boxData(cockpitData,[.255,1.16,-.53],[.12,.48,.50],'#0b1116');
+    // Harness shoulder straps and lap belts.
+    pushQuad(cockpitData,[-.18,1.42,-.565],[-.10,1.42,-.565],[-.20,1.02,-.39],[-.27,1.02,-.39],'#b83d35');
+    pushQuad(cockpitData,[.10,1.42,-.565],[.18,1.42,-.565],[.27,1.02,-.39],[.20,1.02,-.39],'#b83d35');
+    pushQuad(cockpitData,[-.29,.98,-.32],[.29,.98,-.32],[.22,.91,-.23],[-.22,.91,-.23],'#b83d35');
+    boxData(cockpitData,[0,.99,-.27],[.12,.12,.07],'#c6b9a0');
+    // Steering column and substantial three-spoke wheel.
+    pushQuad(cockpitData,[-.045,.95,.56],[.045,.95,.56],[.07,1.015,.72],[-.07,1.015,.72],'#6e7b82');
+    cylinderX(cockpitData,0,1.025,.76,.245,.055,'#12191f');
+    wheelSpokes(cockpitData,0,1.025,.76,'#9da8ad');
+    boxData(cockpitData,[0,1.03,.755],[.12,.12,.08],'#242c33');
+    // Roll cage tubes and door intrusion bars.
+    for(const side of [-1,1]){
+      pushQuad(cockpitData,[side*.49,.77,.88],[side*.58,.77,.88],
+        [side*.53,1.29,.49],[side*.44,1.29,.49],'#aeb8bd');
+      pushQuad(cockpitData,[side*.53,1.29,.49],[side*.61,1.29,.49],
+        [side*.61,1.27,-.88],[side*.53,1.27,-.88],'#77858c');
+      pushQuad(cockpitData,[side*.53,1.27,-.88],[side*.61,1.27,-.88],
+        [side*.47,.80,-.88],[side*.39,.80,-.88],'#77858c');
+      boxData(cockpitData,[side*.56,.85,-.05],[.09,.11,1.25],'#222d35');
+    }
     // The canopy's sculpted cross-section forms the double-bubble roof and fastback;
     // keep its surface clear so the team roof artwork remains fully visible.
     // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
@@ -1839,21 +1889,33 @@
     // low tapered nose, swollen front/rear fenders, rocker shoulders and a broad rear deck.
     // Livery artwork is still drawn as separate flat, native-ratio image panels above it.
     const shellData=[];
-    sectionShell(shellData,bodySections,body);
-    sectionShell(shellData,canopySections,body);
+    sectionShell(shellData,bodySections,body,(z,y,k)=>{
+      const sidePanel=(k>=8&&k<16)||(k>=20&&k<28);
+      const roofPanel=k>=16&&k<20;
+      const sideWindow=sidePanel&&z>-.91&&z<.99&&y>.77&&y<1.18;
+      const frontScreen=roofPanel&&z>.60&&z<1.47;
+      const rearScreen=roofPanel&&z>-.1.13&&z<-.68;
+      return sideWindow||frontScreen||rearScreen;
+    });
     const shellBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,shellBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shellData),gl.STATIC_DRAW);
     const bodyData=new Float32Array(data);
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bodyData,gl.STATIC_DRAW);
+    const cockpitArray=new Float32Array(cockpitData),cockpitBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,cockpitBuffer);gl.bufferData(gl.ARRAY_BUFFER,cockpitArray,gl.STATIC_DRAW);
+    const glassArray=new Float32Array(glassData),glassBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,glassBuffer);gl.bufferData(gl.ARRAY_BUFFER,glassArray,gl.STATIC_DRAW);
     const atlasData=buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings);
     if(!atlasData.length||atlasData.length%15!==0||!atlasData.every(Number.isFinite)){
       throw new Error('スープラの塗装用UVメッシュを生成できません');
     }
     const atlasBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,atlasBuffer);gl.bufferData(gl.ARRAY_BUFFER,atlasData,gl.STATIC_DRAW);
-    const result={shellBuffer,shellCount:shellData.length/10,buffer,count:bodyData.length/10,data:bodyData,atlasBuffer,atlasCount:atlasData.length/5,atlasData};
+    const result={shellBuffer,shellCount:shellData.length/10,buffer,count:bodyData.length/10,data:bodyData,
+      cockpitBuffer,cockpitCount:cockpitArray.length/10,glassBuffer,glassCount:glassArray.length/10,
+      atlasBuffer,atlasCount:atlasData.length/5,atlasData};
     carBuffers.set(key,result);
     return result;
   }
@@ -3162,6 +3224,28 @@
     gl.drawArrays(gl.TRIANGLES,0,32*9);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
+  function drawSupraInteriorAndGlass(mesh,position,yaw){
+    if(!mesh?.cockpitBuffer||!mesh?.glassBuffer)return;
+    const model=modelMatrix(position,yaw);
+    if(mesh.cockpitCount){
+      gl.useProgram(program);
+      bindInterleaved(mesh.cockpitBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,model);
+      gl.drawArrays(gl.TRIANGLES,0,mesh.cockpitCount);
+    }
+    if(mesh.glassCount){
+      gl.useProgram(program);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      bindInterleaved(mesh.glassBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,model);
+      gl.drawArrays(gl.TRIANGLES,0,mesh.glassCount);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+  }
+
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0) {
     const baseY=y+extraHeight;
     drawVehicleShadow(x,baseY,z,yaw);
@@ -3176,6 +3260,7 @@
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
 
@@ -3298,6 +3383,7 @@
     drawCarLiveryDecals(car,p,yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
@@ -3715,10 +3801,16 @@
       const baseY=.097;
       drawVehicleShadow(0,.027,0,yaw);
       const mesh=getCarBuffer(car);
+      if(mesh.shellBuffer){
+        bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+        gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
+        gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+      }
       drawCarLiveryDecals(car,[0,baseY,0],yaw);
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);

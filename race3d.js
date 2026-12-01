@@ -1661,7 +1661,8 @@
     for(let row=0;row<rows;row++){
       const z=zStart+(zEnd-zStart)*row/(rows-1),rings=ringsAtZ(z),line=[];
       for(let col=0;col<columns;col++){
-        const across=(1-widthRatio)*.5+widthRatio*col/(columns-1);
+        const rowWidth=typeof widthRatio==='function'?widthRatio(z):widthRatio;
+        const across=(1-rowWidth)*.5+rowWidth*col/(columns-1);
         const point=sampleShellTopPoint(rings,z,across);
         point[1]+=.012;
         line.push(point);
@@ -1725,7 +1726,8 @@
         [rearUpper[0]+frameOffset,rearUpper[1]-.025,rearUpper[2]-.01],
         [rearLower[0]+frameOffset,rearLower[1]-.025,rearLower[2]+.01],dark);
     }
-    appendShellGlassPanel(data,-.55,-1.80,z=>z>=-.91?canopyRings:bodyRings,7,16,.88);
+    appendShellGlassPanel(data,-.55,-1.80,z=>z>=-.91?canopyRings:bodyRings,7,16,
+      z=>z>=-.91?.88:.58+(.88-.58)*Math.max(0,Math.min(1,(-.91-z)/.89)));
     // Double-bubble roof ribs and short rear-deck transition.
     for(const ridgeX of [-.235,.235]){
       for(let segment=0;segment<8;segment++){

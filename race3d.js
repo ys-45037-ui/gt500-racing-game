@@ -305,7 +305,7 @@
     }
   }
   function cylinderX(data,cx,cy,cz,radius,width,color){
-    const col=parseHex(color),segments=12,x0=cx-width*.5,x1=cx+width*.5;
+    const col=parseHex(color),segments=32,x0=cx-width*.5,x1=cx+width*.5;
     const left=[],right=[];
     for(let i=0;i<segments;i++){
       const a=i*Math.PI*2/segments,y=cy+Math.cos(a)*radius,z=cz+Math.sin(a)*radius;
@@ -315,6 +315,19 @@
       const j=(i+1)%segments;pushQuad(data,left[i],right[i],right[j],left[j],col);
       pushTriangle(data,[x0,cy,cz],left[j],left[i],col);
       pushTriangle(data,[x1,cy,cz],right[i],right[j],col);
+    }
+  }
+  function cylinderZ(data,cx,cy,cz,radius,depth,color){
+    const col=parseHex(color),segments=32,z0=cz-depth*.5,z1=cz+depth*.5,front=[],back=[];
+    for(let i=0;i<segments;i++){
+      const a=i*Math.PI*2/segments,x=cx+Math.cos(a)*radius,y=cy+Math.sin(a)*radius;
+      front.push([x,y,z1]);back.push([x,y,z0]);
+    }
+    for(let i=0;i<segments;i++){
+      const j=(i+1)%segments;
+      pushQuad(data,back[i],back[j],front[j],front[i],col);
+      pushTriangle(data,[cx,cy,z0],back[j],back[i],col);
+      pushTriangle(data,[cx,cy,z1],front[i],front[j],col);
     }
   }
   function wheelSpokes(data,cx,cy,cz){
@@ -985,14 +998,18 @@
     boxData(d,[0,.925,.54],[.62,.012,.13],'#173847');
     boxData(d,[0,.70,.34],[.56,.10,.55],dark);
     // Steering column and a thick, three-spoke racing wheel.
-    cylinderX(d,0,1.015,.18,.075,.12,metal);
+    cylinderZ(d,0,1.015,.18,.075,.16,metal);
     const wheelY=1.12,wheelZ=.34;
-    cylinderX(d,0,wheelY,wheelZ,.255,.085,dark);
-    cylinderX(d,0,wheelY,wheelZ,.205,.092,carbon);
-    boxData(d,[0,wheelY,wheelZ+.205],[.075,.27,.055],dark);
-    boxData(d,[0,wheelY,wheelZ-.205],[.075,.25,.055],dark);
-    boxData(d,[0,wheelY,wheelZ],[.20,.075,.055],accent);
-    boxData(d,[0,wheelY,wheelZ+.012],[.115,.09,.065],metal);
+    // A driver-facing circular steering wheel (axis along the car's longitudinal direction).
+    cylinderZ(d,0,wheelY,wheelZ,.255,.085,dark);
+    cylinderZ(d,0,wheelY,wheelZ,.211,.092,carbon);
+    // Three-spoke hub, top index stripe and tactile thumb grips.
+    boxData(d,[0,wheelY-.115,wheelZ+.055],[.072,.19,.048],dark);
+    boxData(d,[-.125,wheelY+.035,wheelZ+.055],[.19,.065,.048],dark);
+    boxData(d,[.125,wheelY+.035,wheelZ+.055],[.19,.065,.048],dark);
+    boxData(d,[0,wheelY+.215,wheelZ+.060],[.055,.045,.045],accent);
+    cylinderZ(d,0,wheelY,wheelZ+.066,.062,.025,metal);
+    boxData(d,[0,wheelY,wheelZ+.083],[.10,.075,.018],accent);
     // Paddle shifters, stalks and switch panels.
     for(const side of [-1,1]){
       boxData(d,[side*.36,1.08,.35],[.035,.27,.06],metal);

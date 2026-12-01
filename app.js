@@ -255,7 +255,7 @@ async function startRace(fromOnline){
     window.GT500Telemetry?.reset();
     $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
     requestAnimationFrame(loop);
-    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
     console.error('3D course load failed; no lower-detail fallback will be used',e);
@@ -292,7 +292,7 @@ function startRace2DFallback(fromOnline,reason){
   previousRacePosition=null;
   $('race-note').textContent=(mode==='timeattack'?'TIME ATTACK：':'')+'WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);
-  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
 }
 function endRace(message='レースを終了しました。'){
   if(!game)return;
@@ -495,11 +495,22 @@ function checkRaceFinishPhase(now){
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
 $('pause-race').addEventListener('click',()=>{
+  if(!game||!game.raceActive||game.finished)return;
   paused=!paused;
   $('pause-race').textContent=paused?'再開':'一時停止';
-  if(paused)window.GT500Sound?.pause?.();
-  else if(game){
-    game.last=performance.now();
+  if(paused){
+    game.pauseStartedAt=performance.now();
+    clearRaceInputs();
+    window.GT500Sound?.pause?.();
+  }else{
+    const now=performance.now();
+    if(Number.isFinite(game.pauseStartedAt)){
+      const pausedFor=Math.max(0,now-game.pauseStartedAt);
+      game.started+=pausedFor;
+      if(Number.isFinite(game.finishPhaseStartedAt))game.finishPhaseStartedAt+=pausedFor;
+      game.pauseStartedAt=null;
+    }
+    game.last=now;
     window.GT500Sound?.resume?.().then(syncSoundButton).catch(error=>console.warn('Audio resume was blocked:',error));
     requestAnimationFrame(loop);
   }
@@ -510,7 +521,11 @@ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 function clearRaceInputs(){keys.clear();touchInput={left:false,right:false,gas:false,brake:false};}
 function pauseWhenUnfocused(){
   clearRaceInputs();
-  if(game&&!paused){paused=true;$('pause-race').textContent='再開';}
+  if(game&&!paused){
+    paused=true;
+    $('pause-race').textContent='再開';
+    if(game.raceActive)game.pauseStartedAt=performance.now();
+  }
   if(game)game.last=performance.now();
   window.GT500Sound?.pause?.();
 }

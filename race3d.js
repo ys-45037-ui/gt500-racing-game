@@ -123,7 +123,7 @@
     cache.set(id,c);currentCourse=c;uploadCourse();return c;
   }
   function buildRoadOverlay(course){
-    const pts=course.path,n=pts.length,halfWidth=course.width*.42,lift=.48;
+    const pts=course.path,n=pts.length,halfWidth=course.width*(course.id==='motegi'?.49:.42),lift=course.id==='motegi'?.85:.48;
     const data=[],color=[.27,.29,.31,1];
     const edges=pts.map((p,i)=>{
       const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
@@ -210,8 +210,12 @@
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     // Draw a dedicated asphalt ribbon along the racing centerline so terrain cannot hide the road.
     if(currentCourse.roadOverlay){
+      // At Motegi's start straight, scenery geometry intrudes into the asphalt ribbon.
+      // Draw only this course's road overlay above intersecting scenery so the racing surface stays visible.
+      if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
+      if(currentCourse.id==='motegi')gl.enable(gl.DEPTH_TEST);
     }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}

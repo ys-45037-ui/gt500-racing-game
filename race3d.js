@@ -1734,6 +1734,33 @@
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
   }
+  async function fetchCourseAsset(url,label,decode,attempts=3){
+    let lastError=null;
+    for(let attempt=1;attempt<=attempts;attempt++){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),30000);
+      try{
+        const requestUrl=new URL(url,document.baseURI);
+        if(attempt>1)requestUrl.searchParams.set('_retry',String(Date.now())+'-'+attempt);
+        const response=await fetch(requestUrl.href,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+        if(!response.ok){
+          const error=new Error(`${label}の取得に失敗しました (HTTP ${response.status})`);
+          error.retryable=response.status===408||response.status===425||response.status===429||response.status>=500;
+          throw error;
+        }
+        const bytes=await response.arrayBuffer();
+        if(!bytes.byteLength)throw new Error(`${label}が空のデータでした。`);
+        return decode(bytes,response);
+      }catch(error){
+        lastError=error;
+        const retryable=error.name==='AbortError'||error instanceof TypeError||error.retryable===true;
+        if(!retryable||attempt===attempts)break;
+        await new Promise(resolve=>setTimeout(resolve,350*attempt));
+      }finally{clearTimeout(timeout);}
+    }
+    if(lastError?.name==='AbortError')throw new Error(`${label}の読み込みがタイムアウトしました。通信状態を確認して再試行してください。`);
+    throw new Error(lastError?.message||`${label}を読み込めませんでした。`);
+  }
   async function loadCourse(trackId) {
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
@@ -1743,17 +1770,28 @@
     }
     if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
     const id=COURSE_IDS[trackId] || trackId;
+    if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
     if(cache.has(id)){currentCourse=cache.get(id);uploadCourse();return currentCourse;}
-    const [meshResp,pathResp]=await Promise.all([
-      fetch(`${id}_mesh.bin`), fetch('race_paths.json')
+    const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
+    const [meshBytes,pathBytes]=await Promise.all([
+      fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
+      fetchCourseAsset(pathUrl,'3D走行ライン',bytes=>{
+        let parsed;
+        try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+        catch{throw new Error('走行ラインJSONの形式が正しくありません。');}
+        return parsed;
+      })
     ]);
-    if(!meshResp.ok) throw new Error(`${id}の3Dコースメッシュを読み込めません (${meshResp.status})`);
-    if(!pathResp.ok) throw new Error(`3D走行ラインを読み込めません (${pathResp.status})`);
-    const [meshBytes,pathData]=await Promise.all([meshResp.arrayBuffer(),pathResp.json()]);
-    const path=pathData.courses[id]; if(!path || path.length<100) throw new Error(`${id}の走行ラインデータがありません。`);
+    if(meshBytes.byteLength<28*1000||meshBytes.byteLength%28!==0)
+      throw new Error(`${id}の3Dメッシュデータが不完全です（${meshBytes.byteLength.toLocaleString()} bytes）。再読み込みしてください。`);
+    const path=pathBytes?.courses?.[id];
+    if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
+      throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
     const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id]};
-    if(!Number.isInteger(c.vertexCount)) throw new Error('3Dメッシュのデータ形式が不正です。');
-    cache.set(id,c);currentCourse=c;uploadCourse();return c;
+    cache.set(id,c);currentCourse=c;
+    try{uploadCourse();}
+    catch(error){cache.delete(id);currentCourse=null;throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);}
+    return currentCourse;
   }
   // Rendering-only LOD: preserve the full precision path for physics, but cap
   // decorative mesh density so lower-memory Chromebooks can upload the course.

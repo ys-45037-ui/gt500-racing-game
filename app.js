@@ -307,7 +307,7 @@ function updateAI(dt){
       if(!Number.isFinite(a.lane))a.lane=0;
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
       a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(nearest&&nearestGap<40?1.5:.65));
-      target=Math.max(39,target);
+      target=Math.max(26,Math.min(93,target));
       // Keep the staggered starting grid compact and avoid launching into the car ahead.
       if(nearest&&nearestGap<14)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
       a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?4.0:1.35));

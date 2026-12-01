@@ -1584,13 +1584,13 @@
     // Hood image follows the upper skin of the bonnet, not a separate flat plane.
     const hoodAt=(point,halfWidth)=>{
       const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
-      const zT=clamp01((2.44-point[2])/(2.44-2.10));
+      const zT=clamp01((2.44-point[2])/(2.44-2.13));
       return [hoodUV[0]+(hoodUV[2]-hoodUV[0])*xT,
         hoodUV[1]+(hoodUV[3]-hoodUV[1])*zT];
     };
     for(let i=0;i<bodyRings.length-1;i++){
       const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
-      if(z<2.10||z>2.44)continue;
+      if(z<2.13||z>2.44)continue;
       for(let k=16;k<20;k++){
         const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
           c=bodyRings[i+1][next],d=bodyRings[i][next];
@@ -1601,7 +1601,7 @@
     // Roof graphic sits on the canopy roof geometry; glazing remains separate.
     const roofAt=(point,halfWidth)=>{
       const xT=clamp01((point[0]/Math.max(.001,halfWidth)+1)*.5);
-      const zT=clamp01((.43-point[2])/(.43+.55));
+      const zT=clamp01((.43-point[2])/(.43+.59));
       return [roofUV[0]+(roofUV[2]-roofUV[0])*xT,
         roofUV[1]+(roofUV[3]-roofUV[1])*zT];
     };
@@ -1619,7 +1619,7 @@
     }
     for(let i=0;i<canopyRings.length-1;i++){
       const z=(canopyRings[i][16][2]+canopyRings[i+1][16][2])*.5;
-      if(z<-.55||z>.43)continue;
+      if(z<-.59||z>.43)continue;
       const halfA=Math.abs(canopyRings[i][16][0]),halfB=Math.abs(canopyRings[i+1][16][0]);
       for(let k=16;k<20;k++){
         const next=k+1,a=canopyRings[i][k],b=canopyRings[i+1][k],
@@ -1696,7 +1696,7 @@
       point[1]+=.006;
       return point;
     };
-    const zStart=1.08,zEnd=2.08,steps=8;
+    const zStart=1.08,zEnd=2.12,steps=8;
     for(let i=0;i<steps;i++){
       const z0=zStart+(zEnd-zStart)*i/steps,z1=zStart+(zEnd-zStart)*(i+1)/steps;
       for(const band of bands){

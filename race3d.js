@@ -2634,24 +2634,27 @@
     }
     let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
-      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.205,yMax=.875,zMin=-2.34,zMax=2.34;
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.17,zMin=-2.40,zMax=2.47;
       sideLivery=[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
         for(let row=0;row<rows;row++){
-          const y=yMin+(yMax-yMin)*row/(rows-1);
           for(let col=0;col<cols;col++){
             const z=zMin+(zMax-zMin)*col/(cols-1);
+            // Follow the local body height so the decal reaches the shoulder without
+            // floating above the short nose or clipping into the roof line.
+            const profile=bodyProfileAt(z);
+            const yMax=Math.max(yMin+.20,profile.top-.035);
+            const y=yMin+(yMax-yMin)*row/(rows-1);
             const surface=sideSkinX(z,y),epsilon=.003;
             const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
             const dxDz=(sideSkinX(z+epsilon,y)-sideSkinX(z-epsilon,y))/(2*epsilon);
-            // Offset along the true outward surface normal instead of only along X.
-            // This keeps the artwork outside the rolled shoulder and avoids it sinking
-            // into the body where the side panel curves toward the roof.
+            // Offset along the true outward surface normal so the enlarged artwork
+            // stays visibly on the outside of the rolled fender and shoulder.
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            const offset=.052;
+            const offset=.064;
             points[cursor++]=side*surface+nx*offset;
             points[cursor++]=y+ny*offset;
             points[cursor++]=z+nz*offset;
@@ -2664,8 +2667,8 @@
         for(let row=0;row<rowCount;row++){
           const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
           for(let col=0;col<colCount;col++){
-            const x=(col/(colCount-1)*2-1)*profile.tw*.44;
-            points[cursor++]=x;points[cursor++]=profile.top+.024;points[cursor++]=z;
+            const x=(col/(colCount-1)*2-1)*profile.tw*.48;
+            points[cursor++]=x;points[cursor++]=profile.top+.048;points[cursor++]=z;
           }
         }
         return points;
@@ -3380,8 +3383,8 @@
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
         drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
-        drawLiveryPanel([[-.50,.66,2.462],[.50,.66,2.462],[.50,.39,2.462],[-.50,.39,2.462]],crop(15,378,245,440));
-        drawLiveryPanel([[.62,.64,-2.422],[-.62,.64,-2.422],[-.62,.40,-2.422],[.62,.40,-2.422]],crop(263,378,585,440));
+        drawLiveryPanel([[-.70,.76,2.462],[.70,.76,2.462],[.70,.29,2.462],[-.70,.29,2.462]],crop(15,378,245,440));
+        drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];

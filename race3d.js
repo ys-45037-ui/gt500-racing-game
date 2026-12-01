@@ -2687,7 +2687,8 @@
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            const offset=isNissan ? .085 : .072;
+            // Keep the livery skin close to the body: the previous 72–85 mm lift made decals visibly float.
+            const offset=.012;
             points[cursor++]=side*surface+nx*offset;
             points[cursor++]=y+ny*offset;
             points[cursor++]=z+nz*offset;
@@ -2708,7 +2709,8 @@
           const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
           for(let col=0;col<colCount;col++){
             const x=(col/(colCount-1)*2-1)*profile.tw*.49;
-            points[cursor++]=x;points[cursor++]=profile.top+.060;points[cursor++]=z;
+            // A 12 mm paint-skin lift prevents z-fighting without creating a detached roof/hood sticker.
+            points[cursor++]=x;points[cursor++]=profile.top+.012;points[cursor++]=z;
           }
         }
         return points;
@@ -3443,7 +3445,7 @@
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg'
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202'
+    const asset=isNissan?assetPath+'?v=nissan-side-skin-uv-alignment-20261202'
       :isHonda?assetPath+'?v=honda-civic-16-outer-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
@@ -3576,8 +3578,8 @@
           const upperAtlasX=(no==='12'||no==='24')?600:0;
           const upperAtlasY=({ '03':1216, '12':1376, '23':1536, '24':1696 })[no]||1216;
           const upperSideUV=[
-            upperAtlasX/1200,1-(upperAtlasY+160)/1856,
-            (upperAtlasX+600)/1200,1-upperAtlasY/1856
+            upperAtlasX/1200,1-(upperAtlasY+160)/2496,
+            (upperAtlasX+600)/1200,1-upperAtlasY/2496
           ];
           drawLiverySide(mesh.nissanUpperSideLivery[0],upperSideUV,true);
           drawLiverySide(mesh.nissanUpperSideLivery[1],upperSideUV,false);

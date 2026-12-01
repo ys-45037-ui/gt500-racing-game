@@ -12,7 +12,7 @@
   const VERT = `
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
-    varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     void main(){ vec4 world=uModel*vec4(aPosition,1.0);
       float hi=max(aColor.r,max(aColor.g,aColor.b));
       float lo=min(aColor.r,min(aColor.g,aColor.b));
@@ -21,14 +21,24 @@
       // Raise neutral mid-dark asphalt slightly to prevent nearby terrain/scenery z-fighting.
       if(chroma<0.105 && luminance>0.105 && luminance<0.48) world.y+=0.10;
       vec4 view=uView*world;
-      vViewPosition=view.xyz; vNormal=normalize(mat3(uView*uModel)*aNormal);
+      vViewPosition=view.xyz; vWorldPosition=world.xyz; vNormal=normalize(mat3(uView*uModel)*aNormal);
       vColor=aColor; gl_Position=uProjection*view; }
   `;
   const FRAG = `
     precision mediump float;
     uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
-    varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
+    float hash21(vec2 p){
+      p=fract(p*vec2(123.34,456.21));
+      p+=dot(p,p+45.32);
+      return fract(p.x*p.y);
+    }
+    float noise21(vec2 p){
+      vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+      return mix(mix(hash21(i),hash21(i+vec2(1.0,0.0)),f.x),
+                 mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x),f.y);
+    }
     float srgbChannelToLinear(float c){
       return c <= 0.04045 ? c/12.92 : pow((c+0.055)/1.055,2.4);
     }
@@ -45,7 +55,16 @@
       float hi=max(vColor.r,max(vColor.g,vColor.b));
       float lo=min(vColor.r,min(vColor.g,vColor.b));
       float chroma=hi-lo;
+      float luminance=(vColor.r+vColor.g+vColor.b)/3.0;
+      // Spatially stable micro-grain gives asphalt a less synthetic, uniformly flat finish.
+      float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
+      float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)*(1.0-smoothstep(0.48,0.72,luminance));
+      float fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
+      float broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
+      albedo*=1.0+(fineGrain*0.045+broadGrain*0.055)*asphaltMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
+      float glassLike=(1.0-smoothstep(0.02,0.22,chroma))*(1.0-smoothstep(0.10,0.24,luminance));
+      roughness=mix(roughness,0.13,glassLike*0.55);
       float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
       vec3 h=normalize(l+v);
       float ndh=max(dot(n,h),0.0), vdh=max(dot(v,h),0.0);
@@ -62,7 +81,12 @@
       float hemi=clamp(n.y*0.5+0.5,0.0,1.0);
       vec3 ambient=mix(ground,sky,hemi)*diffuseColor*0.72;
       vec3 direct=(diffuseColor/3.14159265+specular)*vec3(4.0,3.82,3.55)*ndl;
-      vec3 color=ambient+direct;
+      // Analytic environment reflection approximates broad sky reflections on polished GT bodywork.
+      vec3 reflectedDirection=reflect(-v,n);
+      float reflectionHeight=clamp(reflectedDirection.y*0.5+0.5,0.0,1.0);
+      vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),reflectionHeight);
+      vec3 environmentSpecular=environmentTint*F*(0.18+0.48*(1.0-roughness));
+      vec3 color=ambient+direct+environmentSpecular;
       float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
       float whiteLamp=step(0.78,hi)*step(0.72,lo);
       color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;
@@ -206,8 +230,8 @@
     data.push(a[0],a[1],a[2],n[0],n[1],n[2],...color,b[0],b[1],b[2],n[0],n[1],n[2],...color,c[0],c[1],c[2],n[0],n[1],n[2],...color);
   }
   function sectionShell(data,sections,color){
-    // Dense Catmull-Rom interpolation between body stations creates continuous GT-style
-    // bonnet, roof and rear-quarter curvature while retaining the original dimensions.
+    // Dense Catmull-Rom body stations and interpolated vertex normals produce
+    // continuous fender, bonnet, roof and rear-quarter surfaces without faceted bands.
     const values=sections.map(s=>[s.w,s.bottom,s.shoulder,s.tw,s.top,s.z]);
     const sample=(p0,p1,p2,p3,t)=>{
       const t2=t*t,t3=t2*t;
@@ -216,8 +240,7 @@
     const dense=[];
     for(let i=0;i<values.length-1;i++){
       const p0=values[Math.max(0,i-1)],p1=values[i],p2=values[i+1],p3=values[Math.min(values.length-1,i+2)];
-      const steps=7;
-      for(let j=0;j<steps;j++)dense.push(sample(p0,p1,p2,p3,j/steps));
+      for(let j=0;j<9;j++)dense.push(sample(p0,p1,p2,p3,j/9));
     }
     dense.push(values[values.length-1]);
     const rings=dense.map(v=>{
@@ -229,10 +252,28 @@
         [-w*.5*.82,shoulder+(top-shoulder)*.56,z],[-w*.5,shoulder,z]
       ];
     });
+    const normals=rings.map((ring,i)=>ring.map((point,k)=>{
+      const before=rings[Math.max(0,i-1)][k],after=rings[Math.min(rings.length-1,i+1)][k];
+      const aroundA=ring[(k+7)%8],aroundB=ring[(k+1)%8];
+      const along=[after[0]-before[0],after[1]-before[1],after[2]-before[2]];
+      const around=[aroundB[0]-aroundA[0],aroundB[1]-aroundA[1],aroundB[2]-aroundA[2]];
+      let n=[along[1]*around[2]-along[2]*around[1],along[2]*around[0]-along[0]*around[2],along[0]*around[1]-along[1]*around[0]];
+      const len=Math.hypot(...n)||1;
+      return n.map(v=>v/len);
+    }));
+    const emit=(i,k)=>{
+      const p=rings[i][k],n=normals[i][k];
+      data.push(p[0],p[1],p[2],n[0],n[1],n[2],...color);
+    };
     for(let i=0;i<rings.length-1;i++)for(let k=0;k<8;k++){
-      const n=(k+1)%8;pushQuad(data,rings[i][k],rings[i+1][k],rings[i+1][n],rings[i][n],color);
+      const next=(k+1)%8;
+      emit(i,k);emit(i+1,k);emit(i+1,next);
+      emit(i,k);emit(i+1,next);emit(i,next);
     }
-    for(let k=1;k<7;k++){pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);}
+    for(let k=1;k<7;k++){
+      pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);
+      pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);
+    }
   }
   function cylinderX(data,cx,cy,cz,radius,width,color){
     const col=parseHex(color),segments=12,x0=cx-width*.5,x1=cx+width*.5;

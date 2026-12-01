@@ -486,17 +486,17 @@
       pushTriangle(data,[cx,cy,z1],front[i],front[j],col);
     }
   }
-  function wheelSpokes(data,cx,cy,cz){
+  function wheelSpokes(data,cx,cy,cz,rimColor='#c5cdd0'){
     for(const side of [-1,1]){
       const x=cx+side*.194;
       for(let i=0;i<10;i++){
         const a=i*Math.PI*2/10,half=.035;
         const point=(r,t)=>[x,cy+Math.sin(t)*r,cz+Math.cos(t)*r];
         const p1=point(.045,a-half),p2=point(.178,a-half*.58),p3=point(.178,a+half*.58),p4=point(.045,a+half);
-        if(side>0)pushQuad(data,p1,p2,p3,p4,parseHex('#c5cdd0'));
-        else pushQuad(data,p4,p3,p2,p1,parseHex('#c5cdd0'));
+        if(side>0)pushQuad(data,p1,p2,p3,p4,parseHex(rimColor));
+        else pushQuad(data,p4,p3,p2,p1,parseHex(rimColor));
       }
-      cylinderX(data,cx,cy,cz,.058,.405,'#dbe0df');
+      cylinderX(data,cx,cy,cz,.058,.405,rimColor);
     }
   }
   function buildTrackDetails(course){
@@ -1267,11 +1267,11 @@
     }
   }
   function getWheelBuffer(car){
-    // Wheel, rotor and spoke geometry is identical across the grid; keep one GPU copy.
-    const key='shared-gt500-wheel';
+    // Share tyre and brake geometry while allowing a team-specific rim finish.
+    const rimColor=car?.wheelColor||'#c5cdd0';
+    const key='gt500-wheel-'+String(rimColor).toLowerCase();
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
-    // Slick tyre carcass, stepped sidewall, metallic barrel, brake disc and ten-spoke rim.
     cylinderX(d,0,0,0,.405,.34,'#080c10');
     cylinderX(d,0,0,0,.375,.346,'#151b20');
     cylinderX(d,0,0,0,.295,.355,'#252e35');
@@ -1284,10 +1284,10 @@
       const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
       cylinderX(d,side*.187,hy,hz,.010,.012,'#20292e');
     }
-    cylinderX(d,0,0,0,.195,.37,'#aeb8bd');
+    cylinderX(d,0,0,0,.195,.37,rimColor);
     cylinderX(d,0,0,0,.105,.385,'#5a6871');
     wheelSidewall(d,-1);wheelSidewall(d,1);
-    wheelSpokes(d,0,0,0);
+    wheelSpokes(d,0,0,0,rimColor);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};wheelBuffers.set(key,result);return result;
@@ -1797,7 +1797,7 @@
       // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
       // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
       const bodyLuma=parseHex(car.color||'#d8d8d8').slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
-      const logoInk=bodyLuma>.48?'#111820':'#f7f7f2';
+      const logoInk=car.logoColor||(bodyLuma>.48?'#111820':'#f7f7f2');
       const logoKeyline=bodyLuma>.48?'#f7f7f2':'#111820';
       // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
       sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
@@ -1966,7 +1966,7 @@
       }
     }
     // The hood and roof carry a layered team mark plus realistic technical labels.
-    surfaceTopText(0,1.48,String(car.logo||''),.042,primaryInk,1.08);
+    surfaceTopText(0,1.48,String(car.logo||''),.042,car.logoColor||primaryInk,1.08);
     surfaceTopText(0,2.02,manufacturerMark,.024,decalLight,.58);
     // Windshield banner follows the actual rake of each car's laminated front screen.
     const windshieldWord=(label,scale,color,maxWidth=.82,centerZ=.69)=>{

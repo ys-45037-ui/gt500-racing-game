@@ -1740,8 +1740,11 @@
       {z:-.35,w:1.12,tw:.91,bottom:.71,shoulder:.84,top:1.23},
       {z:-.91,w:1.18,tw:.80,bottom:.68,shoulder:.79,top:.99}
     ];
-    sectionShell(data,bodySections,body);
-    sectionShell(data,canopySections,glass);
+    // The six Supra liveries use the atlas-mapped image shell as the actual
+    // exterior body. Do not create the former solid body/canopy underneath it:
+    // that duplicate shell was the source of sticker/body depth conflicts.
+    // Structural parts (glass apertures, frames, splitter, diffuser and wing)
+    // remain in this support mesh and are rendered over the image-built shell.
     const bodyRings=createLiveryShellRings(bodySections);
     const canopyRings=createLiveryShellRings(canopySections);
     addSupraBonnetContinuation(data,bodyRings,car);
@@ -3148,9 +3151,12 @@
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0) {
     const baseY=y+extraHeight;
     drawVehicleShadow(x,baseY,z,yaw);
-    const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    const mesh=getCarBuffer(car);
+    // Draw the image-assembled outer shell first; structural geometry is then
+    // layered over it. Supra support buffers contain glass, trim, lights and aero.
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
 
@@ -3219,10 +3225,11 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
-    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    // Slight depth bias resolves equal-depth precision without turning decals into floating plates.
+    // This is now the visible exterior skin, not a decal pass over a solid body.
+    // Write depth so later glass frames, lights and aero parts layer correctly.
+    gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
-    gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+    gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
     const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
       roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
     const mesh=getCarBuffer(car);
@@ -3253,9 +3260,10 @@
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
-    const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    const mesh=getCarBuffer(car);
     drawCarLiveryDecals(car,p,yaw);
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
@@ -3673,10 +3681,10 @@
       const baseY=.097;
       drawVehicleShadow(0,.027,0,yaw);
       const mesh=getCarBuffer(car);
+      drawCarLiveryDecals(car,[0,baseY,0],yaw);
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-      drawCarLiveryDecals(car,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);

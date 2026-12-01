@@ -1618,24 +1618,20 @@
       flank(side,-.62,1.90,.55,.78,flankColors[1]);
       boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
       vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
-      // Raised high-contrast team-logo plaque: enamel edge, dark inset and separate sponsor line.
-      boxData(data,[side*1.004,.72,-.14],[.035,.53,1.92],car.accent||'#cbd2d4');
-      boxData(data,[side*1.026,.72,-.14],[.018,.48,1.87],'#10171e');
-      boxData(data,[side*1.039,.965,-.14],[.012,.018,1.78],car.tertiary||'#d8dedc');
-      boxData(data,[side*1.039,.475,-.14],[.012,.018,1.78],car.accent||'#cbd2d4');
-      // Team initials are set in a dedicated enamel square; the full wordmark stays large and legible.
-      const badgeInk=(parseHex(car.accent||'#d6dce0').slice(0,3).reduce((v,c,i)=>v+c*[.299,.587,.114][i],0)>.58)?'#111820':'#ffffff';
-      const monogram=String(car.logo||car.sponsor||'T').replace(/[^A-Z0-9]/gi,'').slice(0,1).toUpperCase()||'T';
-      boxData(data,[side*1.041,.72,.575],[.014,.34,.29],car.accent||'#cbd2d4');
-      vehicleSideText(data,side,.72,.575,monogram,.050,badgeInk,.23,1.052);
-      vehicleSideText(data,side,.785,-.235,String(car.logo||''),.044,'#f5f6f2',1.30,1.052);
-      vehicleSideText(data,side,.545,-.235,String(car.sponsor||''),.027,'#c8d2d6',1.44,1.052);
+      // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
+      // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
+      const flankLuma=flankColors[1]?parseHex(flankColors[1]).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0):.35;
+      const logoInk=flankLuma>.48?'#111820':'#f7f7f2';
+      const logoKeyline=flankLuma>.48?'#f7f7f2':'#111820';
+      vehicleSideText(data,side,.718,-.222,String(car.logo||''),.034,logoKeyline,1.02,.990);
+      vehicleSideText(data,side,.726,-.214,String(car.logo||''),.034,logoInk,1.02,.999);
+      vehicleSideText(data,side,.605,-.205,String(car.sponsor||''),.018,logoInk,1.02,.999);
       boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
-    // A second, larger team wordmark sits on a clean contrasting hood panel for overhead visibility.
-    boxData(data,[0,1.005,1.49],[1.54,.018,.36],'#10171e');
-    vehicleTopText(data,0,1.018,1.49,String(car.logo||''),.043,'#f5f6f2',1.38);
+    // Floating-free hood wordmark: sit just above the painted surface with a small dark keyline.
+    vehicleTopText(data,0,1.074,1.505,String(car.logo||''),.034,'#111820',1.12);
+    vehicleTopText(data,0,1.080,1.495,String(car.logo||''),.034,'#f7f7f2',1.12);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.

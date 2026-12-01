@@ -362,11 +362,7 @@ function drawCockpitOverlay(enabled,player){
   ctx.fillStyle=gradient(0,h*.76,0,h,[[0,'#26323a'],[.3,'#151d24'],[1,'#070b10']]);
   ctx.beginPath();ctx.moveTo(0,h*.91);ctx.lineTo(w*.14,h*.805);ctx.quadraticCurveTo(w*.5,h*.745,w*.86,h*.805);ctx.lineTo(w,h*.91);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
   ctx.strokeStyle='#65737a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(w*.13,h*.806);ctx.quadraticCurveTo(w*.5,h*.745,w*.87,h*.806);ctx.stroke();
-  const screenW=w*.17,screenH=h*.055,sx=w*.5-screenW*.5,sy=h*.795;
-  ctx.fillStyle='#050a0e';ctx.strokeStyle='#71838b';ctx.lineWidth=2;
-  ctx.beginPath();ctx.roundRect(sx,sy,screenW,screenH,7);ctx.fill();ctx.stroke();
-  const kmh=Math.round((player?.speed||0)*3.6),gear=Math.max(1,Math.min(6,Math.floor(kmh/55)+1));
-  ctx.fillStyle='#86f1dc';ctx.font='700 '+Math.max(13,h*.026)+'px monospace';ctx.textAlign='center';ctx.fillText(String(kmh)+' km/h  G'+gear,w*.5,sy+screenH*.65);
+  // Speed and gear are shown in the separate upper-left HUD, never over the steering wheel.
   const cx=w*.5,cy=h*.91,r=h*.135,steerAngle=Math.max(-.7,Math.min(.7,(player?.yawRate||0)*1.8));
   ctx.save();ctx.translate(cx,cy);ctx.rotate(steerAngle);
   ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.lineWidth=h*.025;ctx.strokeStyle='#05080b';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.restore();
@@ -378,7 +374,13 @@ function drawCockpitOverlay(enabled,player){
   ctx.beginPath();ctx.moveTo(-r*.86,-r*.15);ctx.lineTo(-r*.66,-r*.37);ctx.stroke();
   ctx.beginPath();ctx.moveTo(r*.86,-r*.15);ctx.lineTo(r*.66,-r*.37);ctx.stroke();
   ctx.restore();
-  ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('GT500  /  DRIVER VIEW',w*.035,h*.075);
+  ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('DRIVER VIEW',w*.035,h*.075);
+}
+function updateRaceTelemetry(kmh,gear,rpmRatio){
+  $('hud-speed-value').textContent=kmh;
+  $('hud-gear-value').textContent=gear;
+  $('hud-rpm-fill').style.width=(12+rpmRatio*88)+'%';
+  $('hud-rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
 }
 function drawRace(){
   if(game?.is3d){
@@ -396,6 +398,7 @@ function drawRace(){
     const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
     $('gear-value').textContent=gear;
     $('rpm-fill').style.width=`${(12+rpmRatio*88)}%`;
+    updateRaceTelemetry(kmh,gear,rpmRatio);
     $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
     drawTrackMiniMap();
     return;
@@ -412,7 +415,7 @@ function drawRace(){
   ctx.restore();
   // Small track minimap indicator.
   const pos=sampleAt(game.track,p.progress);ctx.save();ctx.fillStyle='#14202b';ctx.fillRect(14,14,190,115);ctx.globalAlpha=.8;ctx.translate(20,20);ctx.scale(.14,.14);const miniPts=game.track.points.map(([x,y])=>[x*1200,y*720]);ctx.beginPath();miniPts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#899a8d';ctx.lineWidth=24;ctx.stroke();ctx.fillStyle='#ff514d';ctx.beginPath();ctx.arc(pos.x,pos.y,17,0,Math.PI*2);ctx.fill();ctx.restore();
-  const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length,kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;drawTrackMiniMap();
+  const place=1+game.ai.filter(a=>a.lap>p.lap||(a.lap===p.lap&&a.progress>p.progress)).length,kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55);drawTrackMiniMap();
 }
 let lastBroadcast=0;
 function loop(now){

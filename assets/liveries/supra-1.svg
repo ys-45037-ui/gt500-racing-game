@@ -70,4 +70,13 @@
   <path d="M38 970 170 810 194 830 98 984Z M462 970 330 810 306 830 402 984Z" fill="#f5f3ed" opacity=".85"/>
   <path d="M548 970 680 810 704 830 608 984Z M986 970 854 810 830 830 926 984Z" fill="#f5f3ed" opacity=".85"/>
  </g>
+
+ <!-- Keep regulation number boards crisp above the supplementary edge graphics. -->
+ <g>
+  <rect x="32" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#111923" stroke-width="8"/>
+  <text x="84" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">1</text>
+  <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#111923" stroke-width="8"/>
+  <text x="940" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">1</text>
+  <text x="865" y="420" font-family="Arial,sans-serif" font-size="54" font-weight="900" text-anchor="middle" fill="#fff">1</text>
+ </g>
 </svg>

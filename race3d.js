@@ -9,9 +9,12 @@
   let skyProgram, skyLoc, skyBuffer;
   let particleProgram, particleLoc, particleBuffer;
   const smokeParticles=[];
-  let smokeSpawnAccumulator=0;
+  let smokeSpawnAccumulator=0,smokeUploadAt=0,smokeVertexCount=0,smokeGpuAllocated=false;
+  const smokeUploadData=new Float32Array(150*6*9);
+  const SMOKE_CORNERS=[[-1,-1,0,0],[1,-1,1,0],[1,1,1,1],[-1,-1,0,0],[1,1,1,1],[-1,1,0,1]];
   const skidMarkSegments=[];
-  let skidMarkLast=[null,null],skidMarkBuffer=null;
+  let skidMarkLast=[null,null],skidMarkBuffer=null,skidMarkUploadAt=0,skidMarkVertexCount=0,skidMarkGpuAllocated=false;
+  const skidMarkUploadData=new Float32Array(1500*6*10);
   let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0;
 
   const VERT = `
@@ -261,8 +264,8 @@
       view:gl.getUniformLocation(particleProgram,'uView'),
       time:gl.getUniformLocation(particleProgram,'uTime')
     };
-    particleBuffer=gl.createBuffer();
-    skidMarkBuffer=gl.createBuffer();
+    particleBuffer=gl.createBuffer();smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
+    skidMarkBuffer=gl.createBuffer();skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
     skyProgram=gl.createProgram();
     gl.attachShader(skyProgram,compile(gl.VERTEX_SHADER,SKY_VERT));
     gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,SKY_FRAG));
@@ -1193,7 +1196,7 @@
   const wheelSpinPhases=new Map();
   const IDENTITY_MATRIX=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   let wheelFrameTime=0;
-  let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0;
+  let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0,showroomLastRender=0;
   let showroomGround=null,showroomPlatform=null;
   function wheelSidewall(data,side){
     const x=side*.174,segments=64;
@@ -1793,7 +1796,7 @@
     const path=pathBytes?.courses?.[id];
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
-    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id]};
+    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],aiCornerSpeeds:buildAICornerSpeedProfile(path)};
     cache.set(id,c);currentCourse=c;
     try{uploadCourse();}
     catch(error){cache.delete(id);currentCourse=null;throw new Error(`3DコースのGPU転送に失敗しました: ${error?.message||error}`);}
@@ -1889,24 +1892,59 @@
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
     return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};
   }
+  function buildAICornerSpeedProfile(path){
+    const n=path.length,profile=new Float32Array(n);
+    const sample=progress=>{
+      const p=((progress%1)+1)%1*n,i=Math.floor(p),t=p-i,a=path[i],b=path[(i+1)%n];
+      const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)||1;
+      return {pos:[a[0]+dx*t,a[1]+(b[1]-a[1])*t,a[2]+dz*t],yaw:Math.atan2(dx,dz)};
+    };
+    for(let i=0;i<n;i++){
+      const progress=i/n,here=sample(progress),mid=sample(progress+.007),far=sample(progress+.022);
+      const turn1=Math.abs(Math.atan2(Math.sin(mid.yaw-here.yaw),Math.cos(mid.yaw-here.yaw)));
+      const turn2=Math.abs(Math.atan2(Math.sin(far.yaw-mid.yaw),Math.cos(far.yaw-mid.yaw)));
+      const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
+      const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
+      const curvature=(turn1+turn2)/Math.max(12,d1+d2);
+      profile[i]=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+    }
+    return profile;
+  }
+  function aiCornerSpeedAt(progress){
+    const profile=currentCourse?.aiCornerSpeeds;
+    if(!profile?.length)return 70;
+    const p=((progress%1)+1)%1*profile.length,i=Math.floor(p),t=p-i;
+    return profile[i]+(profile[(i+1)%profile.length]-profile[i])*t;
+  }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
   }
-  function projectPosition(x,z) {
+  function projectPosition(x,z,hintProgress=null) {
     const pts=currentCourse.path,n=pts.length;
-    let bestDistance=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
-    for(let i=0;i<n;i++){
-      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
-      const len2=dx*dx+dz*dz||1;
-      const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
-      const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distance=Math.hypot(ex,ez);
-      if(distance<bestDistance){
-        const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
-        bestDistance=distance;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
+    let bestDistanceSq=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
+    const scan=(start,end)=>{
+      for(let step=start;step<=end;step++){
+        const i=(step+n)%n,a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
+        const len2=dx*dx+dz*dz||1;
+        const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
+        const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distanceSq=ex*ex+ez*ez;
+        if(distanceSq<bestDistanceSq){
+          const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
+          bestDistanceSq=distanceSq;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
+        }
       }
-    }
-    return {progress:bestProgress,lane:bestLane,distance:bestDistance,y:bestY,centerX:bestX,centerZ:bestZ};
+    };
+    if(Number.isFinite(hintProgress)){
+      const center=Math.floor((((hintProgress%1)+1)%1)*n),window=24;
+      scan(center-window,center+window);
+      // A generous recovery radius preserves correct projection after a spin, reset or large displacement.
+      const recoveryDistance=Math.max(55,currentCourse.width*5);
+      if(bestDistanceSq>recoveryDistance*recoveryDistance){
+        bestDistanceSq=Infinity;scan(0,n-1);
+      }
+    }else scan(0,n-1);
+    return {progress:bestProgress,lane:bestLane,distance:Math.sqrt(bestDistanceSq),y:bestY,centerX:bestX,centerZ:bestZ};
   }
   let vehicleShadowBuffer=null;
   function getVehicleShadowBuffer(){
@@ -1944,13 +1982,17 @@
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
-  function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0,spin=0,steer=0) {
-    const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight;
+  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){
+    const rightX=s.tangent[1],rightZ=-s.tangent[0];
+    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
+  }
+  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
+    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer);
   }
   function updateAndDrawSkidMarks(player,baseY,yaw,dt){
     const speed=Math.max(0,Number(player.speed)||0);
@@ -1993,19 +2035,30 @@
       const mark=skidMarkSegments[i];mark.life+=dt;
       if(mark.life>=mark.maxLife)skidMarkSegments.splice(i,1);
     }
-    while(skidMarkSegments.length>1500)skidMarkSegments.shift();
-    if(!skidMarkSegments.length)return;
-    const vertices=[];
-    for(const mark of skidMarkSegments){
-      const fade=1-mark.life/mark.maxLife,alpha=mark.alpha*fade;
-      for(const point of mark.vertices)vertices.push(point[0],point[1],point[2],0,1,0,.035,.040,.044,alpha);
+    if(skidMarkSegments.length>1500)skidMarkSegments.splice(0,skidMarkSegments.length-1500);
+    const uploadNow=performance.now();
+    if(!skidMarkSegments.length)skidMarkVertexCount=0;
+    else if(uploadNow-skidMarkUploadAt>=33||!skidMarkVertexCount){
+      let offset=0;
+      for(const mark of skidMarkSegments){
+        const fade=1-mark.life/mark.maxLife,alpha=mark.alpha*fade;
+        for(const point of mark.vertices){
+          skidMarkUploadData[offset++]=point[0];skidMarkUploadData[offset++]=point[1];skidMarkUploadData[offset++]=point[2];
+          skidMarkUploadData[offset++]=0;skidMarkUploadData[offset++]=1;skidMarkUploadData[offset++]=0;
+          skidMarkUploadData[offset++]=.035;skidMarkUploadData[offset++]=.040;skidMarkUploadData[offset++]=.044;skidMarkUploadData[offset++]=alpha;
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER,skidMarkBuffer);
+      if(!skidMarkGpuAllocated){gl.bufferData(gl.ARRAY_BUFFER,skidMarkUploadData.byteLength,gl.DYNAMIC_DRAW);skidMarkGpuAllocated=true;}
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,skidMarkUploadData.subarray(0,offset));
+      skidMarkVertexCount=offset/10;skidMarkUploadAt=uploadNow;
     }
+    if(!skidMarkVertexCount)return;
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,skidMarkBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
     bindInterleaved(skidMarkBuffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-    gl.drawArrays(gl.TRIANGLES,0,vertices.length/10);
+    gl.drawArrays(gl.TRIANGLES,0,skidMarkVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
   function emitRearTireParticles(player,baseY,yaw,dust){
@@ -2025,7 +2078,7 @@
         color:dust ? [.62,.54,.40] : [.76,.79,.80],alpha:dust ? .30 : .25
       });
     }
-    while(smokeParticles.length>150)smokeParticles.shift();
+    if(smokeParticles.length>150)smokeParticles.splice(0,smokeParticles.length-150);
   }
   function updateAndDrawSmoke(player,baseY,yaw,dt,view,projection){
     const speed=Math.max(0,Number(player.speed)||0);
@@ -2052,42 +2105,52 @@
       particle.vx*=Math.exp(-.35*dt);particle.vz*=Math.exp(-.35*dt);
       particle.vy+=.24*dt;
     }
-    if(!smokeParticles.length)return;
-    const eye=cameraSmooth?.eye||[0,0,-1],target=cameraSmooth?.target||[0,0,0];
-    let fx=target[0]-eye[0],fy=target[1]-eye[1],fz=target[2]-eye[2];
-    const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
-    let rx=-fz,ry=0,rz=fx;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
-    const ux=fy*rz-fz*ry,uy=fz*rx-fx*rz,uz=fx*ry-fy*rx;
-    const sorted=smokeParticles.slice().sort((a,b)=>{
-      const da=(a.x-eye[0])*(a.x-eye[0])+(a.y-eye[1])*(a.y-eye[1])+(a.z-eye[2])*(a.z-eye[2]);
-      const db=(b.x-eye[0])*(b.x-eye[0])+(b.y-eye[1])*(b.y-eye[1])+(b.z-eye[2])*(b.z-eye[2]);
-      return db-da;
-    });
-    const vertices=[];
-    for(const p of sorted){
-      const fade=1-p.life/p.maxLife,size=p.size*(1+p.life*.9),alpha=p.alpha*fade*fade;
-      const corners=[[-1,-1,0,0],[1,-1,1,0],[1,1,1,1],[-1,-1,0,0],[1,1,1,1],[-1,1,0,1]];
-      for(const [sx,sy,u,v] of corners){
-        vertices.push(p.x+(rx*sx+ux*sy)*size,p.y+(ry*sx+uy*sy)*size,p.z+(rz*sx+uz*sy)*size,u,v,p.color[0],p.color[1],p.color[2],alpha);
+    if(!smokeParticles.length){smokeVertexCount=0;return;}
+    const uploadNow=performance.now();
+    if(uploadNow-smokeUploadAt>=33||!smokeVertexCount){
+      const eye=cameraSmooth?.eye||[0,0,-1],target=cameraSmooth?.target||[0,0,0];
+      let fx=target[0]-eye[0],fy=target[1]-eye[1],fz=target[2]-eye[2];
+      const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
+      let rx=-fz,ry=0,rz=fx;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
+      const ux=fy*rz-fz*ry,uy=fz*rx-fx*rz,uz=fx*ry-fy*rx;
+      smokeParticles.sort((a,b)=>{
+        const ax=a.x-eye[0],ay=a.y-eye[1],az=a.z-eye[2],bx=b.x-eye[0],by=b.y-eye[1],bz=b.z-eye[2];
+        return (bx*bx+by*by+bz*bz)-(ax*ax+ay*ay+az*az);
+      });
+      let offset=0;
+      for(const particle of smokeParticles){
+        const fade=1-particle.life/particle.maxLife,size=particle.size*(1+particle.life*.9),alpha=particle.alpha*fade*fade;
+        for(const [sx,sy,u,v] of SMOKE_CORNERS){
+          smokeUploadData[offset++]=particle.x+(rx*sx+ux*sy)*size;
+          smokeUploadData[offset++]=particle.y+(ry*sx+uy*sy)*size;
+          smokeUploadData[offset++]=particle.z+(rz*sx+uz*sy)*size;
+          smokeUploadData[offset++]=u;smokeUploadData[offset++]=v;
+          smokeUploadData[offset++]=particle.color[0];smokeUploadData[offset++]=particle.color[1];
+          smokeUploadData[offset++]=particle.color[2];smokeUploadData[offset++]=alpha;
+        }
       }
+      gl.bindBuffer(gl.ARRAY_BUFFER,particleBuffer);
+      if(!smokeGpuAllocated){gl.bufferData(gl.ARRAY_BUFFER,smokeUploadData.byteLength,gl.DYNAMIC_DRAW);smokeGpuAllocated=true;}
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,smokeUploadData.subarray(0,offset));
+      smokeVertexCount=offset/9;smokeUploadAt=uploadNow;
     }
+    if(!smokeVertexCount)return;
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.useProgram(particleProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER,particleBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
     const stride=36;
     gl.enableVertexAttribArray(particleLoc.position);gl.vertexAttribPointer(particleLoc.position,3,gl.FLOAT,false,stride,0);
     gl.enableVertexAttribArray(particleLoc.uv);gl.vertexAttribPointer(particleLoc.uv,2,gl.FLOAT,false,stride,12);
     gl.enableVertexAttribArray(particleLoc.color);gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
     gl.uniformMatrix4fv(particleLoc.projection,false,projection);
     gl.uniformMatrix4fv(particleLoc.view,false,view);
-    gl.uniform1f(particleLoc.time,performance.now()*.001);
-    gl.drawArrays(gl.TRIANGLES,0,vertices.length/9);
+    gl.uniform1f(particleLoc.time,uploadNow*.001);
+    gl.drawArrays(gl.TRIANGLES,0,smokeVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(program);
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
-    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
+    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z,p.progress).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
@@ -2125,6 +2188,17 @@
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
+    const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
+    const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
+    const cameraHalfWidth=Math.tan(fov*Math.PI/360)*aspect;
+    const vehicleVisible=(x,z)=>{
+      if(cameraMode==='overview')return true;
+      const dx=x-cameraSmooth.eye[0],dz=z-cameraSmooth.eye[2];
+      const depth=dx*camForwardX+dz*camForwardZ;
+      if(depth< -10||depth>fogFar+35)return false;
+      const side=Math.abs(dx*camRightX+dz*camRightZ);
+      return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
+    };
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     if(currentCourse.runoffAreas){
       bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
@@ -2181,21 +2255,28 @@
     wheelFrameTime=frameNow;
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
-      const hereAI=sampleAt(a.progress),lookAI=sampleAt(a.progress+.0035);
+      const hereAI=sampleAt(a.progress),lane=Number(a.lane)||0;
+      const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
+      if(!vehicleVisible(aiX,aiZ))continue;
+      const lookAI=sampleAt(a.progress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,a.progress,a.lane||0,0,0,spin,steer);
-      if(a.braking){const lane=Number(a.lane)||0;drawBrakeLights(a.car,hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),hereAI.pos[2]-Math.sin(hereAI.yaw)*lane,hereAI.yaw);}
+      drawVehicle(a.car,a.progress,lane,0,0,spin,steer,hereAI);
+      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,hereAI.yaw);
     }
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
-      if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){
-        const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
-        if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,0,spin,0);
-        else drawVehicle(car,peer.progress,Number(peer.lane)||0,0,Number(peer.heading)||0,spin,0);
-      }
+      if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
+      const peerSample=sampleAt(peer.progress);
+      const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
+      const peerX=peerHasPosition?peer.x:peerSample.pos[0]+peerSample.tangent[1]*(Number(peer.lane)||0);
+      const peerZ=peerHasPosition?peer.z:peerSample.pos[2]-peerSample.tangent[0]*(Number(peer.lane)||0);
+      if(!vehicleVisible(peerX,peerZ))continue;
+      const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
+      if(peerHasPosition)drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z,peer.progress).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:peerSample.yaw,0,spin,0);
+      else drawVehicleAtSample(car,peerSample,Number(peer.lane)||0,0,Number(peer.heading)||0,spin,0);
     }
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
@@ -2258,6 +2339,8 @@
     if(!showroomActive)return;
     if(!canvas?.isConnected){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
     if(document.hidden){showroomLastFrame=now;showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    if(now-showroomLastRender<33){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
+    showroomLastRender=now;
     const showroomDelta=showroomLastFrame?Math.min(.05,Math.max(0,(now-showroomLastFrame)/1000)):0;
     showroomLastFrame=now;
     if(!showroomDragging)showroomYaw+=showroomDelta*.12;
@@ -2300,5 +2383,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,aiCornerSpeed:aiCornerSpeedAt,render,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

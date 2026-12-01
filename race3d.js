@@ -70,8 +70,11 @@
       // Spatially stable micro-grain gives asphalt a less synthetic, uniformly flat finish.
       float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
       float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)*(1.0-smoothstep(0.48,0.72,luminance));
-      float fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
-      float broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
+      float fineGrain=0.0,broadGrain=0.0;
+      if(asphaltMask>0.001){
+        fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
+        broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
+      }
       albedo*=1.0+(fineGrain*0.065+broadGrain*0.085)*asphaltMask;
       // Reuse the same stable grain field to suggest subtle rubbered-in racing lines
       // without adding another texture fetch or fragment-noise octave.
@@ -80,8 +83,11 @@
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=vColor.g-max(vColor.r,vColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,vColor.g);
-      float turfFine=noise21(vWorldPosition.xz*1.65)-0.5;
-      float turfBroad=noise21(vWorldPosition.xz*0.085)-0.5;
+      float turfFine=0.0,turfBroad=0.0;
+      if(foliageMask>0.001){
+        turfFine=noise21(vWorldPosition.xz*1.65)-0.5;
+        turfBroad=noise21(vWorldPosition.xz*0.085)-0.5;
+      }
       albedo*=1.0+(turfFine*0.15+turfBroad*0.23)*foliageMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
       // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
@@ -96,9 +102,12 @@
       // Subtle directional carbon weave on low-gloss composite trim and aero surfaces.
       float carbonMask=neutralSurface*smoothstep(0.11,0.15,luminance)
         *(1.0-smoothstep(0.235,0.285,luminance))*(1.0-foliageMask)*(1.0-asphaltMask);
-      float weaveA=mod(floor(vWorldPosition.x*42.0)+floor(vWorldPosition.y*42.0),2.0);
-      float weaveB=mod(floor(vWorldPosition.y*42.0)+floor(vWorldPosition.z*42.0),2.0);
-      float carbonWeave=mix(weaveA,weaveB,.42);
+      float carbonWeave=0.5;
+      if(carbonMask>0.001){
+        float weaveA=mod(floor(vWorldPosition.x*42.0)+floor(vWorldPosition.y*42.0),2.0);
+        float weaveB=mod(floor(vWorldPosition.y*42.0)+floor(vWorldPosition.z*42.0),2.0);
+        carbonWeave=mix(weaveA,weaveB,.42);
+      }
       albedo*=1.0+(carbonWeave-.5)*.095*carbonMask;
       roughness=mix(roughness,.42,carbonMask*.74);
       float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
@@ -141,7 +150,8 @@
         *viewFresnel*(0.22+0.38*(1.0-roughness));
       vec3 color=ambient+direct+environmentSpecular+edgeReflection+clearcoat;
       // Very fine metallic flakes catch the sun only at grazing specular angles.
-      float flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
+      float flakeField=0.0;
+      if(paintMask>0.001)flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
       float flakeHighlight=pow(max(dot(reflect(-l,n),v),0.0),36.0);
       color+=albedo*flakeField*flakeHighlight*paintMask*.085;
       float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
@@ -807,7 +817,7 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観');
+    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観',true);
   }
   // Fuji / Motegi trackside scenery: approximate distance-based facilities and readable boards.
   function buildRegionalScenery(course){
@@ -1041,7 +1051,7 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'富士・もてぎ景観');
+    return uploadStaticCourseMesh(data,'富士・もてぎ景観',true);
   }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
@@ -1805,10 +1815,30 @@
   }
   // Transfer scenery vertices with a small reusable staging array.
   // Avoid duplicating a complete JS number array into a second full-size Float32Array.
-  function uploadStaticCourseMesh(data,label){
+  function uploadStaticCourseMesh(data,label,spatialChunks=false){
     if(!data||!data.length)return null;
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
     const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
+    // Keep large trackside environments in contiguous draw ranges with bounds. This
+    // preserves every authored vertex while allowing distant scenery to be skipped.
+    let chunks=null;
+    if(spatialChunks){
+      chunks=[];
+      const verticesPerChunk=12288;
+      for(let first=0;first<count;first+=verticesPerChunk){
+        const end=Math.min(count,first+verticesPerChunk);
+        let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+        for(let vertex=first;vertex<end;vertex++){
+          const offset=vertex*10,x=data[offset],y=data[offset+1],z=data[offset+2];
+          if(x<minX)minX=x;if(x>maxX)maxX=x;
+          if(y<minY)minY=y;if(y>maxY)maxY=y;
+          if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;
+        }
+        const cx=(minX+maxX)*.5,cy=(minY+maxY)*.5,cz=(minZ+maxZ)*.5;
+        chunks.push({first,count:end-first,x:cx,y:cy,z:cz,
+          radius:Math.hypot(maxX-minX,maxY-minY,maxZ-minZ)*.5});
+      }
+    }
     const buffer=gl.createBuffer();
     if(!buffer){data.length=0;throw new Error(label+': GPUバッファを確保できません');}
     try{
@@ -1828,7 +1858,7 @@
         gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,staging.subarray(0,length));
         verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+chunks);
       }
-      return {buffer,count,byteLength};
+      return {buffer,count,byteLength,chunks};
     }catch(error){
       try{gl.deleteBuffer(buffer);}catch{}
       throw new Error(label+' ('+(byteLength/1048576).toFixed(2)+' MB): '+(error?.message||error));
@@ -2087,8 +2117,27 @@
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)currentCourse.regionalScenery=buildRegionalScenery(currentCourse);
     cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;
   }
+  function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    if(!resource)return;
+    if(!resource.chunks){
+      gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      return;
+    }
+    for(const chunk of resource.chunks){
+      if(cameraMode!=='overview'){
+        const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
+        const depth=dx*forwardX+dz*forwardZ;
+        if(depth+chunk.radius< -10)continue;
+        if(Math.hypot(dx,dy,dz)-chunk.radius>far+35)continue;
+        const side=Math.abs(dx*rightX+dz*rightZ);
+        const visibleHalf=Math.max(9,Math.max(0,depth+chunk.radius)*halfWidth+5);
+        if(side-chunk.radius>visibleHalf)continue;
+      }
+      gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+    }
+  }
   function sampleAt(progress) {
-    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
     const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
     return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};
@@ -2356,7 +2405,7 @@
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
-    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z,p.progress).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
+    const p=game.player, here=sampleAt(p.progress), playerY=here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
@@ -2448,7 +2497,7 @@
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
+      drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     // Draw asphalt after nearby scenery; depth testing remains enabled so distant objects stay correctly occluded.
     if(currentCourse.roadOverlay){
@@ -2487,7 +2536,7 @@
     if(currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.suzukaScenery.count);
+      drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     // AI cars
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;

@@ -1848,15 +1848,15 @@
       }
       // Large readable team identity, with a contrasting keyline like the photographed cars.
       vehicleSideText(data,side,.765,-.17,String(car.logo||''),.052,
-        baseLuma>.47?decalLight:decalDark,1.32,1.045);
-      vehicleSideText(data,side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30,1.052);
+        baseLuma>.47?decalLight:decalDark,1.32,1.005);
+      vehicleSideText(data,side,.770,-.17,String(car.logo||''),.047,primaryInk,1.30,1.012);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
-      vehicleSideText(data,side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94,1.035);
-      vehicleSideText(data,side,.465,1.66,'BOSCH',.020,decalLight,.58,1.035);
-      vehicleSideText(data,side,.345,-.76,tireMark,.014,decalLight,.92,1.035);
+      vehicleSideText(data,side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94,1.005);
+      vehicleSideText(data,side,.465,1.66,'BOSCH',.020,decalLight,.58,1.005);
+      vehicleSideText(data,side,.345,-.76,tireMark,.014,decalLight,.92,1.005);
       // Small homologation / service labels near the number panel and wheel arch.
       boxData(data,[side*1.018,.73,.40],[.018,.17,.34],decalLight);
-      vehicleSideText(data,side,.735,.40,manufacturerMark,.018,decalDark,.30,1.032);
+      vehicleSideText(data,side,.735,.40,manufacturerMark,.018,decalDark,.30,1.005);
       for(const z of [-1.82,-1.68,1.83]){
         boxData(data,[side*1.015,.30,z],[.025,.055,.10],car.tertiary||'#aeb8bd');
       }
@@ -1864,7 +1864,25 @@
     // The hood and roof carry a layered team mark plus realistic technical labels.
     vehicleTopText(data,0,.835,1.48,String(car.logo||''),.033,primaryInk,1.08);
     vehicleTopText(data,0,.846,2.02,manufacturerMark,.020,decalLight,.58);
-    vehicleTopText(data,0,1.292,.58,'BOSCH',.022,decalLight,.72);
+    // Windshield banner follows the actual rake of each car's laminated front screen.
+    const windshieldWord=(label,scale,color,maxWidth=.82,centerZ=.69)=>{
+      let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+      const cell=scale*.78,fullWidth=chars.length*6*cell-cell;
+      if(fullWidth>maxWidth)scale*=maxWidth/fullWidth;
+      const unit=scale*.78,width=chars.length*6*unit-unit;
+      const yAt=z=>windshieldLower.y+
+        ((windshieldLower.z-z)/(windshieldLower.z-windshieldUpper.z))*(windshieldUpper.y-windshieldLower.y);
+      for(let k=0;k<chars.length;k++){
+        const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+        for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
+          const x0=-width/2+(k*6+col)*unit,x1=x0+unit*.82;
+          const z1=centerZ+(3-row)*unit,z0=z1-unit*.82;
+          pushQuad(data,[x0,yAt(z1),z1],[x1,yAt(z1),z1],
+            [x1,yAt(z0),z0],[x0,yAt(z0),z0],parseHex(color));
+        }
+      }
+    };
+    windshieldWord('BOSCH',.030,'#d62d34',.78,isHonda?.72:.66);
     // Subtle bonnet louvers and flush quarter-panel fasteners.
     for(const side of [-1,1]){
       for(let l=0;l<4;l++){

@@ -2210,12 +2210,13 @@
         if(isArta){
           // Five compact extractor slots sit over the front arch, following its shoulder.
           for(let vent=0;vent<5;vent++){
-            const z=1.12+vent*.105;
-            boxData(data,[side*1.018,.865,z],[.026,.018,.065],'#111318');
+            const z=1.12+vent*.105,x=side*(sideSkinX(z,.865)+.014);
+            boxData(data,[x,.865,z],[.026,.018,.065],'#111318');
           }
-          // A narrow red blade traces the rear wheel shoulder without adding a bulky pod.
-          pushQuad(data,[side*.99,.87,-1.04],[side*1.045,.88,-1.04],
-            [side*1.035,.91,-1.78],[side*.98,.90,-1.78],parseHex('#d82017'));
+          // A narrow red blade follows the actual rear-quarter skin instead of floating outside it.
+          const rearShoulder=(z,y)=>[side*(sideSkinX(z,y)+.018),y,z];
+          pushQuad(data,rearShoulder(-1.04,.87),rearShoulder(-1.04,.90),
+            rearShoulder(-1.78,.90),rearShoulder(-1.78,.87),parseHex('#d82017'));
         }
         // Extended gloss-black side skirt with red Type-R lower pinstripe.
         boxData(data,[side*.98,.22,-.05],[.10,.17,2.65],'#111820');

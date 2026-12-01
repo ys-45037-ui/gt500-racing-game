@@ -1898,12 +1898,12 @@
       let staging;
       try{staging=new Float32Array(Math.min(chunkFloats,data.length));}
       catch(error){throw new Error('CPU作業メモリを確保できません: '+(error?.message||error));}
-      const chunks=Math.ceil(data.length/chunkFloats);
+      const uploadChunkCount=Math.ceil(data.length/chunkFloats);
       for(let start=0;start<data.length;start+=chunkFloats){
         const length=Math.min(chunkFloats,data.length-start);
         for(let i=0;i<length;i++)staging[i]=data[start+i];
         gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,staging.subarray(0,length));
-        verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+chunks);
+        verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+uploadChunkCount);
       }
       return {buffer,count,byteLength,chunks};
     }catch(error){
@@ -2166,11 +2166,14 @@
   }
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;
-    if(!resource.chunks){
+    // Older cached resources or failed chunk metadata must still render safely.
+    // A full scenery draw is preferable to stopping the entire race renderer.
+    const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
+    if(!chunks){
       gl.drawArrays(gl.TRIANGLES,0,resource.count);
       return;
     }
-    for(const chunk of resource.chunks){
+    for(const chunk of chunks){
       if(cameraMode!=='overview'){
         const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
         const depth=dx*forwardX+dz*forwardZ;

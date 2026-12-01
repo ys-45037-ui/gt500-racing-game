@@ -748,7 +748,8 @@ function drawRace(){
     const viewMode=$('camera-mode').value;
     window.GT500Race3D.render(game,peerStates,viewMode);
     const p=game.player;
-    drawCockpitOverlay(viewMode==='driver',p);
+    // Keep the driver view unobstructed; no 2D cockpit/seat-shaped overlay.
+    drawCockpitOverlay(false,p);
     const hudNow=performance.now();
     if(hudNow-lastRaceHudUpdate>=50){
       lastRaceHudUpdate=hudNow;

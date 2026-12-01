@@ -1557,16 +1557,21 @@
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
       addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
     };
-    // Side stickers: flat vertical planes, 4.70 x 0.94 (5:1 aspect).
-    quad([-1.075,.34,2.35],[-1.075,1.28,2.35],[-1.075,1.28,-2.35],[-1.075,.34,-2.35],sideUV);
-    quad([1.075,.34,-2.35],[1.075,1.28,-2.35],[1.075,1.28,2.35],[1.075,.34,2.35],sideUV);
-    // Hood sticker: flat horizontal plane, native wide/short proportions.
-    quad([-.68,.755,2.43],[.68,.755,2.43],[.68,.755,1.78],[-.68,.755,1.78],hoodUV);
-    // Roof sticker: flat plane, placed between the window frames.
-    quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.55],[-.61,1.285,-.55],roofUV);
-    // Front and rear stickers are flat upright fascia panels.
-    quad([-.61,.30,2.455],[.61,.30,2.455],[.61,1.05,2.455],[-.61,1.05,2.455],frontUV);
-    quad([.61,.30,-2.455],[-.61,.30,-2.455],[-.61,1.05,-2.455],[.61,1.05,-2.455],rearUV);
+    // Side panels keep the artwork's 1000:192 ratio (4.86 x 0.933).
+    // A tiny controlled overlap closes the front/rear and upper seams without bending the image.
+    quad([-1.075,.34,2.43],[-1.075,1.273,2.43],[-1.075,1.273,-2.43],[-1.075,.34,-2.43],sideUV);
+    quad([1.075,.34,-2.43],[1.075,1.273,-2.43],[1.075,1.273,2.43],[1.075,.34,2.43],sideUV);
+    // Hood panel follows its native 640:298 aspect ratio.
+    quad([-.68,.755,2.43],[.68,.755,2.43],[.68,.755,1.797],[-.68,.755,1.797],hoodUV);
+    // Roof panel follows the atlas region's native 274:298 aspect ratio.
+    quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.565],[-.61,1.285,-.565],roofUV);
+    // Front/rear artwork is 456:374 and 474:354 respectively; keep each ratio intact.
+    const frontHalf=.487,frontHeight=.798,frontBottom=.30;
+    const rearHalf=.610,rearHeight=.750,rearBottom=.30;
+    quad([-frontHalf,frontBottom,2.455],[frontHalf,frontBottom,2.455],
+      [frontHalf,frontBottom+frontHeight,2.455],[-frontHalf,frontBottom+frontHeight,2.455],frontUV);
+    quad([rearHalf,rearBottom,-2.455],[-rearHalf,rearBottom,-2.455],
+      [-rearHalf,rearBottom+rearHeight,-2.455],[rearHalf,rearBottom+rearHeight,-2.455],rearUV);
     return new Float32Array(out);
   }
   function sampleShellTopPoint(rings,z,across){
@@ -3102,10 +3107,20 @@
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+          // Mipmaps reduce distant shimmer; anisotropic filtering preserves sponsor lettering
+          // when the long side panel is viewed at a shallow angle.
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+          const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
+            ||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+            ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+          if(aniso){
+            const maxAniso=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
+            gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,maxAniso));
+          }
           state.texture=texture;
         }catch(error){console.warn('Supra livery texture failed:',no,error);liveryTextures.delete(no);}
       };

@@ -217,7 +217,8 @@ function updatePlayer(dt){
     }
     const speedNow=Math.hypot(p.vx,p.vz);
     // Limit cornering yaw by a tire-grip estimate instead of rotating the car at an arbitrary rate.
-    const yawLimit=Math.min(.88,(3.25*9.81)/Math.max(12,speedNow));
+    const lowSpeedAssist=1+.08*Math.max(0,1-speedNow/38);
+    const yawLimit=Math.min(.97,(3.575*9.81)/Math.max(12,speedNow))*lowSpeedAssist;
     const yawRate=steer*yawLimit*(inp.hand?1.35:1);
     p.yawRate=yawRate;
     p.headingWorld+=yawRate*dt;

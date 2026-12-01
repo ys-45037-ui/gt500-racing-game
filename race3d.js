@@ -1634,8 +1634,8 @@
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
     // A second, larger team wordmark sits on a clean contrasting hood panel for overhead visibility.
-    boxData(data,[0,1.052,1.49],[1.54,.018,.36],'#10171e');
-    vehicleTopText(data,0,1.065,1.49,String(car.logo||''),.043,'#f5f6f2',1.38);
+    boxData(data,[0,1.005,1.49],[1.54,.018,.36],'#10171e');
+    vehicleTopText(data,0,1.018,1.49,String(car.logo||''),.043,'#f5f6f2',1.38);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.

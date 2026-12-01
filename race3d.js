@@ -1555,10 +1555,8 @@
     // Conform the original artwork to the sculpted Supra skin. UVs remain in
     // the source atlas' native rectangles; only the receiving 3D surface bends.
     const out=[];
-    // Existing artwork regions are scaled vertically for the taller atlas (1024 x 1600).
-    const sideUV=[.012,.01472,.988,.13504],hoodUV=[.02,.16896,.645,.3552],
-      roofUV=[.713,.16896,.98,.3552],frontUV=[.02,.3936,.469,.61504],
-      rearUV=[.518,.3936,.98,.61504],rearDeckUV=[.109375,.625,.890625,1.0];
+    const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
+      roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -1606,12 +1604,6 @@
     emitGrid(17,25,(v,u)=>{
       const p=sampleShellTopPoint(canopyRings,.76-1.325*v,.035+.93*u);p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
-        emitGrid(17,25,(v,u)=>{
-      const z=-1.12-1.10*v;
-      const p=sampleShellTopPoint(bodyRings,z,.08+.84*u);p[1]+=.012;return p;
-    },(v,u)=>[rearDeckUV[0]+(rearDeckUV[2]-rearDeckUV[0])*u,
-      rearDeckUV[1]+(rearDeckUV[3]-rearDeckUV[1])*v]);
-    // Rear upper deck carries its own team-matched art from the fastback glass to the wing.
     // Front and rear fascia artwork remains a separate panel, fitted to each cap.
     const quad=(a,b,c,d,uv)=>{
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
@@ -1757,9 +1749,24 @@
       const b=sampleShellSidePoint(bodyRings,side,-.84,.79);
       const c=sampleShellSidePoint(bodyRings,side,-.84,1.09);
       const d=sampleShellSidePoint(bodyRings,side,.94,1.09);
-      // Keep the side glazing itself, but omit exterior black window bands,
-      // bulky pillar overlays and mirror pods so the full-width team artwork
-      // remains visually uninterrupted along the door and rear quarter.
+      // Black window surround and A/B/C-pillar borders.
+      pushQuad(data,a,b,[b[0]+side*.012,b[1]+.035,b[2]], [a[0]+side*.012,a[1]+.035,a[2]],dark);
+      pushQuad(data,d,c,[c[0]+side*.012,c[1]-.025,c[2]], [d[0]+side*.012,d[1]-.025,d[2]],dark);
+      const pillarA=sampleShellSidePoint(bodyRings,side,.57,.82);
+      const pillarB=sampleShellSidePoint(bodyRings,side,.48,1.07);
+      const pillarC=sampleShellSidePoint(bodyRings,side,.40,1.07);
+      const pillarD=sampleShellSidePoint(bodyRings,side,.48,.82);
+      pushQuad(data,pillarA,pillarB,pillarC,pillarD,trim);
+      const rearA=sampleShellSidePoint(bodyRings,side,-.58,.82);
+      const rearB=sampleShellSidePoint(bodyRings,side,-.69,1.07);
+      const rearC=sampleShellSidePoint(bodyRings,side,-.78,1.07);
+      const rearD=sampleShellSidePoint(bodyRings,side,-.78,.82);
+      pushQuad(data,rearA,rearB,rearC,rearD,trim);
+      // Side mirror pods and painted caps are mounted at the A-pillar base.
+      pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
+        [side*1.12,.98,.39],[side*.82,1.00,.43],dark);
+      pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
+        [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
     }
     // Separate, richly layered cockpit geometry. Kept inside the body and
     // drawn before the transparent glazing so every part reads through the windows.
@@ -1810,31 +1817,38 @@
     // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
     // into the wider wheel arches. The livery artwork itself remains flat and undistorted.
     for(const side of [-1,1]){
-      // Clean painted shoulder around the front fascia.
       pushQuad(data,[side*.487,.30,2.455],[side*.75,.30,2.455],
         [side*.75,.98,2.455],[side*.487,1.05,2.455],body);
       pushQuad(data,[side*.381,.30,-2.455],[side*.74,.30,-2.455],
         [side*.74,.869,-2.455],[side*.381,.869,-2.455],body);
-      // One simple recessed brake duct per corner; remove the extra bar and colored dive-plane layers.
-      pushQuad(data,[side*.55,.42,2.468],[side*.70,.42,2.468],
-        [side*.70,.57,2.468],[side*.55,.57,2.468],dark);
-      // Rear bumper openings stay on the fascia; no dark side-quarter fin
-      // is allowed to extend over the team graphics.
+      // Front corner intake, brake duct and two-stage dive plane.
+      pushQuad(data,[side*.53,.43,2.465],[side*.72,.43,2.465],
+        [side*.72,.68,2.465],[side*.53,.68,2.465],dark);
+      pushQuad(data,[side*.55,.46,2.472],[side*.69,.46,2.472],
+        [side*.69,.51,2.472],[side*.55,.51,2.472],trim);
+      pushQuad(data,[side*.78,.39,2.20],[side*1.04,.35,2.08],
+        [side*.99,.43,1.93],[side*.76,.49,2.04],accent);
+      // Rear bumper vent and lower diffuser shoulder.
+      pushQuad(data,[side*.43,.47,-2.462],[side*.67,.47,-2.462],
+        [side*.67,.63,-2.462],[side*.43,.63,-2.462],dark);
+      pushQuad(data,[side*.69,.22,-2.27],[side*.99,.18,-2.15],
+        [side*.96,.22,-1.94],[side*.68,.27,-2.04],secondary);
     }
-    // Single wide central intake gives the nose a clean, readable GT500 focal point.
-    pushQuad(data,[-.38,.38,2.469],[.38,.38,2.469],
-      [.34,.55,2.469],[-.34,.55,2.469],dark);
-    pushQuad(data,[-.30,.405,2.475],[.30,.405,2.475],
-      [.30,.425,2.475],[-.30,.425,2.475],trim);
     // Flat shoulder bridges connect the hood panel to the side skin without stretching its artwork.
     for(const side of [-1,1]){
       pushQuad(data,[side*.68,.755,1.797],[side*1.075,.755,1.797],
         [side*1.075,.755,2.43],[side*.68,.755,2.43],body);
     }
-    // Keep the team artwork visually continuous around the lower body.
-    // The oversized black splitter/side-skirt/diffuser blocks previously sat
-    // outside the livery panels and read as unwanted black borders, so omit them.
-    // The body silhouette, wheel-arch details and high rear wing remain intact.
+    // Full-width front splitter, side skirts and a shaped rear diffuser.
+    boxData(data,[0,.16,2.22],[2.28,.10,.42],'#111820');
+    for(const side of [-1,1]){
+      boxData(data,[side*1.02,.205,-.08],[.13,.14,2.75],'#111820');
+      boxData(data,[side*1.065,.145,-.08],[.035,.025,2.58],car.accent);
+    }
+    boxData(data,[0,.16,-2.18],[1.96,.15,.44],'#111820');
+    for(const x of [-.86,-.58,-.29,0,.29,.58,.86]){
+      boxData(data,[x,.15,-2.14],[.045,.18,.48],x===0?car.accent:'#303b43');
+    }
     // A properly aligned high GT wing: two mounts, a deep main plane and end plates.
     const wingY=1.22;
     boxData(data,[0,wingY,-2.23],[2.46,.10,.34],car.accent);

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1600" viewBox="0 0 1024 1600">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
  <defs>
   <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f3ed"/><stop offset="1" stop-color="#171a20"/></linearGradient>
   <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
@@ -78,18 +78,5 @@
   <rect x="888" y="44" width="104" height="130" rx="7" fill="#fff" stroke="#111923" stroke-width="8"/>
   <text x="940" y="142" font-family="Arial,sans-serif" font-size="78" font-weight="900" text-anchor="middle" fill="#111">1</text>
   <text x="865" y="420" font-family="Arial,sans-serif" font-size="54" font-weight="900" text-anchor="middle" fill="#fff">1</text>
- </g>
- 
- <!-- Dedicated upward-facing rear deck artwork. Existing five atlas regions above are unchanged. -->
- <g id="rear-upper-deck">
-  <rect x="112" y="1000" width="800" height="600" fill="#171a20"/>
-  <path d="M112 1000H312L610 1600H452Z" fill="#f47a22"/>
-  <path d="M912 1000H744L466 1600H630Z" fill="#e13a32"/>
-  <path d="M112 1410 468 1160 556 1160 912 1410V1600H112Z" fill="#171a20" opacity=".94"/>
-  <path d="M142 1510 470 1280 512 1280 192 1600H142Z" fill="#f5f3ed" opacity=".95"/>
-  <path d="M882 1510 554 1280 512 1280 832 1600H882Z" fill="#f47a22" opacity=".96"/>
-  <path d="M112 1000H912M112 1590H912" fill="none" stroke="#f5f3ed" stroke-width="12" opacity=".85"/>
-  <path d="M512 1015 548 1205 512 1390 476 1205Z" fill="#f5f3ed" opacity=".82"/>
-  <path d="M112 1475 512 1205 912 1475" fill="none" stroke="#e13a32" stroke-width="18" opacity=".94"/>
  </g>
 </svg>

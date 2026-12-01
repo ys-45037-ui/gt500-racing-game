@@ -6,6 +6,7 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
+  let skyProgram, skyLoc, skyBuffer;
   let cameraSmooth = null, lastCameraMode = '';
 
   const VERT = `
@@ -72,6 +73,56 @@
       gl_FragColor=vec4(color,vColor.a);
     }
   `;
+  const SKY_VERT = `
+    attribute vec2 aPosition;
+    varying vec2 vUv;
+    void main(){
+      vUv=aPosition*0.5+0.5;
+      gl_Position=vec4(aPosition,0.999,1.0);
+    }
+  `;
+  const SKY_FRAG = `
+    precision mediump float;
+    varying vec2 vUv;
+    uniform float uTime;
+    float hash21(vec2 p){
+      p=fract(p*vec2(123.34,456.21));
+      p+=dot(p,p+45.32);
+      return fract(p.x*p.y);
+    }
+    float noise21(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.0-2.0*f);
+      return mix(mix(hash21(i),hash21(i+vec2(1.0,0.0)),f.x),
+                 mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x),f.y);
+    }
+    float clouds(vec2 p){
+      float v=0.0,a=0.54;
+      for(int i=0;i<4;i++){
+        v+=noise21(p)*a;
+        p=p*2.03+vec2(7.1,3.7);
+        a*=0.5;
+      }
+      return v;
+    }
+    void main(){
+      float h=clamp(vUv.y,0.0,1.0);
+      vec3 horizon=vec3(0.77,0.84,0.88);
+      vec3 zenith=vec3(0.19,0.36,0.55);
+      vec3 sky=mix(horizon,zenith,pow(h,0.72));
+      vec2 cloudUv=vec2(vUv.x*3.8,vUv.y*2.0+uTime*0.002);
+      float cloudField=clouds(cloudUv);
+      float cloudMask=smoothstep(0.53,0.76,cloudField)*smoothstep(0.22,0.64,h)*0.42;
+      sky=mix(sky,vec3(0.96,0.975,0.98),cloudMask);
+      float sunDistance=length((vUv-vec2(0.79,0.78))*vec2(1.0,1.38));
+      float sunDisc=1.0-smoothstep(0.014,0.031,sunDistance);
+      float sunGlow=exp(-sunDistance*19.0)*0.13;
+      sky+=vec3(1.0,0.80,0.59)*(sunDisc*0.72+sunGlow);
+      float horizonGlow=exp(-pow((h-0.16)*8.0,2.0))*0.075;
+      sky+=vec3(0.95,0.83,0.70)*horizonGlow;
+      gl_FragColor=vec4(clamp(sky,0.0,1.0),1.0);
+    }
+  `;
   function compile(type, source) {
     const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
@@ -86,6 +137,16 @@
     gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader link failed');
+    gl.useProgram(program);
+    skyProgram=gl.createProgram();
+    gl.attachShader(skyProgram,compile(gl.VERTEX_SHADER,SKY_VERT));
+    gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,SKY_FRAG));
+    gl.linkProgram(skyProgram);
+    if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
+    skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime')};
+    skyBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     gl.useProgram(program);
     loc = {
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
@@ -784,6 +845,21 @@
       boxData(d,[side*.69,1.22,.06],[.10,.72,.12],carbon);
       boxData(d,[side*.73,.74,-.28],[.16,.16,1.0],dark);
     }
+    // Deep composite bucket seat, head restraint and multi-point harness.
+    boxData(d,[0,.82,-.70],[.78,.70,.22],carbon);
+    boxData(d,[0,1.235,-.64],[.56,.22,.25],dark);
+    boxData(d,[0,.47,-.20],[.76,.16,.88],dark);
+    for(const side of [-1,1]){
+      boxData(d,[side*.36,.72,-.20],[.16,.46,.72],carbon);
+      pushQuad(d,[side*.08,1.10,-.57],[side*.18,1.10,-.57],[side*.34,.52,-.08],[side*.24,.52,-.08],parseHex('#b52e32'));
+      boxData(d,[side*.12,.53,.05],[.12,.055,.12],metal);
+    }
+    // Dashboard switchgear, rotary controls and a central timing display.
+    boxData(d,[0,.935,.52],[.34,.055,.18],'#0b141b');
+    boxData(d,[0,.949,.515],[.25,.018,.095],'#45b9c5');
+    for(let row=0;row<2;row++)for(let col=0;col<4;col++){
+      boxData(d,[-.39+col*.26,.944+row*.036,.54],[.095,.018,.035],row===0?'#b9c4c8':'#e4a83c');
+    }
     // Roll cage crossbar and upper windscreen header.
     boxData(d,[0,1.48,-.48],[1.35,.075,.08],metal);
     boxData(d,[0,1.37,-.54],[1.18,.045,.045],dark);
@@ -815,6 +891,12 @@
     ],glass);
     // Separate windshield, side glazing and rear screen create a clearer GT silhouette.
     pushQuad(data,[-.53,1.025,1.005],[.53,1.025,1.005],[.445,1.205,.57],[-.445,1.205,.57],parseHex('#31505e'));
+    // Layered laminated-glass reflections and low-profile wiper blades.
+    pushQuad(data,[-.43,1.076,.88],[-.34,1.076,.88],[-.405,1.177,.64],[-.475,1.177,.64],parseHex('#7893a1'));
+    pushQuad(data,[-.27,1.055,.93],[-.235,1.055,.93],[-.30,1.154,.69],[-.335,1.154,.69],parseHex('#557383'));
+    boxData(data,[0,1.045,.965],[.92,.014,.026],'#111a21');
+    boxData(data,[-.32,1.054,.94],[.035,.018,.12],'#171e24');
+    boxData(data,[.32,1.054,.94],[.035,.018,.12],'#171e24');
     for(const side of [-1,1]){
       const x=side*.865;
       if(side>0)pushQuad(data,[x,.91,.48],[x,.91,-.67],[x,1.145,-.47],[x,1.145,.34],parseHex('#294655'));
@@ -823,6 +905,9 @@
     pushQuad(data,[-.47,1.19,-.48],[.47,1.19,-.48],[.55,1.0,-.91],[-.55,1.0,-.91],parseHex('#233d49'));
     // Roof cap and subtle accent panels.
     boxData(data,[0,1.245,-.02],[.78,.055,.55],car.accent);
+    // Compact roof antenna and its reinforced mounting pad.
+    boxData(data,[0,1.285,-.52],[.12,.025,.16],'#182129');
+    pushTriangle(data,[-.018,1.295,-.54],[.018,1.295,-.54],[0,1.43,-.64],parseHex('#28343c'));
     boxData(data,[0,.82,1.52],[.10,.035,.46],car.accent);
     boxData(data,[0,.79,-1.62],[.12,.035,.38],car.accent);
     // Front splitter, rear diffuser and GT wing.
@@ -1114,7 +1199,14 @@
     if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
     else {const follow=cameraMode==='driver'?.24:.16;for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;}}
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
-    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    // Procedural daylight sky: layered atmospheric gradient, soft cloud field and sun glow.
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
+    gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
+    gl.uniform1f(skyLoc.time,performance.now()*0.000035);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.62,.72,.76);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);

@@ -5,7 +5,7 @@ const carStyles = {
   "8": {id:"arta-8",color:"#f04a2c",accent:"#151a22",secondary:"#171b22",tertiary:"#f1eee7",logo:"ARTA",sponsor:"MUGEN",speed:1,grip:1.02,logoColor:"#f5f2ea"},
   "12": {id:"impul-12",color:"#0752ad",accent:"#f3f1ea",secondary:"#151a22",tertiary:"#e22f38",logo:"IMPUL",sponsor:"TRS SDG",speed:1.02,grip:.99,logoColor:"#f6f4ee"},
   "14": {id:"eneos-14",color:"#f45b25",accent:"#f2eee6",secondary:"#171b22",tertiary:"#e5ad28",logo:"ENEOS",sponsor:"X PRIME",speed:1,grip:1.01,logoColor:"#fff8ec"},
-  "16": {id:"arta-16",color:"#1554aa",accent:"#f1f0ea",secondary:"#131922",tertiary:"#ee579e",logo:"ARTA",sponsor:"MUGEN",speed:1,grip:1.02,logoColor:"#f8f7f1"},
+  "16": {id:"arta-16",color:"#1554aa",accent:"#f1f0ea",secondary:"#131922",tertiary:"#e4e8ea",logo:"ARTA",sponsor:"MUGEN",speed:1,grip:1.02,logoColor:"#f8f7f1"},
   "17": {id:"astemo-17",color:"#b91e32",accent:"#171b22",secondary:"#9ca2a5",tertiary:"#f1eee8",logo:"ASTEMO",sponsor:"REAL RACING",speed:.99,grip:1.02,logoColor:"#f7f5ef"},
   "19": {id:"weds-19",color:"#0c4f9e",accent:"#f2d52b",secondary:"#f2f0e9",tertiary:"#171d25",logo:"WEDSSPORT",sponsor:"ADVAN",speed:1.01,grip:1,wheelColor:"#d7d32b",logoColor:"#f8f6ef"},
   "23": {id:"motul-23",color:"#d3222c",accent:"#171a20",secondary:"#f0ece5",tertiary:"#b7bdc0",logo:"MOTUL",sponsor:"AUTECH",speed:1.02,grip:.99,logoColor:"#fff8ec"},
@@ -13,8 +13,8 @@ const carStyles = {
   "37": {id:"deloitte-37",color:"#10151c",accent:"#7bd52c",secondary:"#171d24",tertiary:"#f0efe8",logo:"DELOITTE",sponsor:"TOMS",speed:1.01,grip:1,logoColor:"#f7f6ee"},
   "38": {id:"keeper-38",color:"#174b98",accent:"#f2f0e9",secondary:"#141a22",tertiary:"#ebcb2b",logo:"KEEPER",sponsor:"CERUMO",speed:1,grip:1,logoColor:"#fffdf4"},
   "39": {id:"denso-39",color:"#f0eee8",accent:"#d92d36",secondary:"#1456a8",tertiary:"#171d24",logo:"DENSO",sponsor:"KOBELCO SARD",speed:1,grip:1,logoColor:"#1755a0"},
-  "64": {id:"modulo-64",color:"#141a22",accent:"#f0443b",secondary:"#f2efe8",tertiary:"#4cc4b6",logo:"MODULO",sponsor:"NAKAJIMA",speed:.99,grip:1.03,logoColor:"#f8f5ed"},
-  "100": {id:"stanley-100",color:"#f0eee8",accent:"#ed6139",secondary:"#131922",tertiary:"#e8e8e2",logo:"STANLEY",sponsor:"KUNIMITSU",speed:1.01,grip:1.02,logoColor:"#ef6039"}
+  "64": {id:"modulo-64",color:"#f0eee8",accent:"#9bd936",secondary:"#151a22",tertiary:"#d52e39",logo:"MODULO",sponsor:"NAKAJIMA",speed:.99,grip:1.03,logoColor:"#f8f5ed"},
+  "100": {id:"stanley-100",color:"#f0eee8",accent:"#151a20",secondary:"#252a30",tertiary:"#d12c36",logo:"STANLEY",sponsor:"KUNIMITSU",speed:1.01,grip:1.02,logoColor:"#ef6039"}
 };
 
 window.GT500CarEntries = window.GT500GridData.entries.map(entry => {

@@ -222,7 +222,7 @@ function updatePlayer(dt){
     if(gravel>0){
       const severity=Math.min(1,gravel/(width*1.8));
       // Deep gravel traps speed aggressively; keep a small residual roll at very low speed.
-      p.speed=Math.max(0,p.speed-(55+p.speed*.55)*severity*dt);
+      p.speed=Math.max(0,p.speed-(28+p.speed*.28)*severity*dt);
       p.offTrack=Math.min(1,(p.offTrack||0)+dt*(.8+severity));
     }else{
       p.offTrack=Math.max(0,(p.offTrack||0)-dt*2.2);

@@ -713,7 +713,7 @@
       cylinderX(data,x,.38,z,.405,.34,'#080c10');
       cylinderX(data,x,.38,z,.295,.355,'#252e35');
       cylinderX(data,x,.38,z,.245,.37,'#59666e');
-      cylinderX(data,x,.195? .38:.38,z,.195,.37,'#aeb8bd');
+      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
       cylinderX(data,x,.38,z,.105,.385,'#5a6871');
       wheelSpokes(data,x,.38,z);
     }

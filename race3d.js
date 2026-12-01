@@ -2371,13 +2371,15 @@
         cylinderX(data,side*.48,.16,-2.30,.052,.17,'#171d22');
       }
     }
-    // Continuous rear diffuser strakes and a layered wing with end plates.
-    for(const x of [-.78,-.42,0,.42,.78]){
-      boxData(data,[x,.15,-2.12],[.045,.18,.50],'#26313a');
-    }
-    boxData(data,[0,1.255,-2.22],[2.48,.055,.22],car.secondary||'#20262d');
-    for(const side of [-1,1]){
-      boxData(data,[side*1.16,1.10,-2.18],[.075,.48,.24],car.accent);
+    // Continuous rear diffuser strakes and the second wing layer are disabled on the Civic.
+    if(!isHonda){
+      for(const x of [-.78,-.42,0,.42,.78]){
+        boxData(data,[x,.15,-2.12],[.045,.18,.50],'#26313a');
+      }
+      boxData(data,[0,1.255,-2.22],[2.48,.055,.22],car.secondary||'#20262d');
+      for(const side of [-1,1]){
+        boxData(data,[side*1.16,1.10,-2.18],[.075,.48,.24],car.accent);
+      }
     }
     // Hood and roof highlights make the team accent visible from chase camera distance.
     if(!hasImageLivery)boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);

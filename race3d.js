@@ -1044,12 +1044,43 @@
     }
     return {progress:bestProgress,lane:bestLane,distance:bestDistance,y:bestY,centerX:bestX,centerZ:bestZ};
   }
+  let vehicleShadowBuffer=null;
+  function getVehicleShadowBuffer(){
+    if(vehicleShadowBuffer)return vehicleShadowBuffer;
+    const data=[],segments=32;
+    const center=[0,.045,0],inner=[.72,1.55],outer=[1.38,2.62];
+    for(let i=0;i<segments;i++){
+      const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
+      const p=(r,t)=>[Math.cos(t)*r[0],.045,Math.sin(t)*r[1]];
+      const c=center,p1=p(inner,a),p2=p(inner,b),q1=p(outer,a),q2=p(outer,b);
+      const add=(v,alpha)=>data.push(v[0],v[1],v[2],0,1,0,.018,.022,.027,alpha);
+      // Soft two-stage radial falloff keeps the contact shadow broad but unobtrusive.
+      add(c,.30);add(p1,.23);add(p2,.23);
+      add(p1,.23);add(q1,.015);add(q2,.015);
+      add(p1,.23);add(q2,.015);add(p2,.23);
+    }
+    vehicleShadowBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleShadowBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return vehicleShadowBuffer;
+  }
+  function drawVehicleShadow(x,y,z,yaw){
+    const buffer=getVehicleShadowBuffer();
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    bindInterleaved(buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.drawArrays(gl.TRIANGLES,0,32*9);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+  }
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0) {
+    drawVehicleShadow(x,y+extraHeight,z,yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y+extraHeight,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0) {
     const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight;
+    drawVehicleShadow(p[0],p[1],p[2],s.yaw+headingOffset);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw+headingOffset));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }

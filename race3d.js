@@ -27,10 +27,19 @@
     precision mediump float; uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
-    void main(){ float diffuse=max(dot(normalize(vNormal),normalize(uLightDirection)),0.0);
-      float light=0.52+0.48*diffuse; vec3 base=vColor.rgb*light;
+    void main(){
+      vec3 n=normalize(vNormal), l=normalize(uLightDirection), v=normalize(-vViewPosition);
+      float diffuse=max(dot(n,l),0.0);
+      float hi=max(vColor.r,max(vColor.g,vColor.b)), lo=min(vColor.r,min(vColor.g,vColor.b));
+      float chroma=hi-lo;
+      float light=0.46+0.54*diffuse;
+      vec3 h=normalize(l+v);
+      float spec=pow(max(dot(n,h),0.0),38.0)*(0.035+0.16*(1.0-chroma));
+      float fresnel=pow(1.0-max(dot(n,v),0.0),4.0)*0.035;
+      vec3 base=vColor.rgb*light+vec3(spec+fresnel);
       float fog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
-      gl_FragColor=vec4(mix(base,uFogColor,fog),vColor.a); }
+      gl_FragColor=vec4(mix(base,uFogColor,fog),vColor.a);
+    }
   `;
   function compile(type, source) {
     const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
@@ -150,6 +159,15 @@
         const lineA=offset(a,rx*side,rz*side,half-.28),lineB=offset(b,rx*side,rz*side,half-.28);
         const lineA2=offset(a,rx*side,rz*side,half-.17),lineB2=offset(b,rx*side,rz*side,half-.17);
         pushQuad(data,lineA,lineB,lineB2,lineA2,line);
+      }
+      // Subtle paired rubbered-in racing lines along the asphalt.
+      if(Math.floor(travelled/13)%3!==0){
+        for(const lane of [-.48,.48]){
+          const ra=offset(a,rx,rz,lane),rb=offset(b,rx,rz,lane);
+          const r1=[ra[0]-.075*rx,ra[1]+.006,ra[2]-.075*rz],r2=[ra[0]+.075*rx,ra[1]+.006,ra[2]+.075*rz];
+          const r3=[rb[0]+.075*rx,rb[1]+.006,rb[2]+.075*rz],r4=[rb[0]-.075*rx,rb[1]+.006,rb[2]-.075*rz];
+          pushQuad(data,r1,r2,r3,r4,parseHex('#34383a'));
+        }
       }
       travelled+=len;
     }
@@ -721,17 +739,48 @@
     if(isHonda)boxData(data,[0,.47,2.12],[1.42,.20,.20],'#111820');
     else if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');
     else boxData(data,[0,.43,2.18],[1.32,.12,.20],car.secondary||'#20262d');
-    // Mirrors, canards, headlamps, tail lamps and side skirts.
+    // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
+    const frontZ=isNissan?2.445:2.335,rearZ=-2.315;
     for(const side of [-1,1]){
-      boxData(data,[side*.72,.83,.78],[.30,.14,.28],car.accent);
-      boxData(data,[side*.99,.49,1.92],[.38,.10,.36],car.accent);
-      boxData(data,[side*.88,.31,-.10],[.18,.22,3.05],'#111820');
-      boxData(data,[side*.96,.61,1.20],[.16,.30,.92],car.color);
-      boxData(data,[side*.97,.61,-1.28],[.16,.30,.86],car.color);
-      boxData(data,[side*.57,.58,2.245],[.28,.105,.07],'#e4e9e8');
-      boxData(data,[side*.66,.59,-2.245],[.30,.10,.07],'#e32e37');
-      // Small aerodynamic fences below the rear diffuser.
+      // Sculpted mirror stalk and aerodynamic mirror housing.
+      boxData(data,[side*.76,.82,.76],[.16,.16,.34],'#171d24');
+      boxData(data,[side*1.00,.88,.70],[.27,.18,.34],car.color);
+      boxData(data,[side*1.015,.89,.70],[.018,.105,.22],'#263d4a');
+      // Front canard and lower side skirt.
+      boxData(data,[side*.99,.49,1.92],[.34,.075,.32],car.secondary||'#20262d');
+      boxData(data,[side*.88,.31,-.10],[.15,.18,3.05],'#111820');
+      // Front headlamp: dark recessed housing, clear lens and three LED elements.
+      boxData(data,[side*.53,.665,frontZ-.055],[.43,.17,.10],'#111820');
+      pushQuad(data,[side*.53-.185,.615,frontZ],[side*.53+.185,.615,frontZ],[side*.53+.185,.715,frontZ],[side*.53-.185,.715,frontZ],light);
+      for(let led=0;led<3;led++){
+        const yy=.635+led*.032;
+        boxData(data,[side*.53,yy,frontZ+.008],[.28,.012,.012],'#f5fbf8');
+      }
+      // Rear tail-light assembly: red lens, two light bars and a separate reverse/indicator segment.
+      boxData(data,[side*.58,.68,rearZ+.045],[.60,.17,.10],'#111820');
+      const tx=side*.58;
+      pushQuad(data,[tx-.265,.625,rearZ],[tx+.265,.625,rearZ],[tx+.265,.735,rearZ],[tx-.265,.735,rearZ],tail);
+      boxData(data,[tx,.665,rearZ-.012],[.43,.025,.012],'#ff5960');
+      boxData(data,[tx,.705,rearZ-.012],[.34,.018,.012],'#a71927');
+      boxData(data,[tx+side*.19,.65,rearZ-.014],[.075,.035,.014],'#f0eee6');
+      // Rear quarter panels, wheel arch highlights and side air outlets.
+      boxData(data,[side*.96,.61,1.20],[.13,.28,.88],car.color);
+      boxData(data,[side*.97,.61,-1.28],[.13,.28,.82],car.color);
+      boxData(data,[side*.965,.62,-.55],[.025,.13,.36],'#171d24');
+      // Brake cooling outlet and diffuser fence.
       boxData(data,[side*.48,.27,-1.98],[.055,.22,.42],'#202a31');
+      boxData(data,[side*.70,.28,-2.04],[.055,.20,.48],'#303b43');
+      // Exhaust tips sit low beneath the rear fascia.
+      cylinderX(data,side*.48,.31,-2.30,.085,.16,'#747e83');
+      cylinderX(data,side*.48,.31,-2.30,.052,.17,'#171d22');
+    }
+    // Continuous rear diffuser strakes and a layered wing with end plates.
+    for(const x of [-.78,-.42,0,.42,.78]){
+      boxData(data,[x,.27,-2.12],[.045,.20,.50],'#26313a');
+    }
+    boxData(data,[0,1.255,-2.22],[2.48,.055,.22],car.secondary||'#20262d');
+    for(const side of [-1,1]){
+      boxData(data,[side*1.16,1.10,-2.18],[.075,.48,.24],car.accent);
     }
     // Hood and roof highlights make the team accent visible from chase camera distance.
     boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);

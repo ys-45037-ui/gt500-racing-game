@@ -1032,12 +1032,12 @@
     const isToyota=String(car.model||'').includes('Supra'),isNissan=String(car.model||'').includes('Nissan')||String(car.model||'').includes('Z NISMO'),isHonda=String(car.model||'').includes('CIVIC');
     const noseWidth=isHonda?1.34:isNissan?1.12:1.20;
     sectionShell(data,[
-      {z:isNissan?2.42:2.30,w:noseWidth,tw:.68,bottom:.25,shoulder:.62,top:.80},
-      {z:1.86,w:isHonda?1.70:1.64,tw:1.02,bottom:.25,shoulder:.75,top:.98},
-      {z:1.08,w:1.92,tw:1.30,bottom:.26,shoulder:.82,top:1.04},
-      {z:-.82,w:1.96,tw:1.32,bottom:.26,shoulder:.81,top:1.03},
-      {z:-1.70,w:1.78,tw:1.10,bottom:.28,shoulder:.75,top:.96},
-      {z:-2.28,w:1.48,tw:.82,bottom:.30,shoulder:.65,top:.84}
+      {z:isNissan?2.42:2.30,w:noseWidth,tw:.68,bottom:.14,shoulder:.62,top:.80},
+      {z:1.86,w:isHonda?1.70:1.64,tw:1.02,bottom:.14,shoulder:.75,top:.98},
+      {z:1.08,w:1.92,tw:1.30,bottom:.14,shoulder:.82,top:1.04},
+      {z:-.82,w:1.96,tw:1.32,bottom:.14,shoulder:.81,top:1.03},
+      {z:-1.70,w:1.78,tw:1.10,bottom:.15,shoulder:.75,top:.96},
+      {z:-2.28,w:1.48,tw:.82,bottom:.16,shoulder:.65,top:.84}
     ],body);
     // Cockpit canopy with sloped windscreen and rear window.
     sectionShell(data,[
@@ -1068,8 +1068,8 @@
     boxData(data,[0,.82,1.52],[.10,.035,.46],car.accent);
     boxData(data,[0,.79,-1.62],[.12,.035,.38],car.accent);
     // Front splitter, rear diffuser and GT wing.
-    boxData(data,[0,.34,2.22],[2.22,.10,.42],'#111820');
-    boxData(data,[0,.36,-2.15],[1.90,.15,.42],'#111820');
+    boxData(data,[0,.16,2.22],[2.22,.10,.42],'#111820');
+    boxData(data,[0,.16,-2.15],[1.90,.15,.42],'#111820');
     boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
     for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
     // Wheels are independent animated meshes so rotation and front steering remain visible.
@@ -1166,7 +1166,7 @@
       boxData(data,[side*1.015,.89,.70],[.018,.105,.22],'#263d4a');
       // Front canard and lower side skirt.
       boxData(data,[side*.99,.49,1.92],[.34,.075,.32],car.secondary||'#20262d');
-      boxData(data,[side*.88,.31,-.10],[.15,.18,3.05],'#111820');
+      boxData(data,[side*.88,.15,-.10],[.15,.18,3.05],'#111820');
       // Front headlamp: dark recessed housing, clear lens and three LED elements.
       boxData(data,[side*.53,.665,frontZ-.055],[.43,.17,.10],'#111820');
       pushQuad(data,[side*.53-.185,.615,frontZ],[side*.53+.185,.615,frontZ],[side*.53+.185,.715,frontZ],[side*.53-.185,.715,frontZ],light);
@@ -1190,15 +1190,15 @@
       boxData(data,[side*.997,.73,-.83],[.025,.20,.51],secondary);
       for(let duct=0;duct<4;duct++)boxData(data,[side*1.012,.73,-1.04+duct*.14],[.02,.018,.42],'#52616a');
       // Brake cooling outlet and diffuser fence.
-      boxData(data,[side*.48,.27,-1.98],[.055,.22,.42],'#202a31');
-      boxData(data,[side*.70,.28,-2.04],[.055,.20,.48],'#303b43');
+      boxData(data,[side*.48,.15,-1.98],[.055,.18,.42],'#202a31');
+      boxData(data,[side*.70,.15,-2.04],[.055,.18,.48],'#303b43');
       // Exhaust tips sit low beneath the rear fascia.
-      cylinderX(data,side*.48,.31,-2.30,.085,.16,'#747e83');
-      cylinderX(data,side*.48,.31,-2.30,.052,.17,'#171d22');
+      cylinderX(data,side*.48,.16,-2.30,.085,.16,'#747e83');
+      cylinderX(data,side*.48,.16,-2.30,.052,.17,'#171d22');
     }
     // Continuous rear diffuser strakes and a layered wing with end plates.
     for(const x of [-.78,-.42,0,.42,.78]){
-      boxData(data,[x,.27,-2.12],[.045,.20,.50],'#26313a');
+      boxData(data,[x,.15,-2.12],[.045,.18,.50],'#26313a');
     }
     boxData(data,[0,1.255,-2.22],[2.48,.055,.22],car.secondary||'#20262d');
     for(const side of [-1,1]){

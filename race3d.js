@@ -2137,7 +2137,7 @@
     }
   }
   function sampleAt(progress) {
-    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
     const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
     return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};

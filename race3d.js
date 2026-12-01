@@ -157,6 +157,212 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
   }
+  // Suzuka-specific scenery built from the measured path trace. Distances are approximate
+  // placements from the official course diagram, not surveyed object coordinates.
+  function orientedBox(data,center,size,forward,color){
+    const [w,h,d]=size,rx=forward[1],rz=-forward[0],col=parseHex(color);
+    const v=(x,y,z)=>[center[0]+rx*x+forward[0]*z,center[1]+y,center[2]+rz*x+forward[1]*z];
+    const p=[v(-w/2,-h/2,-d/2),v(w/2,-h/2,-d/2),v(w/2,h/2,-d/2),v(-w/2,h/2,-d/2),v(-w/2,-h/2,d/2),v(w/2,-h/2,d/2),v(w/2,h/2,d/2),v(-w/2,h/2,d/2)];
+    const faces=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]];
+    for(const face of faces)pushTriangle(data,p[face[0]],p[face[1]],p[face[2]],col);
+  }
+  function planeRect(data,center,horizontal,width,height,color,normalSign=1){
+    const up=[0,1,0],at=(x,y)=>[center[0]+horizontal[0]*x,center[1]+y,center[2]+horizontal[1]*x];
+    const a=at(-width/2,-height/2),b=at(width/2,-height/2),c=at(width/2,height/2),d=at(-width/2,height/2);
+    if(normalSign>=0)pushQuad(data,a,b,c,d,parseHex(color));else pushQuad(data,d,c,b,a,parseHex(color));
+  }
+  const SIGN_FONT={
+    A:"01110/10001/10001/11111/10001/10001/10001",B:"11110/10001/10001/11110/10001/10001/11110",
+    C:"01111/10000/10000/10000/10000/10000/01111",D:"11110/10001/10001/10001/10001/10001/11110",
+    E:"11111/10000/10000/11110/10000/10000/11111",F:"11111/10000/10000/11110/10000/10000/10000",
+    G:"01111/10000/10000/10111/10001/10001/01111",H:"10001/10001/10001/11111/10001/10001/10001",
+    I:"11111/00100/00100/00100/00100/00100/11111",J:"00111/00010/00010/00010/10010/10010/01100",
+    K:"10001/10010/10100/11000/10100/10010/10001",L:"10000/10000/10000/10000/10000/10000/11111",
+    M:"10001/11011/10101/10101/10001/10001/10001",N:"10001/11001/10101/10011/10001/10001/10001",
+    O:"01110/10001/10001/10001/10001/10001/01110",P:"11110/10001/10001/11110/10000/10000/10000",
+    Q:"01110/10001/10001/10001/10101/10010/01101",R:"11110/10001/10001/11110/10100/10010/10001",
+    S:"01111/10000/10000/01110/00001/00001/11110",T:"11111/00100/00100/00100/00100/00100/00100",
+    U:"10001/10001/10001/10001/10001/10001/01110",V:"10001/10001/10001/10001/10001/01010/00100",
+    W:"10001/10001/10001/10101/10101/10101/01010",X:"10001/10001/01010/00100/01010/10001/10001",
+    Y:"10001/10001/01010/00100/00100/00100/00100",Z:"11111/00001/00010/00100/01000/10000/11111",
+    "0":"01110/10001/10011/10101/11001/10001/01110","1":"00100/01100/00100/00100/00100/00100/01110",
+    "2":"01110/10001/00001/00010/00100/01000/11111","3":"11110/00001/00001/01110/00001/00001/11110",
+    "4":"00010/00110/01010/10010/11111/00010/00010","5":"11111/10000/10000/11110/00001/00001/11110",
+    "6":"01110/10000/10000/11110/10001/10001/01110","7":"11111/00001/00010/00100/01000/01000/01000",
+    "8":"01110/10001/10001/01110/10001/10001/01110","9":"01110/10001/10001/01111/00001/00001/01110"
+  };
+  function bitmapText(data,center,horizontal,text,scale,color,normalSign=1){
+    const chars=String(text).toUpperCase(),cell=scale*.78,step=scale*1.08,total=(chars.length*6-1)*step/1.08*scale*.78;
+    const fullWidth=chars.length*6*cell-scale*.78;
+    for(let k=0;k<chars.length;k++){
+      const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
+      for(let y=0;y<7;y++)for(let x=0;x<5;x++)if(rows[y][x]==="1"){
+        const u=-fullWidth/2+(k*6+x+.5)*cell;
+        const v=(3-y)*cell;
+        const c=[center[0]+horizontal[0]*u,center[1]+v,center[2]+horizontal[1]*u];
+        planeRect(data,c,horizontal,cell*.88,cell*.88,color,normalSign);
+      }
+    }
+  }
+  function buildSuzukaScenery(course){
+    if(course.id!=='suzuka')return null;
+    const pts=course.path,n=pts.length,dist=[0],total=[];
+    for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));}
+    const lap=dist[n],data=[],half=course.width*.5;
+    const at=(distance,side=1,offset=half+12)=>{
+      const d=((distance%lap)+lap)%lap;
+      let lo=0,hi=n;while(lo+1<hi){const m=(lo+hi)>>1;if(dist[m]<=d)lo=m;else hi=m;}
+      const a=pts[lo],b=pts[(lo+1)%n],span=Math.max(.001,dist[lo+1]-dist[lo]),t=(d-dist[lo])/span;
+      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,forward=[dx/len,dz/len],right=[forward[1],-forward[0]];
+      return {pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],road:[x,y,z],forward,right,y,side};
+    };
+    const sign=(distance,side,width,height,label,bg='#172a35',fg='#f4f2df')=>{
+      const p=at(distance,side,half+6.8),base=p.y+.25;
+      for(const s of [-1,1]){
+        const q=[p.pos[0]+p.forward[0]*s*(width*.46),base+height*.48,p.pos[2]+p.forward[1]*s*(width*.46)];
+        orientedBox(data,q,[.22,height,.22],p.forward,'#737f83');
+      }
+      const face=[p.pos[0],base+height*.72,p.pos[2]];
+      planeRect(data,face,p.forward,width,height*.56,bg,side);
+      const scale=Math.min(.22,width/Math.max(12,label.length*6.2));
+      bitmapText(data,[face[0],face[1]-.02,face[2]],p.forward,label,scale,fg,side);
+    };
+    const bridge=(distance,label)=>{
+      const p=at(distance,1,0),span=course.width+18,center=p.road,baseY=p.y;
+      for(const side of [-1,1]){
+        const q=[center[0]+p.right[0]*side*(half+5.3),baseY+4.25,center[2]+p.right[1]*side*(half+5.3)];
+        orientedBox(data,q,[.8,8.5,.9],p.forward,'#626d72');
+        orientedBox(data,[q[0],baseY+8.2,q[2]],[1.25,1.1,1.25],p.forward,'#9ca5a5');
+      }
+      orientedBox(data,[center[0],baseY+8.55,center[2]],[span,1.15,4.4],p.forward,'#626e73');
+      const face=[center[0],baseY+9.65,center[2]];
+      planeRect(data,face,p.right,span-1.5,2.0,'#162631',1);
+      bitmapText(data,[face[0],face[1]-.02,face[2]],p.right,label,.22,'#f2f2e8',1);
+      orientedBox(data,[center[0],baseY+10.85,center[2]],[span, .22, .55],p.forward,'#d4d8d3');
+    };
+    const grandstand=(distance,side,scale=1)=>{
+      const p=at(distance,side,half+17),base=p.pos;
+      orientedBox(data,[base[0],p.y+1.4,base[2]],[27*scale,3,92*scale],p.forward,'#515e65');
+      for(let row=0;row<10;row++){
+        const x=side*(row*1.45-6.2)*scale;
+        const q=[base[0]+p.right[0]*x,p.y+2.4+row*.68,base[2]+p.right[1]*x];
+        orientedBox(data,q,[1.55,.65,88*scale],p.forward,row%2?'#a83b3d':'#c2c4bb');
+        if(row%2===0)orientedBox(data,[q[0],q[1]+.38,q[2]],[.22,.12,88*scale],p.forward,'#e4e2d8');
+      }
+      for(const s of [-1,1]){
+        const q=[base[0]+p.forward[0]*s*42*scale,p.y+7.4,base[2]+p.forward[1]*s*42*scale];
+        orientedBox(data,q,[.7,10,.7],p.forward,'#64747c');
+      }
+      const roof=[base[0]+p.right[0]*side*6,p.y+10,base[2]+p.right[1]*side*6];
+      orientedBox(data,roof,[30*scale, .8, 98*scale],p.forward,'#454f55');
+      orientedBox(data,[roof[0],roof[1]+.5,roof[2]],[30*scale,.22,98*scale],p.forward,'#adb5b4');
+      sign(distance-22,side,12,3.4,'SUZUKA','#182a34','#f1f0e8');
+    };
+    // Main straight: pit complex, grandstand, control tower and timing/leader boards.
+    const pit=at(95,1,half+20),pitCenter=pit.pos;
+    orientedBox(data,[pitCenter[0],pit.y+7,pitCenter[2]],[23,14,155],pit.forward,'#89979b');
+    orientedBox(data,[pitCenter[0],pit.y+14.3,pitCenter[2]],[25,.8,158],pit.forward,'#3f5159');
+    const pitFace=[pitCenter[0]-pit.right[0]*11.65,pit.y+7,pitCenter[2]-pit.right[1]*11.65];
+    for(let floor=0;floor<4;floor++){
+      const fy=pit.y+2.7+floor*2.45;
+      planeRect(data,[pitFace[0],fy,pitFace[2]],pit.forward,146,1.55,floor===0?'#263e49':'#406273',1);
+      for(let k=-10;k<=10;k++){
+        const q=[pitFace[0]+pit.forward[0]*k*6.8,fy,pitFace[2]+pit.forward[1]*k*6.8];
+        planeRect(data,q,pit.forward,.16,1.6,'#d0d5d0',1);
+      }
+    }
+    orientedBox(data,[pitCenter[0]-pit.right[0]*13.7,pit.y+5.3,pitCenter[2]-pit.right[1]*13.7],[4,1.1,142],pit.forward,'#d4d9d5');
+    sign(180,1,14,4.2,'PIT');
+    const tower=at(165,1,half+43);
+    orientedBox(data,[tower.pos[0],tower.y+10,tower.pos[2]],[12,20,14],tower.forward,'#59666c');
+    orientedBox(data,[tower.pos[0],tower.y+20.7,tower.pos[2]],[14,4.5,16],tower.forward,'#254452');
+    orientedBox(data,[tower.pos[0],tower.y+23.2,tower.pos[2]],[15,.55,17],tower.forward,'#d0d7d2');
+    const towerFace=[tower.pos[0]-tower.right[0]*6.2,tower.y+20.7,tower.pos[2]-tower.right[1]*6.2];
+    planeRect(data,towerFace,tower.forward,13,3,'#8db0b8',1);
+    sign(48,-1,7,12,'LEADER','#15222d','#efefdf');
+    bridge(28,'SUZUKA CIRCUIT');
+    grandstand(255,-1,1.05);
+    grandstand(660,1,.78);
+    grandstand(2750,-1,.68);
+    grandstand(4550,1,.62);
+    // Landmark boards are deliberately spaced so they can be read on approach.
+    sign(610,-1,10,3.6,'1 CORNER');
+    sign(950,1,10,3.6,'S CURVE');
+    sign(1510,-1,10,3.6,'NIPPO');
+    sign(2040,1,10,3.6,'DEGNER');
+    sign(2735,-1,11,3.8,'HAIRPIN');
+    sign(3180,1,10,3.6,'SPOON');
+    sign(3990,-1,9,3.8,'130R','#182a34','#f5e6c5');
+    sign(4540,1,11,3.8,'ASTEMO');
+    sign(5090,-1,10,3.6,'LAST');
+    bridge(3650,'WEST STRAIGHT');
+    bridge(4440,'ASTEMO CHICANE');
+    // 100 m / 50 m braking boards near the main braking zones.
+    for(const d of [545,595,2630,2680,3890,3940,4450,4500]){
+      sign(d,d%2?1:-1,2.5,2.6,d%100>65?'50':'100','#f2f1e8','#1a252a');
+    }
+    // Marshal posts and small service boxes at selected turns.
+    for(const [d,side] of [[640,-1],[1030,1],[1570,-1],[2140,1],[2780,-1],[3220,1],[4050,-1],[4610,1],[5120,-1]]){
+      const p=at(d,side,half+10),q=p.pos;
+      orientedBox(data,[q[0],p.y+2.1,q[2]],[2.2,4.2,2.2],p.forward,'#e2e0d5');
+      orientedBox(data,[q[0],p.y+4.45,q[2]],[2.5,.45,2.5],p.forward,'#c13b36');
+      orientedBox(data,[q[0],p.y+1.0,q[2]],[2.35,.3,2.35],p.forward,'#5a686d');
+    }
+    // Catch fencing and guardrails through the fast and spectator-heavy sectors.
+    for(let d=520;d<5480;d+=38){
+      for(const side of [-1,1]){
+        const p=at(d,side,half+7.8),q=p.pos;
+        orientedBox(data,[q[0],p.y+2.5,q[2]],[.16,5.0,.16],p.forward,'#7d898c');
+        if(d%76<38){
+          const mid=at(d+19,side,half+7.8);
+          orientedBox(data,[mid.pos[0],mid.y+2.3,mid.pos[2]],[.12,.16,38],mid.forward,'#9aa3a2');
+          orientedBox(data,[mid.pos[0],mid.y+4.7,mid.pos[2]],[.12,.16,38],mid.forward,'#aeb7b3');
+        }
+      }
+    }
+    // Suzuka's surrounding woodland: layered low-poly trees beyond the barriers.
+    function tree(p,height,radius,shade){
+      const [x,y,z]=p,green=parseHex(shade),brown=parseHex('#4b4032');
+      orientedBox(data,[x,y+height*.17,z],[.42,height*.34,.42],[0,1],'#4b4032');
+      for(let layer=0;layer<3;layer++){
+        const baseY=y+height*(.30+layer*.19),tipY=y+height*(.66+layer*.15),r=radius*(1-layer*.22),rings=7;
+        for(let k=0;k<rings;k++){
+          const a=k*Math.PI*2/rings,b=(k+1)*Math.PI*2/rings;
+          const p1=[x+Math.cos(a)*r,baseY,z+Math.sin(a)*r],p2=[x+Math.cos(b)*r,baseY,z+Math.sin(b)*r],tip=[x,tipY,z];
+          pushTriangle(data,p1,p2,tip,green);
+        }
+      }
+    }
+    for(let k=0;k<76;k++){
+      const d=760+k*61,side=(k%4<2)?-1:1,p=at(d,side,58+(k%5)*13);
+      const height=8+(k%6)*1.8,radius=2.8+(k%4)*.55;
+      tree(p.pos,height,radius,k%3===0?'#345a43':k%3===1?'#3e684b':'#4b7451');
+    }
+    // Distant Ferris wheel landmark visible near the final sector.
+    {
+      const p=at(5160,-1,145),center=[p.pos[0],p.y+25,p.pos[2]],R=19,segments=24;
+      for(let k=0;k<segments;k++){
+        const a=k*Math.PI*2/segments,b=(k+1)*Math.PI*2/segments;
+        const point=(t,r)=>[center[0]+p.right[0]*Math.cos(t)*r,center[1]+Math.sin(t)*r,center[2]+p.right[1]*Math.cos(t)*r];
+        const a0=point(a,R-.55),a1=point(a,R+.55),b0=point(b,R-.55),b1=point(b,R+.55);
+        pushQuad(data,a0,b0,b1,a1,parseHex('#d5dadd'));
+      }
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6,edge=[center[0]+p.right[0]*Math.cos(a)*R,center[1]+Math.sin(a)*R,center[2]+p.right[1]*Math.cos(a)*R];
+        const perp=[-p.right[0]*Math.sin(a),Math.cos(a),-p.right[1]*Math.sin(a)];
+        const c1=[center[0]+perp[0]*.22,center[1]+perp[1]*.22,center[2]+perp[2]*.22],c2=[center[0]-perp[0]*.22,center[1]-perp[1]*.22,center[2]-perp[2]*.22];
+        const e1=[edge[0]+perp[0]*.22,edge[1]+perp[1]*.22,edge[2]+perp[2]*.22],e2=[edge[0]-perp[0]*.22,edge[1]-perp[1]*.22,edge[2]-perp[2]*.22];
+        pushQuad(data,c1,e1,e2,c2,parseHex('#aeb9bd'));
+      }
+      orientedBox(data,[center[0]-p.right[0]*8, p.y+10,center[2]-p.right[1]*8],[2.2,20,2.2],p.forward,'#7b8588');
+      orientedBox(data,[center[0]+p.right[0]*8, p.y+10,center[2]+p.right[1]*8],[2.2,20,2.2],p.forward,'#7b8588');
+      orientedBox(data,[center[0],p.y+1.2,center[2]],[19,2.4,9],p.forward,'#64757b');
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
     const pts=course.path,n=pts.length,dist=[0],curvature=[];
@@ -372,6 +578,7 @@
     if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
     if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
     if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
+    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);
     cameraSmooth=null;lastCameraMode='';
   }
   function sampleAt(progress) {
@@ -419,17 +626,25 @@
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
     } else {
-      const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
-      eye=[px-fx*back,playerY+4.4+speedRatio*.75,pz-fz*back];
-      target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
+      if(cameraMode==='driver'){
+        // First-person GT500 cockpit eye point; the dashboard/steering wheel is drawn in a 2D overlay.
+        eye=[px+fx*.22,playerY+1.34,pz+fz*.22];
+        target=[px+fx*54,playerY+.88,pz+fz*54];
+        fogNear=55;fogFar=760;fov=76;
+      } else {
+        const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;
+        eye=[px-fx*back,playerY+4.4+speedRatio*.75,pz-fz*back];
+        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4;
+      }
     }
     const slip=Math.atan2(Math.sin(playerYaw-here.yaw),Math.cos(playerYaw-here.yaw));
-    const bank=Math.max(-.14,Math.min(.14,slip*.16));
+    const bankLimit=cameraMode==='driver'?.22:.14;
+    const bank=Math.max(-bankLimit,Math.min(bankLimit,slip*(cameraMode==='driver'?.32:.16)));
     const cameraUp=cameraMode==='overview'?[0,1,0]:[Math.cos(playerYaw)*bank,1,-Math.sin(playerYaw)*bank];
     if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
-    else {for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*.16;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*.16;}}
+    else {const follow=cameraMode==='driver'?.24:.16;for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;}}
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
@@ -467,6 +682,11 @@
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
+    if(currentCourse.suzukaScenery){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.suzukaScenery.count);
+    }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}
     // Remote online players use normalized lap progress + lateral offset.
@@ -474,7 +694,7 @@
       if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
       const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,.24);else drawVehicle(car,peer.progress,Number(peer.lane)||0,.24,Number(peer.heading)||0);}
     }
-    if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,playerY,p.z,playerYaw,.28);else drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);
+    if(cameraMode!=='driver'){if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,playerY,p.z,playerYaw,.28);else drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);}
   }
   window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

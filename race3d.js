@@ -2452,7 +2452,7 @@
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
-    const p=game.player, here=sampleAt(p.progress), playerY=here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
+    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.roadY)?p.roadY:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));

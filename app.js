@@ -302,7 +302,7 @@ function drawTrackMiniMap(){
   for(const p of points){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
   const scale=Math.min((w-pad*2)/(maxX-minX||1),(h-pad*2)/(maxZ-minZ||1));
   const ox=(w-(maxX-minX)*scale)*.5,oy=(h-(maxZ-minZ)*scale)*.5;
-  const xy=(x,z)=>[ox+(x-minX)*scale,pad+(maxZ-z)*scale+oy];
+  const xy=(x,z)=>[ox+(x-minX)*scale,oy+(maxZ-z)*scale];
   ctx.clearRect(0,0,w,h);ctx.fillStyle='rgba(4,12,18,.86)';ctx.fillRect(0,0,w,h);
   ctx.beginPath();points.forEach((p,i)=>{const q=xy(p[0],p[2]);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});
   ctx.closePath();ctx.lineJoin='round';ctx.lineCap='round';ctx.strokeStyle='#aab6b2';ctx.lineWidth=9;ctx.stroke();
@@ -310,8 +310,11 @@ function drawTrackMiniMap(){
   ctx.strokeStyle='#d9e1dc';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
   const dot=(x,z,color,r)=>{const q=xy(x,z);ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();};
   for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress);dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
-  if(Number.isFinite(game.player.x)&&Number.isFinite(game.player.z))dot(game.player.x,game.player.z,'#ff5454',4.4);
-  map.title='コース全体図：赤が自車、橙がAI';
+  if(Number.isFinite(game.player.x)&&Number.isFinite(game.player.z)){
+    const p=game.player,q=xy(p.x,p.z),angle=Math.atan2(-Math.cos(p.headingWorld||0),Math.sin(p.headingWorld||0));
+    ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(angle);ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(-4.5,5);ctx.lineTo(4.5,5);ctx.closePath();ctx.fillStyle='#ff5454';ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+  }
+  map.title='コース全体図：赤い矢印が自車、橙がAI';
 }
 function drawRace(){
   if(game?.is3d){

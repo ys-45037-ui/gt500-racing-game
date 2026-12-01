@@ -24,14 +24,15 @@
       vColor=aColor; gl_Position=uProjection*view; }
   `;
   const FRAG = `
-    precision highp float;
+    precision mediump float;
     uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
+    float srgbChannelToLinear(float c){
+      return c <= 0.04045 ? c/12.92 : pow((c+0.055)/1.055,2.4);
+    }
     vec3 srgbToLinear(vec3 c){
-      vec3 lo=c/12.92;
-      vec3 hi=pow((c+0.055)/1.055,vec3(2.4));
-      return mix(hi,lo,lessThanEqual(c,vec3(0.04045)));
+      return vec3(srgbChannelToLinear(c.r),srgbChannelToLinear(c.g),srgbChannelToLinear(c.b));
     }
     vec3 acesToneMap(vec3 x){
       return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);

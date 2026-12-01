@@ -1308,15 +1308,9 @@
       boxData(d,[side*.69,1.22,.06],[.10,.72,.12],carbon);
       boxData(d,[side*.73,.74,-.28],[.16,.16,1.0],dark);
     }
-    // Deep composite bucket seat, head restraint and multi-point harness.
-    boxData(d,[0,.82,-.70],[.78,.70,.22],carbon);
-    boxData(d,[0,1.235,-.64],[.56,.22,.25],dark);
-    boxData(d,[0,.47,-.20],[.76,.16,.88],dark);
-    for(const side of [-1,1]){
-      boxData(d,[side*.36,.72,-.20],[.16,.46,.72],carbon);
-      pushQuad(d,[side*.08,1.10,-.57],[side*.18,1.10,-.57],[side*.34,.52,-.08],[side*.24,.52,-.08],parseHex('#b52e32'));
-      boxData(d,[side*.12,.53,.05],[.12,.055,.12],metal);
-    }
+    // Do not render the bucket seat, headrest or harness in first-person mode.
+    // These parts are behind the driver's eye point and must never intrude into the forward view.
+    // Keep the cockpit dash, A-pillars, steering wheel and roll-cage framing visible.
     // Dashboard switchgear, rotary controls and a central timing display.
     boxData(d,[0,.935,.52],[.34,.055,.18],'#0b141b');
     boxData(d,[0,.949,.515],[.25,.018,.095],'#45b9c5');
@@ -2336,14 +2330,13 @@
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
       if(cameraMode==='driver'){
-        // Place the eye behind the steering wheel, just forward of the bucket-seat headrest.
-        // The previous +0.22 m forward offset put the camera inside the dash/wheel assembly,
-        // making the cockpit feel as if it was in front of the driver.
+        // Fixed eye point just behind the steering wheel; no seat geometry is drawn
+        // in the forward-facing cockpit view, preventing the seat from entering the image.
         const roadLift=currentCourse.id==='motegi'?.85:.48;
-        const driverEyeLongitudinal=-.35;
-        const driverEyeHeight=1.50;
+        const driverEyeLongitudinal=.10;
+        const driverEyeHeight=1.52;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
-        target=[px+fx*54,playerY+roadLift+1.15,pz+fz*54];
+        target=[px+fx*54,playerY+roadLift+1.20,pz+fz*54];
         fogNear=55;fogFar=760;fov=74;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;

@@ -471,9 +471,21 @@
       orientedBox(data,[base[0],p.y+1.4,base[2]],[27*scale,3,92*scale],p.forward,'#515e65');
       for(let row=0;row<10;row++){
         const x=side*(row*1.45-6.2)*scale;
-        const q=[base[0]+p.right[0]*x,p.y+2.4+row*.68,base[2]+p.right[1]*x];
+        const rowY=p.y+2.4+row*.68;
+        const q=[base[0]+p.right[0]*x,rowY,base[2]+p.right[1]*x];
         orientedBox(data,q,[1.55,.65,88*scale],p.forward,row%2?'#a83b3d':'#c2c4bb');
         if(row%2===0)orientedBox(data,[q[0],q[1]+.38,q[2]],[.22,.12,88*scale],p.forward,'#e4e2d8');
+        const seatCount=Math.floor(88*scale/3.0);
+        for(let seat=0;seat<seatCount;seat++){
+          const along=(seat-(seatCount-1)*.5)*3.0;
+          const seatPos=[base[0]+p.forward[0]*along+p.right[0]*x,
+            rowY+.34,
+            base[2]+p.forward[1]*along+p.right[1]*x];
+          const seatColor=seat%10===0?'#c54a4b':seat%4===0?'#d0d2cc':'#667c86';
+          orientedBox(data,seatPos,[.82,.24,1.10],p.forward,seatColor);
+          const backPos=[seatPos[0]+p.right[0]*side*.38,seatPos[1]+.22,seatPos[2]+p.right[1]*side*.38];
+          orientedBox(data,backPos,[.10,.39,1.0],p.forward,'#465761');
+        }
       }
       for(const s of [-1,1]){
         const q=[base[0]+p.forward[0]*s*42*scale,p.y+7.4,base[2]+p.forward[1]*s*42*scale];
@@ -663,8 +675,21 @@
       const rows=isMotegi?5:7;
       for(let row=0;row<rows;row++){
         const lateral=side*(row*(isMotegi?1.15:1.35)-(isMotegi?2.3:4))*scale;
-        const q=[c[0]+right[0]*lateral,p.y+2.1+row*(isMotegi?.48:.58),c[2]+right[1]*lateral];
+        const rowY=p.y+2.1+row*(isMotegi?.48:.58);
+        const q=[c[0]+right[0]*lateral,rowY,c[2]+right[1]*lateral];
         orientedBox(data,q,[isMotegi?1.0:1.35,.45,(isMotegi?56:74)*scale],forward,row%2?'#a83b3e':'#c5c9c4');
+        // Individual moulded seats and backrests give the grandstand a visible human scale.
+        const seatCount=Math.floor(standLength*scale/3.0);
+        for(let seat=0;seat<seatCount;seat++){
+          const along=(seat-(seatCount-1)*.5)*3.0;
+          const seatPos=[c[0]+forward[0]*along+right[0]*lateral,
+            rowY+.32,
+            c[2]+forward[1]*along+right[1]*lateral];
+          const seatColor=seat%9===0?'#c14648':seat%3===0?'#d0d3ce':'#667982';
+          orientedBox(data,seatPos,[.78,.22,1.05],forward,seatColor);
+          const backPos=[seatPos[0]+right[0]*side*.37,seatPos[1]+.22,seatPos[2]+right[1]*side*.37];
+          orientedBox(data,backPos,[.10,.38,.96],forward,'#40505a');
+        }
       }
       const roofCenter=[c[0]+right[0]*side*5,p.y+(isMotegi?5.6:7.3),c[2]+right[1]*side*5];
       orientedBox(data,roofCenter,[standWidth+4,.55,standLength+4],forward,'#414e55');

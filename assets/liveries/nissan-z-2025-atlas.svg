@@ -484,64 +484,56 @@
  <path d="M54 59 L110 43 L208 43 L266 59" fill="none" stroke="#d52d3d" stroke-width="5"/>
  <text x="160" y="39" text-anchor="middle" font-family="Arial,sans-serif" font-size="29" font-style="italic" font-weight="900" fill="#073a7e">REALIZE</text>
  </g><path d="M600 0V896M0 448H1200" stroke="#9da5ad" stroke-width="1.5" opacity=".35" fill="none"/><g transform="translate(0 896) scale(1 2)" class="nissan-middle-side-team-3">
-  <rect width="600" height="80" fill="#15191e"/>
+  <rect width="600" height="80" fill="#111719"/>
   <path d="M0 0H600L520 80H0Z" fill="#087c70"/>
-  <path d="M0 0H112L44 80H0Z" fill="#c51d2b"/>
-  <path d="M600 0H485L560 80H600Z" fill="#c51d2b"/>
-  <path d="M0 57L600 8V23L0 72Z" fill="#f4f4ee" opacity=".94"/>
-  <path d="M0 66L600 17V28L0 77Z" fill="#c51d2b"/>
-  <path d="M100 8H510L540 40L510 72H100L70 40Z" fill="#f4f4ee" stroke="#15191e" stroke-width="3"/>
-  <rect x="17" y="15" width="66" height="50" rx="5" fill="#f4f4ee" stroke="#15191e" stroke-width="4"/>
-  <text x="50" y="51" text-anchor="middle" font-family="Arial,sans-serif" font-size="34" font-weight="900" fill="#15191e">3</text>
-  <text x="306" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-size="52" font-style="italic" font-weight="900" letter-spacing=".3" fill="#087c70">Niterra</text>
-  <text x="306" y="62" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" letter-spacing="1.1" fill="#15191e">MOTUL / NDDP</text>
-  <path d="M550 11L585 22L565 42L535 31Z" fill="#f4f4ee"/>
-  <path d="M545 50L590 37" stroke="#087c70" stroke-width="8"/>
+  <path d="M0 0H158L78 80H0Z" fill="#c51d2b"/>
+  <path d="M600 0H507L570 80H600Z" fill="#c51d2b"/>
+  <path d="M105 0H164L84 80H25Z" fill="#f4f4ee"/>
+  <path d="M235 0H305L225 80H155Z" fill="#15191e"/>
+  <path d="M365 0H420L340 80H285Z" fill="#f4f4ee"/>
+  <path d="M470 0H510L430 80H390Z" fill="#c51d2b"/>
+  <path d="M0 56L600 7V15L0 64Z" fill="#f4f4ee"/>
+  <path d="M0 68L600 19V27L0 76Z" fill="#c51d2b"/>
+  <path d="M0 77L600 28" stroke="#087c70" stroke-width="3"/>
  </g>
 <g transform="translate(600 896) scale(1 2)" class="nissan-middle-side-team-12">
-  <rect width="600" height="80" fill="#111a2a"/>
+  <rect width="600" height="80" fill="#101a2b"/>
   <path d="M0 0H600L520 80H0Z" fill="#0752ad"/>
-  <path d="M0 0H112L44 80H0Z" fill="#ef7b24"/>
-  <path d="M600 0H485L560 80H600Z" fill="#ef7b24"/>
-  <path d="M0 57L600 8V23L0 72Z" fill="#f2f4f6" opacity=".94"/>
-  <path d="M0 66L600 17V28L0 77Z" fill="#ef7b24"/>
-  <path d="M100 8H510L540 40L510 72H100L70 40Z" fill="#f2f4f6" stroke="#111a2a" stroke-width="3"/>
-  <rect x="17" y="15" width="66" height="50" rx="5" fill="#f2f4f6" stroke="#111a2a" stroke-width="4"/>
-  <text x="50" y="51" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="900" fill="#111a2a">12</text>
-  <text x="306" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-size="58" font-style="italic" font-weight="900" letter-spacing=".3" fill="#0752ad">IMPUL</text>
-  <text x="306" y="62" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" letter-spacing="1.1" fill="#111a2a">TRS / SDG</text>
-  <path d="M550 11L585 22L565 42L535 31Z" fill="#f2f4f6"/>
-  <path d="M545 50L590 37" stroke="#0752ad" stroke-width="8"/>
+  <path d="M0 0H158L78 80H0Z" fill="#ef7b24"/>
+  <path d="M600 0H505L568 80H600Z" fill="#ef7b24"/>
+  <path d="M112 0H175L95 80H32Z" fill="#f2f4f6"/>
+  <path d="M245 0H315L235 80H165Z" fill="#101a2b"/>
+  <path d="M378 0H435L355 80H298Z" fill="#ef7b24"/>
+  <path d="M485 0H530L450 80H405Z" fill="#f2f4f6"/>
+  <path d="M0 56L600 7V15L0 64Z" fill="#f2f4f6"/>
+  <path d="M0 68L600 19V27L0 76Z" fill="#ef7b24"/>
+  <path d="M0 77L600 28" stroke="#0752ad" stroke-width="3"/>
  </g>
 <g transform="translate(0 1056) scale(1 2)" class="nissan-middle-side-team-23">
-  <rect width="600" height="80" fill="#151317"/>
+  <rect width="600" height="80" fill="#171719"/>
   <path d="M0 0H600L520 80H0Z" fill="#c51d2b"/>
-  <path d="M0 0H112L44 80H0Z" fill="#e7e2dc"/>
-  <path d="M600 0H485L560 80H600Z" fill="#e7e2dc"/>
-  <path d="M0 57L600 8V23L0 72Z" fill="#f3f0e9" opacity=".94"/>
-  <path d="M0 66L600 17V28L0 77Z" fill="#e7e2dc"/>
-  <path d="M100 8H510L540 40L510 72H100L70 40Z" fill="#f3f0e9" stroke="#151317" stroke-width="3"/>
-  <rect x="17" y="15" width="66" height="50" rx="5" fill="#f3f0e9" stroke="#151317" stroke-width="4"/>
-  <text x="50" y="51" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="900" fill="#151317">23</text>
-  <text x="306" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-size="58" font-style="italic" font-weight="900" letter-spacing=".3" fill="#c51d2b">MOTUL</text>
-  <text x="306" y="62" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="900" letter-spacing="1.1" fill="#151317">AUTECH / NISMO</text>
-  <path d="M550 11L585 22L565 42L535 31Z" fill="#f3f0e9"/>
-  <path d="M545 50L590 37" stroke="#c51d2b" stroke-width="8"/>
+  <path d="M0 0H155L75 80H0Z" fill="#e7e2dc"/>
+  <path d="M600 0H505L568 80H600Z" fill="#e7e2dc"/>
+  <path d="M118 0H180L100 80H38Z" fill="#171719"/>
+  <path d="M250 0H320L240 80H170Z" fill="#f3f0e9"/>
+  <path d="M382 0H440L360 80H302Z" fill="#171719"/>
+  <path d="M488 0H535L455 80H408Z" fill="#e7e2dc"/>
+  <path d="M0 56L600 7V15L0 64Z" fill="#f3f0e9"/>
+  <path d="M0 68L600 19V27L0 76Z" fill="#e7e2dc"/>
+  <path d="M0 77L600 28" stroke="#c51d2b" stroke-width="3"/>
  </g>
 <g transform="translate(600 1056) scale(1 2)" class="nissan-middle-side-team-24">
   <rect width="600" height="80" fill="#111b31"/>
   <path d="M0 0H600L520 80H0Z" fill="#08458f"/>
-  <path d="M0 0H112L44 80H0Z" fill="#d52d3d"/>
-  <path d="M600 0H485L560 80H600Z" fill="#d52d3d"/>
-  <path d="M0 57L600 8V23L0 72Z" fill="#eef0f3" opacity=".94"/>
-  <path d="M0 66L600 17V28L0 77Z" fill="#d52d3d"/>
-  <path d="M100 8H510L540 40L510 72H100L70 40Z" fill="#eef0f3" stroke="#111b31" stroke-width="3"/>
-  <rect x="17" y="15" width="66" height="50" rx="5" fill="#eef0f3" stroke="#111b31" stroke-width="4"/>
-  <text x="50" y="51" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-weight="900" fill="#111b31">24</text>
-  <text x="306" y="43" text-anchor="middle" font-family="Arial,sans-serif" font-size="52" font-style="italic" font-weight="900" letter-spacing=".3" fill="#08458f">REALIZE</text>
-  <text x="306" y="62" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="900" letter-spacing="1.1" fill="#111b31">CORPORATION / ADVAN</text>
-  <path d="M550 11L585 22L565 42L535 31Z" fill="#eef0f3"/>
-  <path d="M545 50L590 37" stroke="#08458f" stroke-width="8"/>
+  <path d="M0 0H158L78 80H0Z" fill="#d52d3d"/>
+  <path d="M600 0H505L568 80H600Z" fill="#d52d3d"/>
+  <path d="M108 0H170L90 80H28Z" fill="#eef0f3"/>
+  <path d="M240 0H310L230 80H160Z" fill="#111b31"/>
+  <path d="M372 0H430L350 80H292Z" fill="#eef0f3"/>
+  <path d="M480 0H528L448 80H400Z" fill="#d52d3d"/>
+  <path d="M0 56L600 7V15L0 64Z" fill="#eef0f3"/>
+  <path d="M0 68L600 19V27L0 76Z" fill="#d52d3d"/>
+  <path d="M0 77L600 28" stroke="#08458f" stroke-width="3"/>
  </g>
 <g transform="translate(0 1216)" class="nissan-upper-side-03">
   <rect width="600" height="160" fill="#10191c"/>

@@ -2032,11 +2032,11 @@
         }
       }
     };
-    // Build the complete sculpted outer skin for every car. Nissan Z image-livery
-    // entries use their own team color as the continuous wrap base, then receive
-    // the large logo and sponsor artwork over this surface in the livery pass.
-    // The canopy glazing and cockpit remain separate layers as before.
-    if(!isNissan||hasImageLivery)sectionShell(data,bodySections,body);
+    // The Honda Civic's bulky primary shell is temporarily omitted, matching
+    // the Nissan Z simplification pass. Keep its separate canopy, windows, lights,
+    // wheels and essential aero pieces intact for the next body rebuild stage.
+    // Nissan image-livery cars retain their team-color shell; other cars are unchanged.
+    if(!isHonda&&(!isNissan||hasImageLivery))sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
       {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
       {z:.42,w:1.30,tw:1.14,bottom:.72,shoulder:.97,top:1.40},

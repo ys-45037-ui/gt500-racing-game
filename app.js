@@ -233,11 +233,14 @@ async function startRace(fromOnline){
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,finish:false};
-    game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false,raceActive:false};
+    game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:true,finished:false,raceActive:false,
+      lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
+      offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
+    previousRacePosition=null;
     window.GT500Telemetry?.reset();
     $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
     requestAnimationFrame(loop);
-    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+    let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
     console.error('3D course load failed; no lower-detail fallback will be used',e);
@@ -268,10 +271,13 @@ function startRace2DFallback(fromOnline,reason){
     const gap=(i+1)*18,progress=(.005-gap/initial.total+1)%1;
     ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.94+(i%5)*.025),lane:(i%2?1:-1)*(10+(i%3)*4)});
   }
-  game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:false,finished:false,raceActive:false};
+  game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,is3d:false,finished:false,raceActive:false,
+    lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
+    offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
+  previousRacePosition=null;
   $('race-note').textContent='WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);
-  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
+  let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
 }
 function endRace(message='レースを終了しました。'){
   if(!game)return;
@@ -286,7 +292,181 @@ function endRace(message='レースを終了しました。'){
   window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
 }
-function finishRace(){if(!game||game.finished)return;game.finished=true;window.GT500Sound?.stop?.();syncSoundButton();$('finish-overlay').classList.remove('hidden');$('finish-title').textContent='RACE FINISHED';$('finish-subtitle').textContent=`走行タイム ${formatTime(game.elapsed)} · ${game.player.lap-1} 周完了`;$('race-note').textContent='チェッカーフラッグ。リザルト機能は今後追加予定です。';if(game.fromOnline)send({type:'race:finish',result:{time:game.elapsed,lap:game.player.lap}});}
+function formatTime(ms){const t=Math.max(0,Number(ms)||0)/1000;const m=Math.floor(t/60),sec=Math.floor(t%60),mill=Math.floor((t%1)*1000);return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
+
+const CAREER_STORAGE_KEY='gt500-driver-career-v1';
+const careerDefaults={races:0,wins:0,podiums:0,cleanRaces:0,bestLapByTrack:{}};
+let careerRecords={...careerDefaults,bestLapByTrack:{}};
+let raceEventTimer=0,previousRacePosition=null;
+function formatTime(ms){
+  const t=Math.max(0,Number(ms)||0)/1000;
+  const m=Math.floor(t/60),sec=Math.floor(t%60),mill=Math.floor((t%1)*1000);
+  return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;
+}
+function loadCareerRecords(){
+  try{
+    const stored=JSON.parse(localStorage.getItem(CAREER_STORAGE_KEY)||'null');
+    if(stored&&typeof stored==='object')careerRecords={...careerDefaults,...stored,bestLapByTrack:stored.bestLapByTrack&&typeof stored.bestLapByTrack==='object'?stored.bestLapByTrack:{}};
+  }catch(error){console.warn('Driver career record could not be loaded:',error);}
+  renderCareerRecords();
+}
+function renderCareerRecords(){
+  const put=(id,value)=>{const node=$(id);if(node)node.textContent=String(value);};
+  put('career-races',careerRecords.races||0);put('career-wins',careerRecords.wins||0);
+  put('career-podiums',careerRecords.podiums||0);put('career-clean',careerRecords.cleanRaces||0);
+  const entries=Object.entries(careerRecords.bestLapByTrack||{}).filter(([,v])=>Number.isFinite(v?.time)).sort((a,b)=>a[1].time-b[1].time);
+  const best=entries[0],track=best?tracks.find(t=>t.id===best[0]):null;
+  put('career-best-lap',best?formatTime(best[1].time):'--:--.---');
+  put('career-best-track',best?(track?.name||best[0]):'まだ記録がありません');
+}
+function notifyRaceEvent(message,kind='info'){
+  const node=$('race-event');if(!node)return;
+  node.textContent=message;node.dataset.kind=kind;node.classList.remove('hidden','show');void node.offsetWidth;node.classList.add('show');
+  clearTimeout(raceEventTimer);raceEventTimer=setTimeout(()=>node.classList.remove('show'),3200);
+}
+function raceDistanceUnits(entry){
+  const lap=Number.isFinite(Number(entry.lap))?Number(entry.lap):1;
+  const progress=Number.isFinite(Number(entry.progress))?((Number(entry.progress)%1)+1)%1:0;
+  return lap-1+progress;
+}
+function getRaceStandings(){
+  if(!game)return [];
+  const entries=[{id:'player',isPlayer:true,name:game.player.name||playerName(),car:game.player.car,lap:game.player.lap,
+    progress:game.player.progress,speed:game.player.speed,finish:!!game.player.finish,finishTime:game.player.finishTime,
+    raceDistance:raceDistanceUnits(game.player)}];
+  for(const ai of game.ai||[])entries.push({id:ai.id,name:ai.car?.team||ai.name||'AI',car:ai.car,lap:ai.lap,
+    progress:ai.progress,speed:ai.speed,finish:!!ai.finish,finishTime:ai.finishTime,raceDistance:raceDistanceUnits(ai)});
+  for(const peer of peerStates.values()){
+    if(!Number.isFinite(peer.progress))continue;
+    const car=cars.find(c=>c.id===peer.carId)||cars[0];
+    entries.push({id:peer.id||peer.carId,name:peer.name||'ONLINE',car,lap:peer.lap,progress:peer.progress,
+      speed:peer.speed,finish:Number(peer.lap)>game.laps,finishTime:peer.finishTime,raceDistance:raceDistanceUnits(peer),isOnline:true});
+  }
+  entries.sort((a,b)=>{
+    if(a.finish&&b.finish){
+      const at=Number.isFinite(a.finishTime)?a.finishTime:Infinity,bt=Number.isFinite(b.finishTime)?b.finishTime:Infinity;
+      if(at!==bt)return at-bt;
+    }else if(a.finish!==b.finish)return a.finish?-1:1;
+    return b.raceDistance-a.raceDistance;
+  });
+  entries.forEach((entry,index)=>entry.position=index+1);
+  return entries;
+}
+function formatRaceGap(distance,referenceSpeed){
+  const gap=Math.max(0,distance),length=window.GT500Race3D?.length||game?.track?.lengthMeters||4563;
+  if(gap>=length*.88)return `+${Math.max(1,Math.floor(gap/length))}L`;
+  return `+${(gap/Math.max(24,Number(referenceSpeed)||0)).toFixed(1)}s`;
+}
+function updateRaceHud(){
+  if(!game)return;
+  const standings=getRaceStandings(),index=standings.findIndex(entry=>entry.isPlayer);
+  const player=standings[index],ahead=index>0?standings[index-1]:null;
+  $('position-value').textContent=`${player?.position||1} / ${standings.length}`;
+  $('gap-value').textContent=ahead?formatRaceGap((ahead.raceDistance-player.raceDistance)*(window.GT500Race3D?.length||4563),ahead.speed):'LEADER';
+  $('best-lap-value').textContent=game.bestLap?formatTime(game.bestLap):'--:--.---';
+  if(previousRacePosition!==null&&player&&player.position<previousRacePosition)notifyRaceEvent(`OVERTAKE  ·  POSITION ${player.position}`,'success');
+  if(player)previousRacePosition=player.position;
+}
+function updateTrackLimitPenalty(player){
+  if(!game||!player)return;
+  const off=Number(player.offTrack)||0;
+  if(off>.42&&!player.trackLimitsActive){
+    player.trackLimitsActive=true;game.offTrackEvents=(game.offTrackEvents||0)+1;
+    game.penaltySeconds=(game.penaltySeconds||0)+1;
+    notifyRaceEvent(`TRACK LIMITS  ·  +1.0s PENALTY  ·  ${game.offTrackEvents} INCIDENT`,'penalty');
+  }else if(off<.06)player.trackLimitsActive=false;
+}
+function recordPlayerSector(progressBefore,progressAfter){
+  if(!game||progressAfter<=progressBefore)return;
+  const thresholds=[1/3,2/3];
+  while(game.sectorIndex<2&&progressBefore<thresholds[game.sectorIndex]&&progressAfter>=thresholds[game.sectorIndex]){
+    const sectorTime=game.elapsed-game.sectorStartElapsed,sectorNumber=game.sectorIndex+1;
+    game.sectorTimes[game.sectorIndex]=sectorTime;
+    const previous=game.bestSectors[game.sectorIndex],isBest=!Number.isFinite(previous)||sectorTime<previous;
+    if(isBest)game.bestSectors[game.sectorIndex]=sectorTime;
+    notifyRaceEvent(`SECTOR ${sectorNumber}  ·  ${formatTime(sectorTime)}${isBest?'  ·  PERSONAL BEST':''}`,isBest?'success':'info');
+    game.sectorIndex++;game.sectorStartElapsed=game.elapsed;
+  }
+}
+function completePlayerLap(){
+  if(!game)return;
+  const finalSector=game.elapsed-game.sectorStartElapsed;
+  game.sectorTimes[2]=finalSector;
+  const previous=game.bestSectors[2],sectorBest=!Number.isFinite(previous)||finalSector<previous;
+  if(sectorBest)game.bestSectors[2]=finalSector;
+  const lapTime=Math.max(0,game.elapsed-game.lapStartElapsed),lapNumber=Math.max(1,game.player.lap-1);
+  game.lapTimes.push({lap:lapNumber,time:lapTime,sectors:game.sectorTimes.slice(0,3)});
+  const isBest=!Number.isFinite(game.bestLap)||lapTime<game.bestLap;
+  if(isBest)game.bestLap=lapTime;
+  game.lapStartElapsed=game.elapsed;game.sectorStartElapsed=game.elapsed;game.sectorIndex=0;game.sectorTimes=[];
+  notifyRaceEvent(`LAP ${lapNumber}  ·  ${formatTime(lapTime)}${isBest?'  ·  PERSONAL BEST':''}`,isBest?'success':'info');
+}
+function markPlayerFinished(){
+  if(!game||game.player.finish)return;
+  game.player.finish=true;game.player.finishTime=game.elapsed;
+  game.player.controls={throttle:0,brake:0,steer:0,handbrake:0};
+  game.finishPhaseStartedAt=performance.now();
+  notifyRaceEvent('CHEQUERED FLAG  ·  RIVALS STILL RACING','success');
+  window.GT500Sound?.pause?.();
+}
+function saveCareerResult(results){
+  if(!game||game.careerSaved)return;
+  game.careerSaved=true;
+  const player=results.find(entry=>entry.isPlayer);if(!player)return;
+  careerRecords.races=(careerRecords.races||0)+1;
+  if(player.position===1)careerRecords.wins=(careerRecords.wins||0)+1;
+  if(player.position<=3)careerRecords.podiums=(careerRecords.podiums||0)+1;
+  if((game.offTrackEvents||0)===0)careerRecords.cleanRaces=(careerRecords.cleanRaces||0)+1;
+  if(Number.isFinite(game.bestLap)){
+    const old=careerRecords.bestLapByTrack[game.track.id];
+    if(!old||game.bestLap<old.time)careerRecords.bestLapByTrack[game.track.id]={time:game.bestLap,car:game.player.car?.name||''};
+  }
+  try{localStorage.setItem(CAREER_STORAGE_KEY,JSON.stringify(careerRecords));}catch(error){console.warn('Driver career record could not be saved:',error);}
+  renderCareerRecords();
+}
+function renderRaceResults(results){
+  const list=$('results-list');if(!list)return;list.replaceChildren();
+  const winner=results[0];
+  for(const entry of results){
+    const item=document.createElement('li');item.className=entry.isPlayer?'is-player':entry.finish?'is-finished':'is-running';
+    const rank=document.createElement('span');rank.className='result-rank';rank.textContent=String(entry.position).padStart(2,'0');
+    const identity=document.createElement('span');identity.className='result-identity';
+    const name=document.createElement('strong');name.textContent=entry.name||'Racer';
+    const detail=document.createElement('small');detail.textContent=`No.${entry.car?.no||'--'}  ·  ${entry.car?.model||entry.car?.manufacturer||'GT500'}`;
+    identity.append(name,detail);
+    const time=document.createElement('span');time.className='result-time';
+    if(entry.finish&&Number.isFinite(entry.finishTime)){
+      const penalty=entry.isPlayer?(game.penaltySeconds||0)*1000:0,officialTime=entry.finishTime+penalty;
+      time.textContent=entry.position===1?formatTime(officialTime):`+${Math.max(0,(officialTime-(winner?.finishTime||officialTime))/1000).toFixed(3)}s`;
+    }else{
+      const laps=Math.max(0,Math.min(game.laps,Math.floor(entry.raceDistance+1e-6)));
+      time.textContent=`走行中 · ${laps}/${game.laps}L`;
+    }
+    item.append(rank,identity,time);list.append(item);
+  }
+  const player=results.find(entry=>entry.isPlayer),penalty=game.penaltySeconds||0,record=game.bestLap?formatTime(game.bestLap):'未計測';
+  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}${penalty?'  ·  ペナルティ +'+penalty.toFixed(1)+'秒':'  ·  ペナルティなし'}`;
+  $('results-best-lap').textContent=game.lapTimes?.length?`LAP RECORD  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
+}
+function finalizeRace(){
+  if(!game||game.finished)return;
+  game.finished=true;const results=getRaceStandings();game.results=results;saveCareerResult(results);
+  window.GT500Sound?.stop?.();syncSoundButton();renderRaceResults(results);
+  $('finish-overlay').classList.remove('hidden');
+  $('finish-title').textContent=results[0]?.isPlayer?'RACE WINNER':'RACE CLASSIFICATION';
+  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.laps} LAPS  ·  ${game.ai.length+1} CAR GRID`;
+  $('race-note').textContent='チェッカーフラッグ。走行結果とベストラップを保存しました。';
+  if(game.fromOnline)send({type:'race:finish',result:{time:game.player.finishTime||game.elapsed,lap:game.player.lap,position:results.find(x=>x.isPlayer)?.position}});
+}
+function finishRace(){markPlayerFinished();}
+function checkRaceFinishPhase(now){
+  if(!game||game.finished||!game.player.finish)return;
+  const elapsed=now-(game.finishPhaseStartedAt||now);
+  const aiDone=(game.ai||[]).every(entry=>entry.finish);
+  const peersDone=[...peerStates.values()].every(peer=>Number(peer.lap)>game.laps);
+  if((aiDone&&peersDone&&elapsed>=1200)||elapsed>=12000)finalizeRace();
+}
+
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
 $('pause-race').addEventListener('click',()=>{
@@ -321,6 +501,7 @@ function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.
 function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
+    if(p.finish)return;
     const steer=(inp.left?1:0)-(inp.right?1:0);
     p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress).yaw;
     if(!Number.isFinite(p.vx)||!Number.isFinite(p.vz)){
@@ -375,6 +556,7 @@ function updatePlayer(dt){
     }
     const old=p.progress;
     p.progress=projected.progress;
+    recordPlayerSector(old,p.progress);
     p.lane=projected.lane;
     const gravel=Math.max(0,projected.distance-edge);
     if(gravel>0){
@@ -387,14 +569,15 @@ function updatePlayer(dt){
     }else{
       p.offTrack=Math.max(0,(p.offTrack||0)-dt*2.2);
     }
-    if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;if(p.lap>game.laps)finishRace();}
+    updateTrackLimitPenalty(p);
+    if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
     return;
   }
   const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
   const steer=(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
   const nearAfter=nearestOnTrack(p.x,p.y,game.track);const onAfter=nearAfter.d<game.track.width*.56;if(!onAfter){speed*=Math.pow(.78,dt*60);p.offTrack=Math.min(1,p.offTrack+dt);}else p.offTrack=Math.max(0,p.offTrack-dt*2);
-  p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;if(old>.85&&projected<.15&&p.speed>30){p.lap++;if(p.lap>game.laps)finishRace();}
+  p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);updateTrackLimitPenalty(p);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
 }
 function updateAI(dt){
@@ -450,11 +633,11 @@ function updateAI(dt){
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;
       if(old>.90&&a.progress<.10)a.lap++;
-      if(a.lap>game.laps)a.finish=true;
+      if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}
     }
     return;
   }
-  for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps)a.finish=true;}}
+  for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}
 function drawCar(ctx,x,y,angle,car,num,ghost=false){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=ghost?.84:1;ctx.shadowColor='#0008';ctx.shadowBlur=7;ctx.fillStyle='#080d12';ctx.fillRect(-13,-9,8,4);ctx.fillRect(6,-9,8,4);ctx.fillRect(-13,5,8,4);ctx.fillRect(6,5,8,4);ctx.shadowBlur=0;ctx.fillStyle=car.color;ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(9,-7);ctx.lineTo(-7,-7);ctx.lineTo(-14,-4);ctx.lineTo(-16,0);ctx.lineTo(-14,4);ctx.lineTo(-7,7);ctx.lineTo(9,7);ctx.closePath();ctx.fill();ctx.fillStyle=car.accent;ctx.fillRect(-8,-5,13,10);ctx.fillStyle='#172732';ctx.beginPath();ctx.moveTo(4,-5);ctx.lineTo(10,-3);ctx.lineTo(12,0);ctx.lineTo(10,3);ctx.lineTo(4,5);ctx.closePath();ctx.fill();ctx.fillStyle='#f5f6ee';ctx.fillRect(-15,-2,3,4);ctx.fillStyle='#fbfbf4';ctx.font='bold 6px sans-serif';ctx.textAlign='center';ctx.fillText(num||car.no,-1,2);ctx.fillStyle='#111';ctx.fillRect(-12,-8,5,2);ctx.fillRect(-12,6,5,2);ctx.restore();}
 let lastTrackMiniMapDraw=0;
 function drawTrackMiniMap(){
@@ -528,10 +711,8 @@ function drawRace(){
     if(hudNow-lastRaceHudUpdate>=50){
       lastRaceHudUpdate=hudNow;
       const kmh=Math.round(p.speed*3.6);
-      let carsAhead=0;for(const rival of game.ai)if(rival.lap>p.lap||(rival.lap===p.lap&&rival.progress>p.progress))carsAhead++;
-      const place=1+carsAhead;
       $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
-      $('position-value').textContent=place+' / '+(room?room.players.length+game.ai.length:15);
+      updateRaceHud();
       $('time-value').textContent=formatTime(game.elapsed);
       $('speed-value').textContent=kmh;
       const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));
@@ -559,7 +740,7 @@ function drawRace(){
   ctx.restore();
   // Small track minimap indicator.
   const pos=sampleAt(game.track,p.progress);ctx.save();ctx.fillStyle='#14202b';ctx.fillRect(14,14,190,115);ctx.globalAlpha=.8;ctx.translate(20,20);ctx.scale(.14,.14);const miniPts=game.track.points.map(([x,y])=>[x*1200,y*720]);ctx.beginPath();miniPts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#899a8d';ctx.lineWidth=24;ctx.stroke();ctx.fillStyle='#ff514d';ctx.beginPath();ctx.arc(pos.x,pos.y,17,0,Math.PI*2);ctx.fill();ctx.restore();
-  let carsAhead=0;for(const rival of game.ai)if(rival.lap>p.lap||(rival.lap===p.lap&&rival.progress>p.progress))carsAhead++;const place=1+carsAhead,kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55);drawTrackMiniMap();
+  const kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;updateRaceHud();$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55);drawTrackMiniMap();
 }
 let lastBroadcast=0;
 let adaptiveRenderScale=1;
@@ -593,7 +774,7 @@ function loop(now){
       const fixedDt=1/120;
       let steps=0;
       while(game.physicsAccumulator>=fixedDt&&steps<12&&!game.finished){
-        updatePlayer(fixedDt);
+        if(!game.player.finish)updatePlayer(fixedDt);
         if(!game.finished){
           // Keep the player's vehicle at 120 Hz; update the 14-car AI field at 60 Hz
           // to cut repeated traffic/curvature work without reducing scene detail.
@@ -609,8 +790,9 @@ function loop(now){
       // Prevent a long background-tab pause from creating an unbounded catch-up spike.
       if(steps===12&&game.physicsAccumulator>fixedDt*12)game.physicsAccumulator=fixedDt*12;
     }
-    if(game.raceActive)window.GT500Telemetry?.record(game,now);
+    if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
     window.GT500Sound?.update?.(game,peerStates);
+    checkRaceFinishPhase(now);
     drawRace();
     if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
@@ -629,5 +811,6 @@ function loop(now){
 }
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
 $('back-to-menu').addEventListener('click',()=>{endRace();});
+$('retry-race')?.addEventListener('click',()=>{endRace(null);startRace(false);});
 
-renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
+loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);

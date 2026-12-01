@@ -3323,7 +3323,7 @@
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
           // WebGL 1 requires power-of-two dimensions for mipmapped textures.
-          // The Nissan artwork atlas is 1200 x 896 (NPOT); generating mipmaps
+          // The Nissan and Honda artwork atlases are 1200 x 896 (NPOT); generating mipmaps
           // makes it incomplete and causes the whole vehicle wrap to sample black.
           const imageWidth=state.image.naturalWidth||state.image.width;
           const imageHeight=state.image.naturalHeight||state.image.height;

@@ -25,7 +25,77 @@
   <path d="M440 110L600 92V160H394Z" fill="#0c0e12"/>
   <text x="520" y="151" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" font-weight="900" letter-spacing="2" fill="#fff">GT500</text>
   <!-- Hood: orange center with angular carbon edges and the ARTA signature. -->
-  <g transform="translate(15 214)">
+  <g class="civic-8-micro-sponsor-decals">
+   <path d="M115 116h133l12 9v29h-145Z" fill="#f5f4ee" stroke="#111318" stroke-width="2"/>
+ <path d="M115 116h12v38h-12Z" fill="#e23b1b"/>
+ <path d="M132 120h109" stroke="#e23b1b" stroke-width="1.3" opacity=".9"/>
+ <text x="192.5" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#111318" textLength="111" lengthAdjust="spacingAndGlyphs">BOSCH</text>
+ <text x="192.5" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#e23b1b">HONDA RACING</text>
+   <path d="M435 116h128l12 9v29h-140Z" fill="#f5f4ee" stroke="#111318" stroke-width="2"/>
+ <path d="M435 116h12v38h-12Z" fill="#e23b1b"/>
+ <path d="M452 120h104" stroke="#e23b1b" stroke-width="1.3" opacity=".9"/>
+ <text x="510" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" font-weight="900" letter-spacing=".15" fill="#111318" textLength="106" lengthAdjust="spacingAndGlyphs">BRIDGESTONE</text>
+ <text x="510" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#e23b1b">POTENZA / GT500</text>
+   <path d="M112 158H580" stroke="#e23b1b" stroke-width="2.2" opacity=".95"/>
+   <path d="M112 162H580" stroke="#f7f3ed" stroke-width="1" opacity=".8"/>
+  </g>
+<g class="civic-17-micro-sponsor-decals">
+   <path d="M118 116h138l12 9v29h-150Z" fill="#f5f4ee" stroke="#21151d" stroke-width="2"/>
+ <path d="M118 116h12v38h-12Z" fill="#a8aeb7"/>
+ <path d="M135 120h114" stroke="#a8aeb7" stroke-width="1.3" opacity=".9"/>
+ <text x="198" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#21151d" textLength="116" lengthAdjust="spacingAndGlyphs">ASTEMO</text>
+ <text x="198" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#a8aeb7">REAL RACING</text>
+   <path d="M430 116h133l12 9v29h-145Z" fill="#f5f4ee" stroke="#21151d" stroke-width="2"/>
+ <path d="M430 116h12v38h-12Z" fill="#a8aeb7"/>
+ <path d="M447 120h109" stroke="#a8aeb7" stroke-width="1.3" opacity=".9"/>
+ <text x="507.5" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="900" letter-spacing=".15" fill="#21151d" textLength="111" lengthAdjust="spacingAndGlyphs">HRC</text>
+ <text x="507.5" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#a8aeb7">HONDA RACING</text>
+   <path d="M112 158H580" stroke="#a8aeb7" stroke-width="2.2" opacity=".95"/>
+   <path d="M112 162H580" stroke="#f7f3ed" stroke-width="1" opacity=".8"/>
+  </g>
+<g class="civic-64-micro-sponsor-decals">
+   <path d="M118 116h138l12 9v29h-150Z" fill="#f5f4ee" stroke="#111318" stroke-width="2"/>
+ <path d="M118 116h12v38h-12Z" fill="#c82135"/>
+ <path d="M135 120h114" stroke="#c82135" stroke-width="1.3" opacity=".9"/>
+ <text x="198" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#111318" textLength="116" lengthAdjust="spacingAndGlyphs">MODULO</text>
+ <text x="198" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#c82135">NAKAJIMA RACING</text>
+   <path d="M430 116h133l12 9v29h-145Z" fill="#f5f4ee" stroke="#111318" stroke-width="2"/>
+ <path d="M430 116h12v38h-12Z" fill="#c82135"/>
+ <path d="M447 120h109" stroke="#c82135" stroke-width="1.3" opacity=".9"/>
+ <text x="507.5" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="900" letter-spacing=".15" fill="#111318" textLength="111" lengthAdjust="spacingAndGlyphs">PIAA</text>
+ <text x="507.5" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#c82135">HONDA RACING</text>
+   <path d="M112 158H580" stroke="#c82135" stroke-width="2.2" opacity=".95"/>
+   <path d="M112 162H580" stroke="#f7f3ed" stroke-width="1" opacity=".8"/>
+  </g>
+<g class="civic-100-micro-sponsor-decals">
+   <path d="M125 116h133l12 9v29h-145Z" fill="#f5f4ee" stroke="#142b52" stroke-width="2"/>
+ <path d="M125 116h12v38h-12Z" fill="#f07b27"/>
+ <path d="M142 120h109" stroke="#f07b27" stroke-width="1.3" opacity=".9"/>
+ <text x="202.5" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#142b52" textLength="111" lengthAdjust="spacingAndGlyphs">STANLEY</text>
+ <text x="202.5" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#f07b27">TEAM KUNIMITSU</text>
+   <path d="M435 116h133l12 9v29h-145Z" fill="#f5f4ee" stroke="#142b52" stroke-width="2"/>
+ <path d="M435 116h12v38h-12Z" fill="#f07b27"/>
+ <path d="M452 120h109" stroke="#f07b27" stroke-width="1.3" opacity=".9"/>
+ <text x="512.5" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="18" font-weight="900" letter-spacing=".15" fill="#142b52" textLength="111" lengthAdjust="spacingAndGlyphs">HRC</text>
+ <text x="512.5" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#f07b27">HONDA RACING</text>
+   <path d="M112 158H580" stroke="#f07b27" stroke-width="2.2" opacity=".95"/>
+   <path d="M112 162H580" stroke="#f7f3ed" stroke-width="1" opacity=".8"/>
+  </g>
+<g class="civic-16-micro-sponsor-decals">
+   <path d="M215 116h120l12 9v29h-132Z" fill="#f5f4ee" stroke="#10151d" stroke-width="2"/>
+ <path d="M215 116h12v38h-12Z" fill="#ec5a9e"/>
+ <path d="M232 120h96" stroke="#ec5a9e" stroke-width="1.3" opacity=".9"/>
+ <text x="286" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#10151d" textLength="98" lengthAdjust="spacingAndGlyphs">BOSCH</text>
+ <text x="286" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#ec5a9e">MOTORSPORT</text>
+   <path d="M365 116h76l12 9v29h-88Z" fill="#f5f4ee" stroke="#10151d" stroke-width="2"/>
+ <path d="M365 116h12v38h-12Z" fill="#ec5a9e"/>
+ <path d="M382 120h52" stroke="#ec5a9e" stroke-width="1.3" opacity=".9"/>
+ <text x="414" y="135" text-anchor="middle" font-family="Arial,sans-serif" font-size="16" font-weight="900" letter-spacing=".15" fill="#10151d" textLength="54" lengthAdjust="spacingAndGlyphs">PIAA</text>
+ <text x="414" y="145" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.2" font-weight="900" letter-spacing="1" fill="#ec5a9e">HRC</text>
+   <path d="M112 158H580" stroke="#ec5a9e" stroke-width="2.2" opacity=".95"/>
+   <path d="M112 162H580" stroke="#f7f3ed" stroke-width="1" opacity=".8"/>
+  </g>
+<g transform="translate(15 214)">
     <rect width="230" height="158" rx="6" fill="#f04a16" stroke="#111318" stroke-width="4"/>
     <path d="M0 0H46L0 158Z" fill="#111318"/>
     <path d="M230 0H185L230 158Z" fill="#111318"/>

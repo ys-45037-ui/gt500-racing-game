@@ -864,6 +864,21 @@
         pushQuad(data,innerB,innerA,topInnerA,topInnerB,inside);
         pushQuad(data,topOuterA,topOuterB,topInnerB,topInnerA,top);
         if(i%3===0)boxData(data,[a.x,a.y-.12,a.z],[.32,2.6,.32],'#59666b');
+        // Raised galvanized Armco rails and reflective joints sit just outside the concrete base.
+        if(i%4===0){
+          const next=edge[(i+4)%n],dx=next.x-a.x,dz=next.z-a.z,span=Math.hypot(dx,dz);
+          if(span>.1){
+            const forward=[dx/span,dz/span],mx=(a.x+next.x)*.5+a.nx*side*.28,
+              mz=(a.z+next.z)*.5+a.nz*side*.28,my=(a.y+next.y)*.5;
+            for(let rail=0;rail<3;rail++){
+              const y=my+.53+rail*.29;
+              orientedBox(data,[mx,y,mz],[.16,.12,span+.24],forward,rail===2?'#c5ccce':'#89979c');
+            }
+            // Red-white retroreflective panel and vertical bracket at regular intervals.
+            orientedBox(data,[mx+forward[0]*span*.32,my+1.25,mz+forward[1]*span*.32],[.10,.16,.48],forward,i%8===0?'#b63b3d':'#e0e3df');
+            orientedBox(data,[a.x+a.nx*side*.30,my+.58,a.z+a.nz*side*.30],[.13,1.18,.13],forward,'#68777d');
+          }
+        }
       }
     }
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);

@@ -7,6 +7,9 @@
   const cache = new Map();
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
+  let particleProgram, particleLoc, particleBuffer;
+  const smokeParticles=[];
+  let smokeSpawnAccumulator=0;
   let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0;
 
   const VERT = `
@@ -155,6 +158,46 @@
       gl_FragColor=vec4(clamp(sky,0.0,1.0),1.0);
     }
   `;
+  const PARTICLE_VERT = `
+    attribute vec3 aPosition;
+    attribute vec2 aUv;
+    attribute vec4 aColor;
+    uniform mat4 uProjection;
+    uniform mat4 uView;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main(){
+      vUv=aUv;
+      vColor=aColor;
+      gl_Position=uProjection*uView*vec4(aPosition,1.0);
+    }
+  `;
+  const PARTICLE_FRAG = `
+    precision mediump float;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    uniform float uTime;
+    float hash21(vec2 p){
+      p=fract(p*vec2(123.34,456.21));
+      p+=vec2(dot(p,p+vec2(45.32)));
+      return fract(p.x*p.y);
+    }
+    float noise21(vec2 p){
+      vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+      return mix(mix(hash21(i),hash21(i+vec2(1.0,0.0)),f.x),
+        mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x),f.y);
+    }
+    void main(){
+      vec2 p=(vUv-0.5)*2.0;
+      float radius=length(p);
+      float softEdge=1.0-smoothstep(0.24,1.0,radius);
+      float irregular=0.78+0.22*noise21(vUv*5.8+vec2(uTime*.13,uTime*.07));
+      float alpha=softEdge*irregular*vColor.a;
+      if(alpha<0.008)discard;
+      vec3 cloud=vColor.rgb*(0.92+noise21(vUv*8.0+uTime*.08)*0.12);
+      gl_FragColor=vec4(cloud,alpha);
+    }
+  `;
   function compile(type, source) {
     const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
@@ -170,6 +213,20 @@
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader link failed');
     gl.useProgram(program);
+    particleProgram=gl.createProgram();
+    gl.attachShader(particleProgram,compile(gl.VERTEX_SHADER,PARTICLE_VERT));
+    gl.attachShader(particleProgram,compile(gl.FRAGMENT_SHADER,PARTICLE_FRAG));
+    gl.linkProgram(particleProgram);
+    if(!gl.getProgramParameter(particleProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(particleProgram)||'Particle shader link failed');
+    particleLoc={
+      position:gl.getAttribLocation(particleProgram,'aPosition'),
+      uv:gl.getAttribLocation(particleProgram,'aUv'),
+      color:gl.getAttribLocation(particleProgram,'aColor'),
+      projection:gl.getUniformLocation(particleProgram,'uProjection'),
+      view:gl.getUniformLocation(particleProgram,'uView'),
+      time:gl.getUniformLocation(particleProgram,'uTime')
+    };
+    particleBuffer=gl.createBuffer();
     skyProgram=gl.createProgram();
     gl.attachShader(skyProgram,compile(gl.VERTEX_SHADER,SKY_VERT));
     gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,SKY_FRAG));
@@ -1511,6 +1568,84 @@
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
+  function emitRearTireParticles(player,baseY,yaw,dust){
+    const speed=Math.max(0,Number(player.speed)||0);
+    const amount=Math.min(1,Math.max(.18,speed/80));
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    for(const side of [-1,1]){
+      const localX=side*.78,localZ=-1.42;
+      const x=player.x+localX*cs+localZ*sn;
+      const z=player.z-localX*sn+localZ*cs;
+      const drift=(Math.random()-.5)*.7;
+      smokeParticles.push({
+        x,y:baseY+.24,z,
+        vx:side*cs*.48-sn*.32+drift,
+        vy:dust?.30:.48+Math.random()*.24,
+        vz:-side*sn*.48-cs*.32+(Math.random()-.5)*.7,
+        life:0,maxLife:dust?1.05:.82,size:dust?.30:.23+Math.random()*.12,
+        color:dust?[.62,.54,.40]:[.76,.79,.80],alpha:dust?.30:.25
+      });
+    }
+    while(smokeParticles.length>150)smokeParticles.shift();
+  }
+  function updateAndDrawSmoke(player,baseY,yaw,dt,view,projection){
+    const speed=Math.max(0,Number(player.speed)||0);
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    const forward=(Number(player.vx)||0)*sn+(Number(player.vz)||0)*cs;
+    const lateral=(Number(player.vx)||0)*cs-(Number(player.vz)||0)*sn;
+    const slip=Math.abs(Math.atan2(lateral,Math.max(1,forward)));
+    const handbrake=!!player.controls?.handbrake;
+    const dust=(Number(player.offTrack)||0)>.08;
+    const smoke=slip>.20||handbrake;
+    if((smoke||dust)&&speed>12){
+      smokeSpawnAccumulator+=dt;
+      const interval=handbrake?.045:slip>.34?.065:.105;
+      if(smokeSpawnAccumulator>=interval){
+        smokeSpawnAccumulator%=interval;
+        emitRearTireParticles(player,baseY,yaw,dust);
+      }
+    }else smokeSpawnAccumulator=0;
+    for(let i=smokeParticles.length-1;i>=0;i--){
+      const particle=smokeParticles[i];
+      particle.life+=dt;
+      if(particle.life>=particle.maxLife){smokeParticles.splice(i,1);continue;}
+      particle.x+=particle.vx*dt;particle.y+=particle.vy*dt;particle.z+=particle.vz*dt;
+      particle.vx*=Math.exp(-.35*dt);particle.vz*=Math.exp(-.35*dt);
+      particle.vy+=.24*dt;
+    }
+    if(!smokeParticles.length)return;
+    const eye=cameraSmooth?.eye||[0,0,-1],target=cameraSmooth?.target||[0,0,0];
+    let fx=target[0]-eye[0],fy=target[1]-eye[1],fz=target[2]-eye[2];
+    const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
+    let rx=-fz,ry=0,rz=fx;const rl=Math.hypot(rx,rz)||1;rx/=rl;rz/=rl;
+    const ux=fy*rz-fz*ry,uy=fz*rx-fx*rz,uz=fx*ry-fy*rx;
+    const sorted=smokeParticles.slice().sort((a,b)=>{
+      const da=(a.x-eye[0])*(a.x-eye[0])+(a.y-eye[1])*(a.y-eye[1])+(a.z-eye[2])*(a.z-eye[2]);
+      const db=(b.x-eye[0])*(b.x-eye[0])+(b.y-eye[1])*(b.y-eye[1])+(b.z-eye[2])*(b.z-eye[2]);
+      return db-da;
+    });
+    const vertices=[];
+    for(const p of sorted){
+      const fade=1-p.life/p.maxLife,size=p.size*(1+p.life*.9),alpha=p.alpha*fade*fade;
+      const corners=[[-1,-1,0,0],[1,-1,1,0],[1,1,1,1],[-1,-1,0,0],[1,1,1,1],[-1,1,0,1]];
+      for(const [sx,sy,u,v] of corners){
+        vertices.push(p.x+(rx*sx+ux*sy)*size,p.y+(ry*sx+uy*sy)*size,p.z+(rz*sx+uz*sy)*size,u,v,p.color[0],p.color[1],p.color[2],alpha);
+      }
+    }
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.useProgram(particleProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER,particleBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.DYNAMIC_DRAW);
+    const stride=36;
+    gl.enableVertexAttribArray(particleLoc.position);gl.vertexAttribPointer(particleLoc.position,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(particleLoc.uv);gl.vertexAttribPointer(particleLoc.uv,2,gl.FLOAT,false,stride,12);
+    gl.enableVertexAttribArray(particleLoc.color);gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
+    gl.uniformMatrix4fv(particleLoc.projection,false,projection);
+    gl.uniformMatrix4fv(particleLoc.view,false,view);
+    gl.uniform1f(particleLoc.time,performance.now()*.001);
+    gl.drawArrays(gl.TRIANGLES,0,vertices.length/9);
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(program);
+  }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
     const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
@@ -1643,6 +1778,8 @@
       cockpitSteerSmooth+=(desiredSteer-cockpitSteerSmooth)*.28;
       drawSteeringWheel(p.car,base,playerYaw,cockpitSteerSmooth);
     }
+    const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
+    updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;

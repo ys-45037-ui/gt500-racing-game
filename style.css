@@ -59,4 +59,5 @@
 .garage-showroom-foot{display:flex;justify-content:space-between;gap:10px;padding:8px 14px;color:#8094a2;font:600 9px var(--display);letter-spacing:1.2px;background:#0b131b;border-top:1px solid #293a46}
 #race-canvas-slot{width:100%}
 .game-frame #race-canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
+.game-frame #race-fallback-canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
 @media(max-width:720px){.garage-preview-stage{height:245px}.garage-showroom-foot{font-size:8px}}

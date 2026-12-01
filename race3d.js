@@ -2336,10 +2336,14 @@
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
       if(cameraMode==='driver'){
-        // First-person GT500 cockpit eye point; the dashboard/steering wheel is drawn in a 2D overlay.
+        // Place the eye behind the steering wheel, just forward of the bucket-seat headrest.
+        // The previous +0.22 m forward offset put the camera inside the dash/wheel assembly,
+        // making the cockpit feel as if it was in front of the driver.
         const roadLift=currentCourse.id==='motegi'?.85:.48;
-        eye=[px+fx*.22,playerY+roadLift+1.62,pz+fz*.22];
-        target=[px+fx*54,playerY+roadLift+1.12,pz+fz*54];
+        const driverEyeLongitudinal=-.35;
+        const driverEyeHeight=1.50;
+        eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
+        target=[px+fx*54,playerY+roadLift+1.15,pz+fz*54];
         fogNear=55;fogFar=760;fov=76+speedRatio*1.4;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;

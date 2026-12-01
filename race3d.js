@@ -1638,6 +1638,41 @@
     addCap(bodyRings[bodyRings.length-1],rearUV,true);
     return new Float32Array(out);
   }
+  function sampleShellTopPoint(rings,z,across){
+    let before=rings[0],after=rings[rings.length-1],mix=0;
+    if(z>=before[0][2]){after=before;mix=0;}
+    else if(z<=after[0][2]){before=after;mix=0;}
+    else{
+      for(let i=0;i<rings.length-1;i++){
+        const z0=rings[i][0][2],z1=rings[i+1][0][2];
+        if(z0>=z&&z>=z1){before=rings[i];after=rings[i+1];mix=(z0-z)/(z0-z1);break;}
+      }
+    }
+    const acrossRing=ring=>{
+      const f=Math.max(0,Math.min(1,across))*4,k=16+Math.min(3,Math.floor(f)),t=f-Math.floor(f);
+      const a=ring[k],b=ring[k+1];
+      return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    };
+    const a=acrossRing(before),b=acrossRing(after);
+    return [a[0]+(b[0]-a[0])*mix,a[1]+(b[1]-a[1])*mix,a[2]+(b[2]-a[2])*mix];
+  }
+  function appendShellGlassPanel(data,zStart,zEnd,ringsAtZ,columns=7,rows=12,widthRatio=.90){
+    const grid=[];
+    for(let row=0;row<rows;row++){
+      const z=zStart+(zEnd-zStart)*row/(rows-1),rings=ringsAtZ(z),line=[];
+      for(let col=0;col<columns;col++){
+        const across=(1-widthRatio)*.5+widthRatio*col/(columns-1);
+        const point=sampleShellTopPoint(rings,z,across);
+        point[1]+=.012;
+        line.push(point);
+      }
+      grid.push(line);
+    }
+    for(let row=0;row<rows-1;row++)for(let col=0;col<columns-1;col++){
+      pushQuad(data,grid[row][col],grid[row][col+1],
+        grid[row+1][col+1],grid[row+1][col],parseHex('#31505e'));
+    }
+  }
   function buildSupraAtlasCarBuffer(car,key){
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
       secondary=parseHex(car.secondary||'#20262d'),dark=parseHex('#10161c'),
@@ -1669,8 +1704,7 @@
     // Windscreen and rear screen are separate glass panels; side windows are
     // sampled from the canopy's actual curved shell rather than placed at a
     // guessed constant X coordinate.
-    pushQuad(data,[-.52,1.025,1.015],[.52,1.025,1.015],
-      [.43,1.205,.53],[-.43,1.205,.53],parseHex('#31505e'));
+    appendShellGlassPanel(data,1.015,.48,()=>canopyRings,7,10,.90);
     for(const side of [-1,1]){
       const frontLower=sampleShellSidePoint(canopyRings,side,.56,.90);
       const rearLower=sampleShellSidePoint(canopyRings,side,-.74,.82);
@@ -1691,8 +1725,7 @@
         [rearUpper[0]+frameOffset,rearUpper[1]-.025,rearUpper[2]-.01],
         [rearLower[0]+frameOffset,rearLower[1]-.025,rearLower[2]+.01],dark);
     }
-    pushQuad(data,[-.43,1.20,-.40],[.43,1.20,-.40],
-      [.59,.91,-1.80],[-.59,.91,-1.80],parseHex('#233d49'));
+    appendShellGlassPanel(data,-.55,-1.80,z=>z>=-.91?canopyRings:bodyRings,7,16,.88);
     // Double-bubble roof ribs and short rear-deck transition.
     for(const ridgeX of [-.235,.235]){
       for(let segment=0;segment<8;segment++){

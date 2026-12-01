@@ -1390,10 +1390,49 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
   }
+  function buildRunoffAreas(course){
+    const pts=course.path,n=pts.length,half=course.width*.5;
+    const lift=course.id==='motegi'?.85:.48,data=[];
+    for(let i=0;i<n;i++){
+      const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n],next=pts[(i+2)%n];
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]);
+      const h2=Math.atan2(dx,dz);
+      const h3=Math.atan2(next[0]-b[0],next[2]-b[2]);
+      const signed=Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1));
+      const signedNext=Math.atan2(Math.sin(h3-h2),Math.cos(h3-h2));
+      const curvature=(Math.abs(signed)+Math.abs(signedNext))/Math.max(1,len+Math.hypot(next[0]-b[0],next[2]-b[2]));
+      if(curvature<.0020)continue;
+      // Gravel traps are placed on the outside of the bend, beyond the painted kerb.
+      const outside=signed>=0?-1:1,rx=dz/len,rz=-dx/len;
+      const inner=half+.92,outer=half+5.8;
+      const point=(p,offset)=>[p[0]+rx*outside*offset,p[1]+lift+.043,p[2]+rz*outside*offset];
+      const a1=point(a,inner),b1=point(b,inner),b2=point(b,outer),a2=point(a,outer);
+      const variation=Math.sin(i*12.9898+course.id.length*7.17)*.5+.5;
+      const color=parseHex(variation>.68?'#918e82':variation>.36?'#817f76':'#73766f');
+      pushQuad(data,a1,b1,b2,a2,color);
+      // Fine gravel islands and a narrow pale boundary lip break up the uniform apron.
+      if(i%9===0){
+        const t=.35+((i*37)%53)/100;
+        const center=[a1[0]+(b1[0]-a1[0])*t+rx*outside*2.6,
+          a1[1]+.003,
+          a1[2]+(b1[2]-a1[2])*t+rz*outside*2.6];
+        const size=.16+((i*13)%7)*.025;
+        const p1=[center[0]-rx*size,center[1],center[2]-rz*size];
+        const p2=[center[0]+rx*size,center[1],center[2]+rz*size];
+        const p3=[center[0]+rx*size*1.6,center[1],center[2]+rz*size*1.6];
+        pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
+      }
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
   function uploadCourse(){
     gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);
     vertexCount=currentCourse.vertexCount;
+    if(!currentCourse.runoffAreas)currentCourse.runoffAreas=buildRunoffAreas(currentCourse);
     if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);
     if(!currentCourse.outerBarrier)currentCourse.outerBarrier=buildOuterBarrier(currentCourse);
     if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
@@ -1513,6 +1552,11 @@
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    if(currentCourse.runoffAreas){
+      bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.runoffAreas.count);
+    }
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);

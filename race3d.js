@@ -1068,8 +1068,9 @@
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
       if(cameraMode==='driver'){
         // First-person GT500 cockpit eye point; the dashboard/steering wheel is drawn in a 2D overlay.
-        eye=[px+fx*.22,playerY+1.62,pz+fz*.22];
-        target=[px+fx*54,playerY+1.12,pz+fz*54];
+        const roadLift=currentCourse.id==='motegi'?.85:.48;
+        eye=[px+fx*.22,playerY+roadLift+1.62,pz+fz*.22];
+        target=[px+fx*54,playerY+roadLift+1.12,pz+fz*54];
         fogNear=55;fogFar=760;fov=76;
       } else {
         const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;

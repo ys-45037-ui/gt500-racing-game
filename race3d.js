@@ -2663,7 +2663,7 @@
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            const offset=.072;
+            const offset=isNissan?.085:.072;
             points[cursor++]=side*surface+nx*offset;
             points[cursor++]=y+ny*offset;
             points[cursor++]=z+nz*offset;
@@ -2674,9 +2674,9 @@
       // Full-height body wrap plus dedicated middle and lower side bands for Nissan Z.
       sideLivery=buildSideLivery(.16,null);
       if(isNissan){
-        nissanMiddleSideLivery=buildSideLivery(.16,.88);
+        nissanMiddleSideLivery=buildSideLivery(.56,.88);
         nissanUpperSideLivery=buildSideLivery(.88,null);
-        nissanLowerSideLivery=buildSideLivery(.16,.50);
+        nissanLowerSideLivery=buildSideLivery(.12,.56);
       }
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
         const points=new Float32Array(rowCount*colCount*3);let cursor=0;
@@ -3303,7 +3303,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-filled-upper-side-panels-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3401,8 +3401,8 @@
         const teamX=(no==='12'||no==='24')?600:0;
         const teamY=(no==='23'||no==='24')?448:0;
         const crop=(x0,y0,x1,y1)=>[
-          (teamX+x0)/1200,1-(teamY+y1)/1856,
-          (teamX+x1)/1200,1-(teamY+y0)/1856
+          (teamX+x0)/1200,1-(teamY+y1)/2496,
+          (teamX+x1)/1200,1-(teamY+y0)/2496
         ];
         // Keep the upper-body artwork separate; the lower half uses one continuous side wrap.
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
@@ -3412,11 +3412,22 @@
           const middleAtlasX=(no==='12'||no==='24')?600:0;
           const middleAtlasY=(no==='23'||no==='24')?1056:896;
           const middleSideUV=[
-            middleAtlasX/1200,1-(middleAtlasY+160)/1856,
-            (middleAtlasX+600)/1200,1-middleAtlasY/1856
+            middleAtlasX/1200,1-(middleAtlasY+160)/2496,
+            (middleAtlasX+600)/1200,1-middleAtlasY/2496
           ];
           drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
           drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);
+        }
+        // Dedicated lower-side wrap covers the body beside the full tire height.
+        if(mesh.nissanLowerSideLivery){
+          const lowerAtlasX=(no==='12'||no==='24')?600:0;
+          const lowerAtlasY=({ '03':1856, '12':2016, '23':2176, '24':2336 })[no]||1856;
+          const lowerSideUV=[
+            lowerAtlasX/1200,1-(lowerAtlasY+160)/2496,
+            (lowerAtlasX+600)/1200,1-lowerAtlasY/2496
+          ];
+          drawLiverySide(mesh.nissanLowerSideLivery[0],lowerSideUV,true);
+          drawLiverySide(mesh.nissanLowerSideLivery[1],lowerSideUV,false);
         }
         // Fill the remaining upper-side gap with a separate team-matched graphic band.
         if(mesh.nissanUpperSideLivery){

@@ -24,6 +24,23 @@
         <div class="hero-car" aria-hidden="true"><div class="speed-line"></div><div class="hero-car-shape"><span></span></div><b>RACE<br>READY</b></div>
       </div>
 
+      <section class="graphics-quality-panel" aria-label="画質設定">
+        <div class="graphics-quality-copy">
+          <p class="eyebrow">00 / GRAPHICS</p>
+          <h2>画質設定</h2>
+          <p>端末の性能に合わせて3D描画の細かさを調整できます。コースやマシンの形状は簡略化しません。</p>
+        </div>
+        <div class="graphics-quality-controls">
+          <label for="graphics-quality">描画品質</label>
+          <select id="graphics-quality">
+            <option value="low">軽量 — 動作優先</option>
+            <option value="medium">標準 — バランス</option>
+            <option value="high" selected>高画質 — おすすめ</option>
+            <option value="ultra">最高画質 — 描画優先</option>
+          </select>
+          <p id="graphics-quality-note" aria-live="polite">現在：高画質。標準の描画解像度です。</p>
+        </div>
+      </section>
       <div class="section-head"><div><p class="eyebrow">01 / CIRCUIT</p><h2>コースを選択</h2></div><span class="muted">3 COURSES</span></div>
       <div class="track-grid" id="track-grid"></div>
       <div class="track-spec-panel" id="track-spec-panel"></div>

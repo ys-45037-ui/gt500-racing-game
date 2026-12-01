@@ -1690,14 +1690,18 @@
       {a:.795,b:.845,color:car.accent||'#ffffff'},
       {a:.855,b:.925,color:car.secondary||'#20262d'}
     ];
+    const paintPoint=(z,across)=>{
+      const point=sampleShellTopPoint(bodyRings,z,across);
+      // Paint follows the shell but is given a tiny rasterization-safe lift.
+      point[1]+=.006;
+      return point;
+    };
     const zStart=1.08,zEnd=2.08,steps=8;
     for(let i=0;i<steps;i++){
       const z0=zStart+(zEnd-zStart)*i/steps,z1=zStart+(zEnd-zStart)*(i+1)/steps;
       for(const band of bands){
-        const p0=sampleShellTopPoint(bodyRings,z0,band.a);
-        const p1=sampleShellTopPoint(bodyRings,z0,band.b);
-        const p2=sampleShellTopPoint(bodyRings,z1,band.b);
-        const p3=sampleShellTopPoint(bodyRings,z1,band.a);
+        const p0=paintPoint(z0,band.a),p1=paintPoint(z0,band.b);
+        const p2=paintPoint(z1,band.b),p3=paintPoint(z1,band.a);
         pushQuad(data,p0,p1,p2,p3,parseHex(band.color));
       }
     }
@@ -1705,11 +1709,8 @@
     for(let i=0;i<5;i++){
       const z0=1.18+i*.18,z1=z0+.18;
       const inset=.44+i*.012;
-      pushQuad(data,
-        sampleShellTopPoint(bodyRings,z0,inset),
-        sampleShellTopPoint(bodyRings,z0,1-inset),
-        sampleShellTopPoint(bodyRings,z1,1-inset),
-        sampleShellTopPoint(bodyRings,z1,inset),
+      pushQuad(data,paintPoint(z0,inset),paintPoint(z0,1-inset),
+        paintPoint(z1,1-inset),paintPoint(z1,inset),
         parseHex(car.tertiary||car.accent||'#ffffff'));
     }
   }

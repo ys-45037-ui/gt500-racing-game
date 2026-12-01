@@ -241,6 +241,8 @@ async function startRace(fromOnline){
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
     console.error('3D course load failed; no lower-detail fallback will be used',e);
+    window.GT500Sound?.stop?.();
+    syncSoundButton();
     game=null;
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');

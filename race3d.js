@@ -2038,7 +2038,9 @@
     if(!gl||gl.isContextLost?.())return Promise.resolve(false);
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     if(cars.length){
-      getWheelBuffer(cars[0]);
+      // Prewarm every distinct rim finish (including the WedsSport yellow wheel set)
+      // before the countdown so the first visible pass never allocates a new wheel mesh.
+      for(const car of cars)getWheelBuffer(car);
       getBrakeLightBuffer(cars[0]);
     }
     if(driverCar){

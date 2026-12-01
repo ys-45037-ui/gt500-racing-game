@@ -19,7 +19,7 @@
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
-  const HONDA_CIVIC_LIVERY_NUMBERS=new Set(['8','17','64','100']);
+  const HONDA_CIVIC_LIVERY_NUMBERS=new Set(['8','16','17','64','100']);
   const LIVERY_VERTEX_SHADER=`
     attribute vec3 aPosition; attribute vec2 aUv;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
@@ -1937,7 +1937,7 @@
     const nissanTeamBodyColors={'3':'#087c70','12':'#0752ad','23':'#c51d2b','24':'#08458f'};
     const nissanTeamBodyColor=nissanTeamBodyColors[String(car.no||'')];
     const useNissanTeamBody=isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||''));
-    const hondaTeamBodyColors={'8':'#f04a16','17':'#76172d','64':'#f4f3ee','100':'#c4cbd0'};
+    const hondaTeamBodyColors={'8':'#f04a16','16':'#0751b8','17':'#76172d','64':'#f4f3ee','100':'#c4cbd0'};
     const hondaTeamBodyColor=hondaTeamBodyColors[String(car.no||'')];
     const useHondaTeamBody=isHonda&&HONDA_CIVIC_LIVERY_NUMBERS.has(String(car.no||''));
     const bodyColor=useNissanTeamBody?(nissanTeamBodyColor||car.color)
@@ -3444,7 +3444,7 @@
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
     const asset=isNissan?assetPath+'?v=nissan-wheel-height-side-wrap-20261202'
-      :isHonda?assetPath+'?v=honda-civic-16-wakos-blue-20261202':assetPath;
+      :isHonda?assetPath+'?v=honda-civic-16-outer-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3592,10 +3592,10 @@
         const teamX=(no==='17'||no==='100')?600:0;
         const teamY=no==='16'?896:(no==='64'||no==='100')?448:0;
         const crop=(x0,y0,x1,y1)=>[
-          (teamX+x0)/1200,1-(teamY+y1)/896,
-          (teamX+x1)/1200,1-(teamY+y0)/896
+          (teamX+x0)/1200,1-(teamY+y1)/1344,
+          (teamX+x1)/1200,1-(teamY+y0)/1344
         ];
-        const sideUV=[teamX/1200,1-(teamY+160)/896,(teamX+600)/1200,1-teamY/896];
+        const sideUV=[teamX/1200,1-(teamY+160)/1344,(teamX+600)/1200,1-teamY/1344];
         drawLiverySide(mesh.sideLivery[0],sideUV,true);
         drawLiverySide(mesh.sideLivery[1],sideUV,false);
         drawLiverySide(mesh.hoodLivery,crop(15,214,245,372),false,9,25);

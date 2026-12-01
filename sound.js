@@ -100,8 +100,8 @@
     nodes.opponentAir = noiseLayer(noise, 'lowpass', 540, .7, opponentBus, .0001);
   }
   function gearAndRpm(speedKmh, throttle) {
-    const up = [0, 78, 132, 185, 236, 284];
-    const down = [0, 68, 120, 172, 222, 270];
+    const up = [78, 132, 185, 236, 284];
+    const down = [68, 120, 172, 222, 270];
     let gear = previousGear;
     while (gear < 6 && speedKmh > up[gear - 1]) gear++;
     while (gear > 1 && speedKmh < down[gear - 2]) gear--;

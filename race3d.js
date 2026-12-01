@@ -2674,7 +2674,7 @@
       // Full-height body wrap plus dedicated middle and lower side bands for Nissan Z.
       sideLivery=buildSideLivery(.16,null);
       if(isNissan){
-        nissanMiddleSideLivery=buildSideLivery(.40,.88);
+        nissanMiddleSideLivery=buildSideLivery(.16,.88);
         nissanLowerSideLivery=buildSideLivery(.16,.50);
       }
       const topSurface=(profileAt,zStart,zEnd,rowCount=9,colCount=25)=>{
@@ -3302,7 +3302,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-half-side-wrap-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-clean-lower-side-wrap-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3400,12 +3400,10 @@
         const teamX=(no==='12'||no==='24')?600:0;
         const teamY=(no==='23'||no==='24')?448:0;
         const crop=(x0,y0,x1,y1)=>[
-          (teamX+x0)/1200,1-(teamY+y1)/1056,
-          (teamX+x1)/1200,1-(teamY+y0)/1056
+          (teamX+x0)/1200,1-(teamY+y1)/1216,
+          (teamX+x1)/1200,1-(teamY+y0)/1216
         ];
-        // Restore the earlier full team wrap on the upper sides, hood, roof and rear deck.
-        drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
-        drawLiverySide(mesh.sideLivery[1],crop(14,114,586,221),false);
+        // Keep the upper-body artwork separate; the lower half uses one continuous side wrap.
         drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
         drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
@@ -3418,10 +3416,6 @@
           ];
           drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
           drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);
-        }
-        if(mesh.nissanLowerSideLivery){
-          drawLiverySide(mesh.nissanLowerSideLivery[0],crop(14,40,586,80),true);
-          drawLiverySide(mesh.nissanLowerSideLivery[1],crop(14,154,586,194),false);
         }
         // Add a separate upper-nose team identity band directly above the lower fascia strip.
         drawLiveryPanel([[-.78,.555,2.715],[.78,.555,2.715],[.78,.315,2.715],[-.78,.315,2.715]],crop(15,393,245,425));

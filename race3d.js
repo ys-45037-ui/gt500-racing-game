@@ -1762,26 +1762,8 @@
     boxData(data,[0,1.19,-.25],[.43,.30,.20],parseHex('#242d34'));
     cylinderX(data,0,.99,.72,.22,.055,'#171d22');
     boxData(data,[0,.94,.38],[.78,.08,.16],parseHex('#303b43'));
-    // GT500 fastback roof transition: raised center spine and rear deck shoulder.
-    for(const side of [-1,1]){
-      pushQuad(data,[side*.56,1.08,-.58],[side*.72,1.00,-.78],
-        [side*.83,.88,-1.22],[side*.70,.91,-1.15],secondary);
-      // Low side mirror pods with dark stems and painted caps.
-      pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
-        [side*1.12,.98,.39],[side*.82,1.00,.43],dark);
-      pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
-        [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
-    }
-    // Double-bubble roof ribs and short rear-deck transition.
-    for(const ridgeX of [-.235,.235]){
-      for(let segment=0;segment<8;segment++){
-        const z0=.43-segment*.11,z1=z0-.11;
-        const t0=segment/8,t1=(segment+1)/8;
-        const y0=1.245+.038*Math.sin(Math.PI*t0),y1=1.245+.038*Math.sin(Math.PI*t1);
-        pushQuad(data,[ridgeX-.105,y0,z0],[ridgeX+.105,y0,z0],
-          [ridgeX+.105,y1,z1],[ridgeX-.105,y1,z1],parseHex('#25333d'));
-      }
-    }
+    // The canopy's sculpted cross-section forms the double-bubble roof and fastback;
+    // keep its surface clear so the team roof artwork remains fully visible.
     // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
     // into the wider wheel arches. The livery artwork itself remains flat and undistorted.
     for(const side of [-1,1]){

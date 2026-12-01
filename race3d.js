@@ -1567,7 +1567,7 @@
     quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.565],[-.61,1.285,-.565],roofUV);
     // Front/rear artwork is 456:374 and 474:354 respectively; keep each ratio intact.
     const frontHalf=.487,frontHeight=.798,frontBottom=.30;
-    const rearHalf=.610,rearHeight=.750,rearBottom=.30;
+    const rearHalf=.370,rearHeight=.569,rearBottom=.30;
     quad([-frontHalf,frontBottom,2.455],[frontHalf,frontBottom,2.455],
       [frontHalf,frontBottom+frontHeight,2.455],[-frontHalf,frontBottom+frontHeight,2.455],frontUV);
     quad([rearHalf,rearBottom,-2.455],[-rearHalf,rearBottom,-2.455],
@@ -1714,6 +1714,19 @@
         pushQuad(data,[ridgeX-.105,y0,z0],[ridgeX+.105,y0,z0],
           [ridgeX+.105,y1,z1],[ridgeX-.105,y1,z1],parseHex('#25333d'));
       }
+    }
+    // Flat painted fascia fillers close the shoulders beside the narrower image panels.
+    // These are solid-color parts, not stretched or warped livery artwork.
+    for(const side of [-1,1]){
+      pushQuad(data,[side*.487,.30,2.455],[side*.75,.30,2.455],
+        [side*.75,1.05,2.455],[side*.487,1.05,2.455],body);
+      pushQuad(data,[side*.370,.30,-2.455],[side*.74,.30,-2.455],
+        [side*.74,.869,-2.455],[side*.370,.869,-2.455],body);
+    }
+    // Flat shoulder bridges connect the hood panel to the side skin without stretching its artwork.
+    for(const side of [-1,1]){
+      pushQuad(data,[side*.68,.755,1.797],[side*1.075,.755,1.797],
+        [side*1.075,.755,2.43],[side*.68,.755,2.43],body);
     }
     // Full-width front splitter, side skirts and a shaped rear diffuser.
     boxData(data,[0,.16,2.22],[2.28,.10,.42],'#111820');

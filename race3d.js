@@ -380,6 +380,96 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
   }
+  // Fuji / Motegi trackside scenery: approximate distance-based facilities and readable boards.
+  function buildRegionalScenery(course){
+    if(course.id!=='fuji'&&course.id!=='motegi')return null;
+    const pts=course.path,n=pts.length,dist=[0];
+    for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));}
+    const lap=dist[n],half=course.width*.5,data=[];
+    const at=(distance,side=1,offset=half+12)=>{
+      const d=((distance%lap)+lap)%lap;let lo=0,hi=n;
+      while(lo+1<hi){const m=(lo+hi)>>1;if(dist[m]<=d)lo=m;else hi=m;}
+      const a=pts[lo],b=pts[(lo+1)%n],t=(d-dist[lo])/Math.max(.001,dist[lo+1]-dist[lo]);
+      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,forward=[dx/len,dz/len],right=[forward[1],-forward[0]];
+      return {road:[x,y,z],pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],forward,right,y};
+    };
+    const sign=(d,side,label,bg='#172b35',width=12)=>{
+      const p=at(d,side,half+7.2),base=p.y+.35;
+      for(const q of [-1,1])orientedBox(data,[p.pos[0]+p.forward[0]*q*width*.46,base+1.25,p.pos[2]+p.forward[1]*q*width*.46], [.22,2.5,.22],p.forward,'#7e898d');
+      orientedBox(data,[p.pos[0],base+2.05,p.pos[2]],[width,.18,.42],p.forward,'#d4d9d5');
+      planeRect(data,[p.pos[0],base+2.05,p.pos[2]],p.forward,width,1.65,bg,side);
+      bitmapText(data,[p.pos[0],base+2.04,p.pos[2]],p.forward,label,Math.min(.19,width/Math.max(15,label.length*6.2)),'#f5f4e9',side);
+    };
+    const bridge=(d,label)=>{
+      const p=at(d,1,0),span=course.width+17;
+      for(const side of [-1,1]){
+        const x=p.road[0]+p.right[0]*side*(half+5),z=p.road[2]+p.right[1]*side*(half+5);
+        orientedBox(data,[x,p.y+4.1,z],[.85,8.2,.9],p.forward,'#68767b');
+      }
+      orientedBox(data,[p.road[0],p.y+8.2,p.road[2]],[span,1.0,3.5],p.forward,'#58676e');
+      planeRect(data,[p.road[0],p.y+9.05,p.road[2]],p.right,span-1,1.6,'#172a35',-1);
+      bitmapText(data,[p.road[0],p.y+9.04,p.road[2]],p.right,label,.18,'#f4f2e9',-1);
+    };
+    const grandstand=(d,side,scale=1)=>{
+      const p=at(d,side,half+20),c=p.pos;
+      orientedBox(data,[c[0],p.y+1.4,c[2]],[30*scale,2.8,78*scale],p.forward,'#56636a');
+      for(let row=0;row<7;row++){
+        const lateral=side*(row*1.35-4)*scale;
+        const q=[c[0]+p.right[0]*lateral,p.y+2.3+row*.58,c[2]+p.right[1]*lateral];
+        orientedBox(data,q,[1.35,.52,74*scale],p.forward,row%2?'#a83b3e':'#c5c9c4');
+      }
+      orientedBox(data,[c[0]+p.right[0]*side*5,p.y+7.3,c[2]+p.right[1]*side*5],[32*scale,.65,82*scale],p.forward,'#414e55');
+    };
+    const tree=(d,side,h=8)=>{
+      const p=at(d,side,half+23),c=p.pos;
+      orientedBox(data,[c[0],p.y+h*.35,c[2]],[.55,h*.7,.55],p.forward,'#62513d');
+      for(let k=0;k<3;k++)orientedBox(data,[c[0],p.y+h*(.62+k*.12),c[2]],[h*(.42-k*.07),h*.34,h*(.42-k*.07)],p.forward,k%2?'#42634b':'#355843');
+    };
+    if(course.id==='fuji'){
+      // Main straight / pit complex, grandstands and timing bridge.
+      const pit=at(120,1,half+24);
+      orientedBox(data,[pit.pos[0],pit.y+6,pit.pos[2]],[28,12,178],pit.forward,'#8e999d');
+      orientedBox(data,[pit.pos[0],pit.y+12.3,pit.pos[2]],[30,.7,181],pit.forward,'#46565d');
+      for(let bay=0;bay<18;bay++){
+        const q=[pit.pos[0]+pit.forward[0]*(bay-8.5)*9,pit.y+1.5,pit.pos[2]+pit.forward[1]*(bay-8.5)*9];
+        planeRect(data,q,pit.forward,7.6,2.2,bay%3?'#526975':'#9a3c3c',1);
+      }
+      bridge(28,'FUJI SPEEDWAY');
+      grandstand(220,-1,1.15);grandstand(410,1,.8);grandstand(760,-1,.65);
+      sign(610,1,'TGR CORNER','#c51f2b',14);
+      sign(930,-1,'COCA COLA','#b52227',14);
+      sign(1510,1,'100R','#172b35',10);
+      sign(2050,-1,'ADVAN','#c91f2b',12);
+      sign(2860,1,'DUNLOP','#172b35',13);
+      sign(3460,-1,'GR SUPRA','#172b35',13);
+      sign(4050,1,'PANASONIC','#172b35',14);
+      for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
+      for(let d=900;d<4450;d+=115){tree(d,d%2?1:-1,7+(d%3));}
+    }else{
+      const pit=at(95,1,half+21);
+      orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[24,11,145],pit.forward,'#8e999d');
+      orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[26,.65,148],pit.forward,'#45565e');
+      for(let bay=0;bay<14;bay++){
+        const q=[pit.pos[0]+pit.forward[0]*(bay-6.5)*9,pit.y+1.35,pit.pos[2]+pit.forward[1]*(bay-6.5)*9];
+        planeRect(data,q,pit.forward,7.5,2.0,bay%3?'#536b76':'#a43b3e',1);
+      }
+      bridge(26,'MOBILITY RESORT MOTEGI');
+      grandstand(180,-1,1.05);grandstand(430,1,.72);grandstand(980,-1,.62);grandstand(2850,1,.7);
+      sign(510,1,'DOWNHILL','#172b35',12);
+      sign(920,-1,'90 DEGREE','#172b35',13);
+      sign(1570,1,'HAIRPIN','#172b35',12);
+      sign(2200,-1,'V CORNER','#172b35',12);
+      sign(2860,1,'SPOON','#172b35',11);
+      sign(3550,-1,'130R','#172b35',10);
+      sign(4250,1,'LAST CORNER','#172b35',14);
+      for(const d of [470,520,1510,1560,3450,3500,4240,4290])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
+      for(let d=700;d<4650;d+=125)tree(d,d%2?1:-1,7+(d%4));
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
     const pts=course.path,n=pts.length,dist=[0],curvature=[];
@@ -596,6 +686,7 @@
     if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
     if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);
+    if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)currentCourse.regionalScenery=buildRegionalScenery(currentCourse);
     cameraSmooth=null;lastCameraMode='';
   }
   function sampleAt(progress) {
@@ -698,6 +789,11 @@
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.brakingBoards.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
+    }
+    if(currentCourse.regionalScenery){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
     }
     if(currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);

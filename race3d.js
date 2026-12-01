@@ -315,7 +315,6 @@
         else pushQuad(data,p4,p3,p2,p1,parseHex('#c5cdd0'));
       }
       cylinderX(data,cx,cy,cz,.058,.405,'#dbe0df');
-      boxData(data,[side*1.17,cy+.015,cz+.10],[.075,.22,.16],'#b83a32');
     }
   }
   function buildTrackDetails(course){
@@ -910,6 +909,56 @@
   }
   const carBuffers = new Map();
   const cockpitBuffers=new Map();
+  const wheelBuffers=new Map();
+  const wheelSpinPhases=new Map();
+  let wheelFrameTime=0;
+  function getWheelBuffer(car){
+    const key=String(car.id)+'|'+String(car.accent||'#c5cbd0');
+    if(wheelBuffers.has(key))return wheelBuffers.get(key);
+    const d=[];
+    // Slick tyre carcass, stepped sidewall, metallic barrel, brake disc and ten-spoke rim.
+    cylinderX(d,0,0,0,.405,.34,'#080c10');
+    cylinderX(d,0,0,0,.375,.346,'#151b20');
+    cylinderX(d,0,0,0,.295,.355,'#252e35');
+    cylinderX(d,0,0,0,.245,.37,'#59666e');
+    cylinderX(d,0,0,0,.218,.365,'#7b858a');
+    cylinderX(d,0,0,0,.195,.372,'#30383d');
+    cylinderX(d,0,0,0,.195,.37,'#aeb8bd');
+    cylinderX(d,0,0,0,.105,.385,'#5a6871');
+    wheelSpokes(d,0,0,0);
+    for(const side of [-1,1]){
+      boxData(d,[side*.175,.105,.225],[.055,.19,.11],car.accent||'#d04a43');
+      boxData(d,[side*.178,.105,.225],[.012,.12,.075],'#20262c');
+    }
+    const arr=new Float32Array(d),buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const result={buffer,count:arr.length/10};wheelBuffers.set(key,result);return result;
+  }
+  function wheelModelMatrix(p,yaw,spin){
+    const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin);
+    return new Float32Array([
+      c,0,-s,0,
+      s*ss,cs,c*ss,0,
+      s*cs,-ss,c*cs,0,
+      p[0],p[1],p[2],1
+    ]);
+  }
+  function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0){
+    const mesh=getWheelBuffer(car);
+    for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
+      const front=wz>0,turn=front?steer:0;
+      bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([x+wx*Math.cos(yaw)+wz*Math.sin(yaw),y,
+        z-wx*Math.sin(yaw)+wz*Math.cos(yaw)],yaw+turn,spin));
+      gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    }
+  }
+  function advanceWheelSpin(key,speed,delta){
+    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.405)%(Math.PI*2);
+    const normalized=(phase+Math.PI*2)%(Math.PI*2);
+    wheelSpinPhases.set(key,normalized);
+    return normalized;
+  }
   function getCockpitBuffer(car){
     const key=String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
     if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
@@ -1008,15 +1057,7 @@
     boxData(data,[0,.36,-2.15],[1.90,.15,.42],'#111820');
     boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
     for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
-    // Wheel/tire assemblies with separate sidewall, rim and hub surfaces.
-    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
-      cylinderX(data,x,.38,z,.405,.34,'#080c10');
-      cylinderX(data,x,.38,z,.295,.355,'#252e35');
-      cylinderX(data,x,.38,z,.245,.37,'#59666e');
-      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
-      cylinderX(data,x,.38,z,.105,.385,'#5a6871');
-      wheelSpokes(data,x,.38,z);
-    }
+    // Wheels are independent animated meshes so rotation and front steering remain visible.
     // Sculpted wheel-arch lips: segmented curved fender edges follow the tire radius.
     // The paired bands create a visible rolled edge instead of a flat polygon cutout.
     for(const side of [-1,1])for(const zc of [-1.40,1.38]){
@@ -1034,14 +1075,6 @@
       for(let vent=0;vent<4;vent++){
         const zz=zc+(vent-1.5)*.105;
         boxData(data,[side*1.012,.765,zz],[.035,.018,.072],'#171d22');
-      }
-    }
-    // Brake rotors and calipers sit behind the multi-spoke wheel faces.
-    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
-      cylinderX(data,x,.38,z,.218,.365,'#7b858a');
-      cylinderX(data,x,.38,z,.195,.372,'#30383d');
-      for(const side of [-1,1]){
-        boxData(data,[x+side*.175,.405,z+.245],[.055,.20,.105],car.accent);
       }
     }
     // Hood reliefs, front canard planes and rear-quarter cooling details.
@@ -1266,16 +1299,20 @@
     gl.drawArrays(gl.TRIANGLES,0,32*9);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
-  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0) {
-    drawVehicleShadow(x,y+extraHeight,z,yaw);
+  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0) {
+    const baseY=y+extraHeight;
+    drawVehicleShadow(x,baseY,z,yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y+extraHeight,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
-  function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0) {
+  function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0,spin=0,steer=0) {
     const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight;
-    drawVehicleShadow(p[0],p[1],p[2],s.yaw+headingOffset);
+    const yaw=s.yaw+headingOffset;
+    drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw+headingOffset));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
@@ -1364,13 +1401,32 @@
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.suzukaScenery.count);
     }
     // AI cars
-    for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,0);}
+    const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
+    wheelFrameTime=frameNow;
+    for(const a of game.ai){
+      if(a.finish&&a.hidden)continue;
+      const hereAI=sampleAt(a.progress),lookAI=sampleAt(a.progress+.0035);
+      const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
+      const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));
+      const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
+      drawVehicle(a.car,a.progress,a.lane||0,0,0,spin,steer);
+    }
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,0);else drawVehicle(car,peer.progress,Number(peer.lane)||0,0,Number(peer.heading)||0);}
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){
+        const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
+        if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,0,spin,0);
+        else drawVehicle(car,peer.progress,Number(peer.lane)||0,0,Number(peer.heading)||0,spin,0);
+      }
     }
-    if(cameraMode!=='driver'){const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0);else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0);}
+    if(cameraMode!=='driver'){
+      const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
+      const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
+      const steer=Math.max(-.48,Math.min(.48,(p.controls?.steer||0)*.44));
+      if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0,spin,steer);
+      else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0,spin,steer);
+    }
     else if(p.car){
       // The player car retains its contact shadow in cockpit view.
       drawVehicleShadow(Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,

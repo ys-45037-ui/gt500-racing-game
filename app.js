@@ -469,7 +469,9 @@ function renderRaceResults(results){
   }
   const player=results.find(entry=>entry.isPlayer),penalty=game.penaltySeconds||0,record=game.bestLap?formatTime(game.bestLap):'未計測';
   $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}${penalty?'  ·  ペナルティ +'+penalty.toFixed(1)+'秒':'  ·  ペナルティなし'}`;
-  $('results-best-lap').textContent=game.lapTimes?.length?`LAP RECORD  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
+  const lapHistory=game.lapTimes?.length?`LAP TIMES  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
+  const sectorHistory=(game.bestSectors||[]).map((time,index)=>`S${index+1} ${Number.isFinite(time)?formatTime(time):'--:--.---'}`).join('   ·   ');
+  $('results-best-lap').textContent=lapHistory+`   |   BEST SECTORS  ${sectorHistory}`;
 }
 function finalizeRace(){
   if(!game||game.finished)return;
@@ -833,6 +835,17 @@ function loop(now){
 }
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});
 $('back-to-menu').addEventListener('click',()=>{endRace();});
-$('retry-race')?.addEventListener('click',()=>{endRace(null);startRace(false);});
+$('retry-race')?.addEventListener('click',()=>{
+  const wasOnline=!!game?.fromOnline,nextMode=game?.mode||mode;
+  endRace(null);
+  if(wasOnline){
+    setMode('online');
+    if(isHost)send({type:'race:start',trackId:selectedTrack.id});
+    else $('lobby-info').textContent='ルームに戻りました。ホストが再戦を開始するまでお待ちください。';
+    return;
+  }
+  setMode(nextMode);
+  startRace(false);
+});
 
 loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);

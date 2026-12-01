@@ -1925,7 +1925,22 @@
     const isAtlasSupra=(String(car.manufacturer||'').toLowerCase()==='toyota'||String(car.model||'').toLowerCase().includes('supra'))
       &&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
     if(isAtlasSupra)return buildSupraAtlasCarBuffer(car,key);
-    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
+    const nissanWrapNo=String(car.no||'');
+    const nissanWrapMaker=String(car.manufacturer||'').toLowerCase();
+    const nissanWrapModel=String(car.model||'').toLowerCase();
+    const nissanWrapBase={
+      '3':'#087c70',
+      '12':'#0752ad',
+      '23':'#c51d2b',
+      '24':'#08458f'
+    }[nissanWrapNo];
+    const hasNissanFullWrap=NISSAN_Z_LIVERY_NUMBERS.has(nissanWrapNo)
+      &&(nissanWrapMaker==='nissan'||nissanWrapModel.includes('z nismo'));
+    // Give every wrapped Z a team-color painted outer skin beneath its logo decals.
+    // This base color also keeps the entire body visibly wrapped if a texture edge
+    // falls between two mapped panels or the decal texture is still loading.
+    const data=[],body=parseHex(hasNissanFullWrap?(nissanWrapBase||car.color):car.color),
+      accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     const maker=String(car.manufacturer||'').toLowerCase();
@@ -2025,9 +2040,11 @@
         }
       }
     };
-    // Nissan Z outer and inner painted body shells are omitted entirely.
-    // Keep the separately authored canopy glazing, cockpit, lamps and aero parts.
-    if(!isNissan)sectionShell(data,bodySections,body);
+    // Build the complete sculpted outer skin for every car. Nissan Z image-livery
+    // entries use their own team color as the continuous wrap base, then receive
+    // the large logo and sponsor artwork over this surface in the livery pass.
+    // The canopy glazing and cockpit remain separate layers as before.
+    if(!isNissan||hasImageLivery)sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
       {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
       {z:.42,w:1.30,tw:1.14,bottom:.72,shoulder:.97,top:1.40},

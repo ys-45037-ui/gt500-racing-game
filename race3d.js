@@ -237,8 +237,8 @@
       }
       orientedBox(data,[center[0],baseY+8.55,center[2]],[span,1.15,4.4],p.forward,'#626e73');
       const face=[center[0],baseY+9.65,center[2]];
-      planeRect(data,face,p.right,span-1.5,2.0,'#162631',1);
-      bitmapText(data,[face[0],face[1]-.02,face[2]],p.right,label,.22,'#f2f2e8',1);
+      planeRect(data,face,p.right,span-1.5,2.0,'#162631',-1);
+      bitmapText(data,[face[0],face[1]-.02,face[2]],p.right,label,.22,'#f2f2e8',-1);
       orientedBox(data,[center[0],baseY+10.85,center[2]],[span, .22, .55],p.forward,'#d4d8d3');
     };
     const grandstand=(distance,side,scale=1)=>{
@@ -273,6 +273,12 @@
       }
     }
     orientedBox(data,[pitCenter[0]-pit.right[0]*13.7,pit.y+5.3,pitCenter[2]-pit.right[1]*13.7],[4,1.1,142],pit.forward,'#d4d9d5');
+    // Lower pit garages and their alternating roller doors face the racing surface.
+    for(let bay=0;bay<15;bay++){
+      const along=(bay-7)*9.2,door=[pitFace[0]+pit.forward[0]*along,pit.y+1.55,pitFace[2]+pit.forward[1]*along];
+      planeRect(data,door,pit.forward,8.2,2.25,bay%3===0?'#7e8e91':'#526872',1);
+      planeRect(data,[door[0],door[1]+1.12,door[2]],pit.forward,8.2,.16,'#d3d8d4',1);
+    }
     sign(180,1,14,4.2,'PIT');
     const tower=at(165,1,half+43);
     orientedBox(data,[tower.pos[0],tower.y+10,tower.pos[2]],[12,20,14],tower.forward,'#59666c');
@@ -296,6 +302,17 @@
     sign(3990,-1,9,3.8,'130R','#182a34','#f5e6c5');
     sign(4540,1,11,3.8,'ASTEMO');
     sign(5090,-1,10,3.6,'LAST');
+    // Permanent circuit-side advertising boards, based on the Suzuka signboard map.
+    sign(360,-1,15,3.2,'HONDA','#c91f2b','#ffffff');
+    sign(475,-1,15,3.2,'DENSO','#f0f1ed','#cf202b');
+    sign(1120,1,13,3.1,'NGK','#172e58','#ffffff');
+    sign(1665,-1,15,3.2,'POTENZA','#161d24','#f0f0e8');
+    sign(2375,1,16,3.2,'BRIDGESTONE','#171b20','#ffffff');
+    sign(2895,-1,14,3.2,'DENSO','#f0f1ed','#cf202b');
+    sign(3415,1,15,3.2,'HONDA','#c91f2b','#ffffff');
+    sign(4140,-1,13,3.2,'NGK','#172e58','#ffffff');
+    sign(4725,1,15,3.2,'ASTEMO','#172b35','#ffffff');
+    sign(5250,-1,13,3.2,'LEON','#20242a','#f2f2e9');
     bridge(3650,'WEST STRAIGHT');
     bridge(4440,'ASTEMO CHICANE');
     // 100 m / 50 m braking boards near the main braking zones.

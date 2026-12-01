@@ -2489,8 +2489,15 @@
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(p.x)?p.x:here.pos[0],roadY,Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
     }
     else if(p.car){
-      // Strict forward-only driver camera: do not draw any player-car interior geometry.
-      // This prevents seat, headrest, dashboard or steering-column meshes from entering the view.
+      // Render the actual cockpit in driver view. The bucket seat/headrest were removed
+      // from getCockpitBuffer, but dashboard, A-pillars and controls must remain visible.
+      const driverBase=[Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]];
+      const cockpit=getCockpitBuffer(p.car);
+      bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,playerYaw));
+      gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
+      const wheelSteer=Math.max(-.58,Math.min(.58,(Number(p.controls?.steer)||0)*.72));
+      drawSteeringWheel(p.car,driverBase,playerYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
     updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta);

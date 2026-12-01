@@ -1658,12 +1658,12 @@
       // The nose is narrowed to match the 460:354 front-sticker aspect.
       {z:2.44,w:.75,tw:.46,bottom:.15,shoulder:.53,top:.73},
       {z:2.12,w:1.52,tw:.94,bottom:.14,shoulder:.68,top:.88},
-      {z:1.62,w:1.83,tw:1.20,bottom:.13,shoulder:.80,top:1.00},
-      {z:1.02,w:2.02,tw:1.39,bottom:.13,shoulder:.86,top:1.08},
-      {z:.35,w:2.09,tw:1.45,bottom:.13,shoulder:.89,top:1.10},
-      {z:-.55,w:2.10,tw:1.45,bottom:.13,shoulder:.89,top:1.09},
-      {z:-1.30,w:2.04,tw:1.36,bottom:.14,shoulder:.85,top:1.04},
-      {z:-1.88,w:1.91,tw:1.20,bottom:.15,shoulder:.79,top:.96},
+      {z:1.62,w:1.98,tw:1.27,bottom:.13,shoulder:.86,top:.99},
+      {z:1.02,w:2.18,tw:1.48,bottom:.13,shoulder:.93,top:1.07},
+      {z:.35,w:2.14,tw:1.49,bottom:.13,shoulder:.92,top:1.09},
+      {z:-.55,w:2.13,tw:1.48,bottom:.13,shoulder:.92,top:1.08},
+      {z:-1.30,w:2.18,tw:1.46,bottom:.14,shoulder:.92,top:1.03},
+      {z:-1.88,w:2.08,tw:1.31,bottom:.15,shoulder:.86,top:.95},
       {z:-2.22,w:1.66,tw:.96,bottom:.16,shoulder:.69,top:.86},
       // The rear cap is narrowed to match the rear-sticker aspect.
       {z:-2.43,w:.74,tw:.46,bottom:.17,shoulder:.55,top:.72}
@@ -1800,6 +1800,14 @@
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite)){
       throw new Error('スープラの新規ボディメッシュに不正な頂点があります');
     }
+    // A continuous sculpted base shell gives the car its real GT500 volume:
+    // low tapered nose, swollen front/rear fenders, rocker shoulders and a broad rear deck.
+    // Livery artwork is still drawn as separate flat, native-ratio image panels above it.
+    const shellData=[];
+    sectionShell(shellData,bodySections,body);
+    const shellBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,shellBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shellData),gl.STATIC_DRAW);
     const bodyData=new Float32Array(data);
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bodyData,gl.STATIC_DRAW);
@@ -1809,7 +1817,7 @@
     }
     const atlasBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,atlasBuffer);gl.bufferData(gl.ARRAY_BUFFER,atlasData,gl.STATIC_DRAW);
-    const result={buffer,count:bodyData.length/10,data:bodyData,atlasBuffer,atlasCount:atlasData.length/5,atlasData};
+    const result={shellBuffer,shellCount:shellData.length/10,buffer,count:bodyData.length/10,data:bodyData,atlasBuffer,atlasCount:atlasData.length/5,atlasData};
     carBuffers.set(key,result);
     return result;
   }
@@ -3122,8 +3130,13 @@
     const baseY=y+extraHeight;
     drawVehicleShadow(x,baseY,z,yaw);
     const mesh=getCarBuffer(car);
-    // Draw the image-assembled outer shell first; structural geometry is then
-    // layered over it. Supra support buffers contain glass, trim, lights and aero.
+    // Render the sculpted painted body volume first, then its undistorted image panels,
+    // then the separate glazing, lighting and aero support geometry.
+    if(mesh.shellBuffer){
+      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));
+      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+    }
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
@@ -3205,8 +3218,8 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
-    // This is now the visible exterior skin, not a decal pass over a solid body.
-    // Write depth so later glass frames, lights and aero parts layer correctly.
+    // Flat image panels retain their source aspect ratio and are layered over
+    // the sculpted base shell; no texture coordinates are bent or stretched.
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
@@ -3241,6 +3254,11 @@
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);
+    if(mesh.shellBuffer){
+      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));
+      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+    }
     drawCarLiveryDecals(car,p,yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);

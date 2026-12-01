@@ -447,12 +447,13 @@
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=900;d<4450;d+=115){tree(d,d%2?1:-1,7+(d%3));}
     }else{
-      const pit=at(95,1,half+21);
-      orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[24,11,145],pit.forward,'#8e999d');
-      orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[26,.65,148],pit.forward,'#45565e');
+      const pit=at(95,1,half+39);
+      // Keep the pit complex well beyond the asphalt edge on the outside of the start straight.
+      orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
+      orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');
       for(let bay=0;bay<14;bay++){
-        const q=[pit.pos[0]+pit.forward[0]*(bay-6.5)*9,pit.y+1.35,pit.pos[2]+pit.forward[1]*(bay-6.5)*9];
-        planeRect(data,q,pit.forward,7.5,2.0,bay%3?'#536b76':'#a43b3e',1);
+        const q=[pit.pos[0]+pit.forward[0]*(bay-6.5)*8.2,pit.y+1.35,pit.pos[2]+pit.forward[1]*(bay-6.5)*8.2];
+        planeRect(data,q,pit.forward,6.8,2.0,bay%3?'#536b76':'#a43b3e',1);
       }
       bridge(26,'MOBILITY RESORT MOTEGI');
       grandstand(180,-1,1.05);grandstand(430,1,.72);grandstand(980,-1,.62);grandstand(2850,1,.7);
@@ -738,8 +739,8 @@
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
       if(cameraMode==='driver'){
         // First-person GT500 cockpit eye point; the dashboard/steering wheel is drawn in a 2D overlay.
-        eye=[px+fx*.22,playerY+1.34,pz+fz*.22];
-        target=[px+fx*54,playerY+.88,pz+fz*54];
+        eye=[px+fx*.22,playerY+1.62,pz+fz*.22];
+        target=[px+fx*54,playerY+1.12,pz+fz*54];
         fogNear=55;fogFar=760;fov=76;
       } else {
         const back=8.2+speedRatio*3.0,ahead=7.0+speedRatio*3.5;
@@ -758,14 +759,17 @@
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.62,.72,.76);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
-    // Draw a dedicated asphalt ribbon along the racing centerline so terrain cannot hide the road.
+    // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
+    if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
+      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);
+    }
+    // Draw asphalt after nearby scenery; depth testing remains enabled so distant objects stay correctly occluded.
     if(currentCourse.roadOverlay){
-      // At Motegi's start straight, scenery geometry intrudes into the asphalt ribbon.
-      // Draw only this course's road overlay above intersecting scenery so the racing surface stays visible.
-      if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
-      if(currentCourse.id==='motegi')gl.enable(gl.DEPTH_TEST);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     if(currentCourse.outerBarrier){
@@ -790,7 +794,7 @@
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
-    if(currentCourse.regionalScenery){
+    if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.regionalScenery.count);

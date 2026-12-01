@@ -152,10 +152,14 @@ async function startRace(fromOnline){
     $('setup-screen').classList.add('hidden');$('race-screen').classList.remove('hidden');
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
+    raceCanvas?.classList.remove('hidden');
+    $('race-fallback-canvas')?.classList.add('hidden');
     $('race-track-kicker').textContent=selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await window.GT500Race3D.loadCourse(selectedTrack.id);
+    $('race-canvas')?.classList.remove('hidden');
+    $('race-fallback-canvas')?.classList.add('hidden');
     peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=fromOnline&&room?Math.max(0,15-room.players.length):14;
@@ -184,6 +188,9 @@ async function startRace(fromOnline){
 }
 function startRace2DFallback(fromOnline,reason){
   if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+  $('race-canvas')?.classList.add('hidden');
+  const fallbackCanvas=$('race-fallback-canvas');
+  if(fallbackCanvas){fallbackCanvas.width=1200;fallbackCanvas.height=720;fallbackCanvas.classList.remove('hidden');}
   peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
   const laps=Number($('laps').value),difficulty=Number($('ai-level').value),initial=sampleAt(selectedTrack,.005);
   const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,x:initial.x,y:initial.y,angle:initial.angle,speed:0,progress:.005,lap:1,offTrack:0,steer:0,finish:false,place:1};
@@ -201,6 +208,8 @@ function startRace2DFallback(fromOnline,reason){
 function endRace(message='レースを終了しました。'){
   if(!game)return;game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
+  $('race-fallback-canvas')?.classList.add('hidden');
+  raceCanvas?.classList.remove('hidden');
   if(raceCanvas&&previewStage&&raceCanvas.parentElement!==previewStage)previewStage.appendChild(raceCanvas);
   window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
@@ -348,7 +357,9 @@ function drawTrackMiniMap(){
   const map=$('track-minimap');if(!map||!game?.is3d){if(map)map.classList.add('hidden');return;}
   map.classList.remove('hidden');
   const points=window.GT500Race3D.mapPoints;if(!points||points.length<3)return;
-  const ctx=map.getContext('2d'),w=map.width,h=map.height,pad=13;
+  const ctx=map.getContext('2d');
+  if(!ctx)return;
+  const w=map.width,h=map.height,pad=13;
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
   for(const p of points){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
   const scale=Math.min((w-pad*2)/(maxX-minX||1),(h-pad*2)/(maxZ-minZ||1));
@@ -374,7 +385,9 @@ function drawCockpitOverlay(enabled,player){
   canvas.classList.remove('hidden');
   const w=base.width,h=base.height;
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,w,h);
+  const ctx=canvas.getContext('2d');
+  if(!ctx){canvas.classList.add('hidden');return;}
+  ctx.clearRect(0,0,w,h);
   const gradient=(x0,y0,x1,y1,stops)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);for(const [at,color] of stops)g.addColorStop(at,color);return g;};
   ctx.fillStyle=gradient(0,0,w*.12,h,[[0,'#080d12e8'],[1,'#10182088']]);
   ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w*.055,0);ctx.lineTo(w*.145,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
@@ -416,7 +429,10 @@ function drawRace(){
     return;
   }
   drawCockpitOverlay(false);
-  const canvas=$('race-canvas'),ctx=canvas.getContext('2d');ctx.clearRect(0,0,canvas.width,canvas.height);drawTrack(ctx,game.track,1200,720);
+  const canvas=$('race-fallback-canvas')||$('race-canvas');
+  const ctx=canvas?.getContext('2d');
+  if(!ctx){console.error('2D fallback canvas is unavailable; skipping this frame.');return;}
+  ctx.clearRect(0,0,canvas.width,canvas.height);drawTrack(ctx,game.track,1200,720);
   // Trackside barriers and pit/paddock marks.
   ctx.save();ctx.globalAlpha=.35;ctx.fillStyle='#647b83';ctx.fillRect(40,30,150,22);ctx.fillRect(1000,610,145,24);ctx.restore();
   const p=game.player;const showOverview=$('camera-mode').value==='overview';let ox=0,oy=0;if(!showOverview){ox=Math.max(-80,Math.min(80,600-p.x));oy=Math.max(-55,Math.min(55,360-p.y));}

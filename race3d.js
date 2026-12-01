@@ -504,7 +504,7 @@
     const lift=course.id==='motegi'?.85:.48,data=[];
     const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
     let travelled=0;
-    const offset=(p,dx,dz,distance)=>[p[0]+dx*distance,p[1]+lift+.035,p[2]+dz*distance];
+    const offset=(p,dx,dz,distance,height=.035)=>[p[0]+dx*distance,p[1]+lift+height,p[2]+dz*distance];
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
@@ -515,9 +515,19 @@
       for(const side of [-1,1]){
         // Continuous painted edge line, with red/white rumble strips restricted to corner sections.
         if(curvature>.004){
-          const innerA=offset(a,rx*side,rz*side,half-.14),innerB=offset(b,rx*side,rz*side,half-.14);
-          const outerA=offset(a,rx*side,rz*side,half+.72),outerB=offset(b,rx*side,rz*side,half+.72);
-          pushQuad(data,innerA,innerB,outerB,outerA,color);
+          // Raised, two-slope kerbs with a shallow outer face; red/white sections
+          // retain the existing interval pattern, but now catch light like real curbing.
+          const innerA=offset(a,rx*side,rz*side,half-.14,.045);
+          const innerB=offset(b,rx*side,rz*side,half-.14,.045);
+          const crestA=offset(a,rx*side,rz*side,half+.54,.082);
+          const crestB=offset(b,rx*side,rz*side,half+.54,.082);
+          const outerA=offset(a,rx*side,rz*side,half+.72,.035);
+          const outerB=offset(b,rx*side,rz*side,half+.72,.035);
+          const outerBaseA=offset(a,rx*side,rz*side,half+.72,.018);
+          const outerBaseB=offset(b,rx*side,rz*side,half+.72,.018);
+          pushQuad(data,innerA,innerB,crestB,crestA,color);
+          pushQuad(data,crestA,crestB,outerB,outerA,color);
+          pushQuad(data,outerBaseA,outerBaseB,outerB,outerA,parseHex('#737a78'));
         }
         const lineA=offset(a,rx*side,rz*side,half-.28),lineB=offset(b,rx*side,rz*side,half-.28);
         const lineA2=offset(a,rx*side,rz*side,half-.17),lineB2=offset(b,rx*side,rz*side,half-.17);

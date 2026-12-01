@@ -255,7 +255,7 @@ async function startRace(fromOnline){
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
-      offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
+      offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
     $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
@@ -293,7 +293,7 @@ function startRace2DFallback(fromOnline,reason){
   }
   game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:false,finished:false,raceActive:false,
     lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
-    offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
+    offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null,finishOrderCounter:0};
   previousRacePosition=null;
   $('race-note').textContent=(mode==='timeattack'?'TIME ATTACK：':'')+'WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);
@@ -427,10 +427,60 @@ function completePlayerLap(){
   game.lapStartElapsed=game.elapsed;game.sectorStartElapsed=game.elapsed;game.sectorIndex=0;game.sectorTimes=[];
   notifyRaceEvent(`LAP ${lapNumber}  ·  ${formatTime(lapTime)}${isBest?'  ·  PERSONAL BEST':''}`,isBest?'success':'info');
 }
+function beginFinishPresentation(entry){
+  if(!game?.is3d||!entry||entry.finishPresentation)return;
+  const slot=Math.max(0,Math.floor(game.finishOrderCounter||0));
+  game.finishOrderCounter=slot+1;
+  // Arrange finishers in a compact three-wide staging grid beyond the line.
+  // Earlier finishers take the far row, leaving the approach clear for later cars.
+  const lanes=[-4.1,0,4.1],row=Math.max(0,4-Math.floor(slot/3));
+  const offsetMeters=8+row*7;
+  const length=Math.max(1,Number(window.GT500Race3D?.length)||4563);
+  entry.finishPresentation={
+    elapsed:0,duration:Math.max(1,offsetMeters/12),
+    startProgress:((Number(entry.progress)||0)%1+1)%1,
+    startLane:Number(entry.lane)||0,targetLane:lanes[slot%3],offsetMeters,complete:false
+  };
+  entry.braking=true;
+}
+function updateFinishPresentation(entry,dt){
+  const presentation=entry?.finishPresentation;
+  if(!presentation||presentation.complete)return;
+  presentation.elapsed=Math.min(presentation.duration,presentation.elapsed+Math.max(0,dt));
+  const t=Math.min(1,presentation.elapsed/presentation.duration);
+  // Cubic ease-out produces a short, deliberate roll after the chequered flag.
+  const eased=1-Math.pow(1-t,3);
+  const length=Math.max(1,Number(window.GT500Race3D?.length)||4563);
+  entry.progress=(presentation.startProgress+presentation.offsetMeters*eased/length)%1;
+  entry.lane=presentation.startLane+(presentation.targetLane-presentation.startLane)*eased;
+  entry.speed=36*Math.pow(1-t,2);
+  entry.braking=t<.999;
+  if(entry===game?.player){
+    const sample=window.GT500Race3D.sampleAt(entry.progress),yaw=sample.yaw;
+    entry.x=sample.pos[0]+Math.cos(yaw)*entry.lane;
+    entry.z=sample.pos[2]-Math.sin(yaw)*entry.lane;
+    entry.headingWorld=yaw;
+    entry.vx=Math.sin(yaw)*entry.speed;entry.vz=Math.cos(yaw)*entry.speed;
+    entry.controls={throttle:0,brake:t<.999?1:0,steer:0,handbrake:0};
+  }
+  if(t>=1){
+    presentation.complete=true;entry.speed=0;entry.braking=false;
+    entry.progress=(presentation.startProgress+presentation.offsetMeters/length)%1;
+    entry.lane=presentation.targetLane;
+    if(entry===game?.player){
+      const sample=window.GT500Race3D.sampleAt(entry.progress),yaw=sample.yaw;
+      entry.x=sample.pos[0]+Math.cos(yaw)*entry.lane;
+      entry.z=sample.pos[2]-Math.sin(yaw)*entry.lane;
+      entry.headingWorld=yaw;entry.vx=0;entry.vz=0;
+      entry.controls={throttle:0,brake:0,steer:0,handbrake:0};
+    }
+  }
+}
 function markPlayerFinished(){
   if(!game||game.player.finish)return;
   game.player.finish=true;game.player.finishTime=game.elapsed;
   game.player.controls={throttle:0,brake:0,steer:0,handbrake:0};
+  beginFinishPresentation(game.player);
   game.finishPhaseStartedAt=performance.now();
   notifyRaceEvent('CHEQUERED FLAG  ·  RIVALS STILL RACING','success');
   window.GT500Sound?.pause?.();
@@ -494,9 +544,10 @@ function finishRace(){markPlayerFinished();}
 function checkRaceFinishPhase(now){
   if(!game||game.finished||!game.player.finish)return;
   const elapsed=now-(game.finishPhaseStartedAt||now);
-  const aiDone=(game.ai||[]).every(entry=>entry.finish);
+  const aiDone=(game.ai||[]).every(entry=>entry.finish&&(!game.is3d||entry.finishPresentation?.complete));
+  const playerParked=!game.is3d||!!game.player.finishPresentation?.complete;
   const peersDone=[...peerStates.values()].every(peer=>Number(peer.lap)>game.laps);
-  if((aiDone&&peersDone&&elapsed>=1200)||elapsed>=12000)finalizeRace();
+  if((aiDone&&playerParked&&peersDone&&elapsed>=3600)||elapsed>=18000)finalizeRace();
 }
 
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
@@ -669,7 +720,7 @@ function updateAI(dt){
     const length=window.GT500Race3D.length;
     const player=game.player;
     for(const a of game.ai){
-      if(a.finish)continue;
+      if(a.finish){updateFinishPresentation(a,dt);continue;}
       // Refresh exact three-point curvature only 20 times per second; physics still advances at 120 Hz.
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
       if(!Number.isFinite(a.aiCornerSpeed)||a.aiCurveTimer>=.05){
@@ -727,7 +778,7 @@ function updateAI(dt){
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;
       if(old>.90&&a.progress<.10)a.lap++;
-      if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}
+      if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;beginFinishPresentation(a);}
     }
     return;
   }
@@ -887,6 +938,7 @@ function loop(now){
       let steps=0;
       while(game.physicsAccumulator>=fixedDt&&steps<12&&!game.finished){
         if(!game.player.finish)updatePlayer(fixedDt);
+        else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
         if(!game.finished){
           // Keep the player's vehicle at 120 Hz; update the 14-car AI field at 60 Hz
           // to cut repeated traffic/curvature work without reducing scene detail.

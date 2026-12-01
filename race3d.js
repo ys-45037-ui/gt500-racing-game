@@ -1125,6 +1125,7 @@
   const carBuffers = new Map();
   const cockpitBuffers=new Map();
   const steeringWheelBuffers=new Map();
+  const brakeLightBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   let wheelFrameTime=0;
@@ -1281,6 +1282,27 @@
       s,0,c,0,
       x,y,z,1
     ]);
+  }
+  function getBrakeLightBuffer(car){
+    const key=String(car.id)+'|'+String(car.accent||'#d6dce0');
+    if(brakeLightBuffers.has(key))return brakeLightBuffers.get(key);
+    const d=[];
+    // Two LED brake clusters sit on the rear fascia and brighten independently of the livery.
+    for(const side of [-1,1]){
+      boxData(d,[side*.58,.68,-2.385],[.48,.11,.045],'#ff1523');
+      for(let led=0;led<4;led++){
+        boxData(d,[side*.58+(led-1.5)*.085,.68,-2.414],[.045,.055,.018],'#ff7379');
+      }
+    }
+    const arr=new Float32Array(d),buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const result={buffer,count:arr.length/10};brakeLightBuffers.set(key,result);return result;
+  }
+  function drawBrakeLights(car,x,y,z,yaw){
+    const mesh=getBrakeLightBuffer(car);
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function drawSteeringWheel(car,base,yaw,angle){
     const wheel=getSteeringWheelBuffer(car);
@@ -1894,6 +1916,7 @@
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       drawVehicle(a.car,a.progress,a.lane||0,0,0,spin,steer);
+      if(a.braking)drawBrakeLights(a.car,hereAI.pos[0]+Math.sin(hereAI.yaw)*(a.lane||0),hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),hereAI.pos[2]+Math.cos(hereAI.yaw)*(a.lane||0),hereAI.yaw);
     }
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
@@ -1911,6 +1934,7 @@
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
       if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0,spin,steer);
       else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0,spin,steer);
+      if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(p.x)?p.x:here.pos[0],roadY,Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
     }
     else if(p.car){
       // The player car retains its contact shadow in cockpit view.

@@ -292,7 +292,6 @@ function endRace(message='レースを終了しました。'){
   window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
 }
-function formatTime(ms){const t=Math.max(0,Number(ms)||0)/1000;const m=Math.floor(t/60),sec=Math.floor(t%60),mill=Math.floor((t%1)*1000);return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
 
 const CAREER_STORAGE_KEY='gt500-driver-career-v1';
 const careerDefaults={races:0,wins:0,podiums:0,cleanRaces:0,bestLapByTrack:{}};
@@ -329,6 +328,10 @@ function raceDistanceUnits(entry){
   const progress=Number.isFinite(Number(entry.progress))?((Number(entry.progress)%1)+1)%1:0;
   return lap-1+progress;
 }
+function officialFinishTime(entry){
+  if(!Number.isFinite(entry.finishTime))return Infinity;
+  return entry.finishTime+(entry.isPlayer?(game?.penaltySeconds||0)*1000:0);
+}
 function getRaceStandings(){
   if(!game)return [];
   const entries=[{id:'player',isPlayer:true,name:game.player.name||playerName(),car:game.player.car,lap:game.player.lap,
@@ -344,7 +347,7 @@ function getRaceStandings(){
   }
   entries.sort((a,b)=>{
     if(a.finish&&b.finish){
-      const at=Number.isFinite(a.finishTime)?a.finishTime:Infinity,bt=Number.isFinite(b.finishTime)?b.finishTime:Infinity;
+      const at=officialFinishTime(a),bt=officialFinishTime(b);
       if(at!==bt)return at-bt;
     }else if(a.finish!==b.finish)return a.finish?-1:1;
     return b.raceDistance-a.raceDistance;
@@ -436,8 +439,8 @@ function renderRaceResults(results){
     identity.append(name,detail);
     const time=document.createElement('span');time.className='result-time';
     if(entry.finish&&Number.isFinite(entry.finishTime)){
-      const penalty=entry.isPlayer?(game.penaltySeconds||0)*1000:0,officialTime=entry.finishTime+penalty;
-      time.textContent=entry.position===1?formatTime(officialTime):`+${Math.max(0,(officialTime-(winner?.finishTime||officialTime))/1000).toFixed(3)}s`;
+      const officialTime=officialFinishTime(entry),winnerTime=winner?officialFinishTime(winner):officialTime;
+      time.textContent=entry.position===1?formatTime(officialTime):`+${Math.max(0,(officialTime-winnerTime)/1000).toFixed(3)}s`;
     }else{
       const laps=Math.max(0,Math.min(game.laps,Math.floor(entry.raceDistance+1e-6)));
       time.textContent=`走行中 · ${laps}/${game.laps}L`;
@@ -479,7 +482,6 @@ $('pause-race').addEventListener('click',()=>{
     requestAnimationFrame(loop);
   }
 });
-function formatTime(ms){const t=Math.max(0,ms)/1000;const m=Math.floor(t/60),s=Math.floor(t%60),mill=Math.floor((t%1)*1000);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
 const keys=new Set();
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));

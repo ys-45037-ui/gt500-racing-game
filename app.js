@@ -246,7 +246,7 @@ async function startRace(fromOnline){
       const gap=i===0?8:18*Math.ceil(i/2)+(i%2===0?8:0);
       const progress=(startProgress-gap/trackLength+1)%1;
       const lane=i%2===0?-gridLane:gridLane;
-      ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane,laneTarget:lane});
+      ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.92+(i%5)*.025),lane,laneTarget:lane,tireTemp:70,tireWear:0,tireGrip:1});
     }
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
@@ -680,11 +680,19 @@ function updateAI(dt){
         const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
         const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
         const curvature=(turn1+turn2)/Math.max(12,d1+d2);
+        a.aiCurvature=curvature;
         a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
       }
       const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
       const aiCarGrip=Math.max(.94,Math.min(1.06,Number(a.car?.grip)||1));
-      let target=Math.max(29,Math.min(91,a.aiCornerSpeed*Math.sqrt(aiCarGrip)))*a.aiSkill*aiCarSpeed;
+      const tireLoadG=Math.min(3.2,Math.pow(Math.max(0,a.speed||0),2)*(a.aiCurvature||.00018)/9.81);
+      const aiTireTemp=Number.isFinite(a.tireTemp)?a.tireTemp:70;
+      a.tireTemp=aiTireTemp+(Math.max(42,Math.min(118,68+tireLoadG*10+(a.braking?3:0)))-aiTireTemp)*Math.min(1,dt*.055);
+      a.tireWear=Math.min(1,(Number(a.tireWear)||0)+dt*(.000075+tireLoadG*.000025+(a.braking&&a.speed>60?.00007:0)));
+      const aiTireTempGrip=Math.max(.82,1-Math.max(0,Math.abs(a.tireTemp-88)-7)*.0032);
+      const aiTireWearGrip=Math.max(.78,1-a.tireWear*.38);
+      a.tireGrip=aiTireTempGrip*aiTireWearGrip*aiCarGrip;
+      let target=Math.max(29,Math.min(91,a.aiCornerSpeed*Math.sqrt(aiTireTempGrip*aiTireWearGrip*aiCarGrip)))*a.aiSkill*aiCarSpeed;
       let nearest=null,nearestGap=Infinity;
       // Scan the existing grid in place to avoid allocating a filtered rivals array per AI car per frame.
       for(const other of game.ai){

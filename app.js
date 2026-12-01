@@ -366,15 +366,17 @@ function drawCockpitOverlay(enabled,player){
   ctx.beginPath();ctx.roundRect(sx,sy,screenW,screenH,7);ctx.fill();ctx.stroke();
   const kmh=Math.round((player?.speed||0)*3.6),gear=Math.max(1,Math.min(6,Math.floor(kmh/55)+1));
   ctx.fillStyle='#86f1dc';ctx.font='700 '+Math.max(13,h*.026)+'px monospace';ctx.textAlign='center';ctx.fillText(String(kmh)+' km/h  G'+gear,w*.5,sy+screenH*.65);
-  const cx=w*.5,cy=h*.91,r=h*.135;
-  ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.lineWidth=h*.025;ctx.strokeStyle='#05080b';ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();ctx.restore();
-  ctx.lineWidth=h*.012;ctx.strokeStyle='#75838a';ctx.beginPath();ctx.arc(cx,cy,r*.94,0,Math.PI*2);ctx.stroke();
-  ctx.fillStyle='#171f26';ctx.beginPath();ctx.arc(cx,cy,r*.28,0,Math.PI*2);ctx.fill();
+  const cx=w*.5,cy=h*.91,r=h*.135,steerAngle=Math.max(-.7,Math.min(.7,(player?.yawRate||0)*1.8));
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(steerAngle);
+  ctx.save();ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.lineWidth=h*.025;ctx.strokeStyle='#05080b';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();ctx.restore();
+  ctx.lineWidth=h*.012;ctx.strokeStyle='#75838a';ctx.beginPath();ctx.arc(0,0,r*.94,0,Math.PI*2);ctx.stroke();
+  ctx.fillStyle='#171f26';ctx.beginPath();ctx.arc(0,0,r*.28,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle='#303d45';ctx.lineWidth=h*.018;
-  for(const angle of [-Math.PI/2,Math.PI*.18,Math.PI*.82]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(angle)*r*.88,cy+Math.sin(angle)*r*.88);ctx.stroke();}
+  for(const angle of [-Math.PI/2,Math.PI*.18,Math.PI*.82]){ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(angle)*r*.88,Math.sin(angle)*r*.88);ctx.stroke();}
   ctx.lineCap='round';ctx.lineWidth=h*.045;ctx.strokeStyle='#171d23';
-  ctx.beginPath();ctx.moveTo(cx-r*.86,cy-r*.15);ctx.lineTo(cx-r*.66,cy-r*.37);ctx.stroke();
-  ctx.beginPath();ctx.moveTo(cx+r*.86,cy-r*.15);ctx.lineTo(cx+r*.66,cy-r*.37);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-r*.86,-r*.15);ctx.lineTo(-r*.66,-r*.37);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(r*.86,-r*.15);ctx.lineTo(r*.66,-r*.37);ctx.stroke();
+  ctx.restore();
   ctx.fillStyle='#aeb7b7';ctx.font='600 '+Math.max(10,h*.018)+'px sans-serif';ctx.textAlign='left';ctx.fillText('GT500  /  DRIVER VIEW',w*.035,h*.075);
 }
 function drawRace(){

@@ -1760,10 +1760,37 @@
       "24":[car.accent,car.tertiary],"37":[car.secondary,car.accent],"38":[car.secondary,car.tertiary],
       "39":[car.secondary,car.accent],"64":[car.secondary,car.accent],"100":[car.secondary,car.accent]
     }[no]||[car.accent,car.secondary];
+    // Each entry gets its own diagonal shoulder-to-rear graphic, not one generic stripe.
+    const sideGraphics={
+      "1":[[1.88,-1.82,.55,.72,.23,car.accent],[1.74,-1.68,.43,.57,.045,car.tertiary],[1.36,-1.40,.37,.43,.055,car.secondary]],
+      "3":[[1.90,-1.82,.60,.69,.24,car.secondary],[1.74,-1.54,.76,.58,.055,car.tertiary],[1.50,-1.70,.42,.47,.045,car.accent]],
+      "8":[[1.88,-1.92,.55,.68,.31,car.secondary],[1.72,-1.70,.75,.78,.06,car.tertiary],[1.48,-1.58,.40,.48,.045,car.accent]],
+      "12":[[1.92,-1.83,.52,.70,.22,car.secondary],[1.70,-1.62,.40,.55,.055,car.accent],[1.52,-1.42,.76,.78,.045,car.tertiary]],
+      "14":[[1.88,-1.80,.52,.69,.23,car.accent],[1.72,-1.62,.39,.55,.055,car.secondary],[1.42,-1.52,.75,.77,.045,car.tertiary]],
+      "16":[[1.90,-1.78,.52,.68,.24,car.accent],[1.72,-1.58,.75,.77,.06,car.secondary],[1.45,-1.48,.40,.52,.045,car.tertiary]],
+      "17":[[1.90,-1.84,.54,.72,.22,car.accent],[1.72,-1.62,.40,.55,.055,car.secondary],[1.42,-1.50,.76,.78,.045,car.tertiary]],
+      "19":[[1.92,-1.86,.52,.68,.22,car.accent],[1.75,-1.65,.39,.54,.055,car.secondary],[1.45,-1.48,.76,.78,.045,car.accent]],
+      "23":[[1.90,-1.85,.52,.68,.25,car.secondary],[1.72,-1.63,.76,.78,.06,car.tertiary],[1.42,-1.50,.40,.53,.045,car.color]],
+      "24":[[1.92,-1.86,.53,.69,.23,car.accent],[1.72,-1.60,.39,.54,.055,car.secondary],[1.45,-1.48,.76,.78,.045,car.tertiary]],
+      "37":[[1.90,-1.86,.53,.69,.24,car.accent],[1.73,-1.62,.40,.55,.055,car.secondary],[1.45,-1.50,.76,.78,.045,car.tertiary]],
+      "38":[[1.90,-1.84,.54,.68,.24,car.secondary],[1.72,-1.62,.40,.55,.055,car.tertiary],[1.46,-1.48,.76,.78,.045,car.accent]],
+      "39":[[1.90,-1.84,.53,.68,.22,car.accent],[1.72,-1.60,.40,.55,.055,car.secondary],[1.46,-1.48,.76,.78,.045,car.tertiary]],
+      "64":[[1.90,-1.84,.53,.69,.22,car.accent],[1.72,-1.62,.40,.55,.055,car.secondary],[1.46,-1.48,.76,.78,.045,car.tertiary]],
+      "100":[[1.90,-1.84,.52,.69,.23,car.accent],[1.72,-1.62,.40,.54,.055,car.secondary],[1.46,-1.48,.76,.78,.045,car.tertiary]]
+    }[no]||[[1.88,-1.82,.54,.69,.22,car.accent]];
+    const sideSweep=(side,zFront,zRear,yFront,yRear,thickness,color)=>{
+      const point=(z,y)=>[side*(sideSkinX(z,y)+.020),y,z],half=thickness*.5;
+      const a=point(zFront,yFront+half),b=point(zRear,yRear+half);
+      const c=point(zRear,yRear-half),d=point(zFront,yFront-half);
+      if(side>0)pushQuad(data,d,c,b,a,parseHex(color));else pushQuad(data,a,b,c,d,parseHex(color));
+    };
     for(const side of [-1,1]){
       flank(side,-1.88,-.12,.40,.54,flankColors[0]);
       flank(side,-.62,1.90,.55,.78,flankColors[1]);
-      boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
+      for(const stripe of sideGraphics)sideSweep(side,...stripe);
+      const numberPanelX=side*(sideSkinX(.92,.79)+.022);
+      boxData(data,[numberPanelX,.79,.92],[.032,.29,.52],'#f3f1e9');
+      boxData(data,[side*(sideSkinX(.92,.79)+.041),.79,.92],[.009,.255,.475],'#f8f8f2');
       sideTextOnBody(side,.79,.92,String(car.no||''),.050,'#151a20',.48);
       // Team wordmarks are printed close to the existing painted flank, not on a raised plate.
       // Pick an ink tone from the local team livery and add a tiny offset keyline for legibility.
@@ -1773,8 +1800,8 @@
       // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
       sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
       sideTextOnBody(side,.806,-.214,String(car.logo||''),.025,logoInk,1.02);
-      boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
-      boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
+      boxData(data,[side*(sideSkinX(-1.25,.39)+.022),.39,-1.25],[.032,.09,.82],car.secondary||'#20262d');
+      boxData(data,[side*(sideSkinX(1.52,.43)+.022),.43,1.52],[.032,.10,.48],car.tertiary||'#aeb8bd');
     }
     // Floating-free hood wordmark: sit just above the painted surface with a small dark keyline.
     surfaceTopText(0,1.505,String(car.logo||''),.041,'#111820',1.12);

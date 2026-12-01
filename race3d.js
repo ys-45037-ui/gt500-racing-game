@@ -145,14 +145,33 @@
     data.push(a[0],a[1],a[2],n[0],n[1],n[2],...color,b[0],b[1],b[2],n[0],n[1],n[2],...color,c[0],c[1],c[2],n[0],n[1],n[2],...color);
   }
   function sectionShell(data,sections,color){
-    const rings=sections.map(s=>[
-      [-s.w*.5,s.bottom,s.z],[s.w*.5,s.bottom,s.z],[s.w*.5,s.shoulder,s.z],
-      [s.tw*.5,s.top,s.z],[-s.tw*.5,s.top,s.z],[-s.w*.5,s.shoulder,s.z]
-    ]);
-    for(let i=0;i<rings.length-1;i++)for(let k=0;k<6;k++){
-      const n=(k+1)%6;pushQuad(data,rings[i][k],rings[i+1][k],rings[i+1][n],rings[i][n],color);
+    // Dense Catmull-Rom interpolation between body stations creates continuous GT-style
+    // bonnet, roof and rear-quarter curvature while retaining the original dimensions.
+    const values=sections.map(s=>[s.w,s.bottom,s.shoulder,s.tw,s.top,s.z]);
+    const sample=(p0,p1,p2,p3,t)=>{
+      const t2=t*t,t3=t2*t;
+      return p1.map((v,i)=>Math.max(-20,Math.min(20,0.5*((2*v)+(-p0[i]+p2[i])*t+(2*p0[i]-5*v+4*p2[i]-p3[i])*t2+(-p0[i]+3*v-3*p2[i]+p3[i])*t3))));
+    };
+    const dense=[];
+    for(let i=0;i<values.length-1;i++){
+      const p0=values[Math.max(0,i-1)],p1=values[i],p2=values[i+1],p3=values[Math.min(values.length-1,i+2)];
+      const steps=7;
+      for(let j=0;j<steps;j++)dense.push(sample(p0,p1,p2,p3,j/steps));
     }
-    for(let k=1;k<5;k++){pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);}
+    dense.push(values[values.length-1]);
+    const rings=dense.map(v=>{
+      const [w,bottom,shoulder,tw,top,z]=v;
+      return [
+        [-w*.5,bottom,z],[w*.5,bottom,z],
+        [w*.5,shoulder,z],[w*.5*.82,shoulder+(top-shoulder)*.56,z],
+        [tw*.5,top,z],[-tw*.5,top,z],
+        [-w*.5*.82,shoulder+(top-shoulder)*.56,z],[-w*.5,shoulder,z]
+      ];
+    });
+    for(let i=0;i<rings.length-1;i++)for(let k=0;k<8;k++){
+      const n=(k+1)%8;pushQuad(data,rings[i][k],rings[i+1][k],rings[i+1][n],rings[i][n],color);
+    }
+    for(let k=1;k<7;k++){pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);}
   }
   function cylinderX(data,cx,cy,cz,radius,width,color){
     const col=parseHex(color),segments=12,x0=cx-width*.5,x1=cx+width*.5;
@@ -700,6 +719,42 @@
     }
   }
   const carBuffers = new Map();
+  const cockpitBuffers=new Map();
+  function getCockpitBuffer(car){
+    const key=String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
+    if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
+    const d=[],dark='#10161c',carbon='#202a32',screen='#07121b',metal='#aeb9be',accent=car.accent||'#d6dce0';
+    // Driver-facing dash fascia, instrument binnacle and center console.
+    boxData(d,[0,.78,.78],[1.48,.18,.78],dark);
+    boxData(d,[0,.875,.66],[1.24,.045,.48],carbon);
+    boxData(d,[0,.91,.54],[.82,.018,.26],screen);
+    boxData(d,[0,.925,.54],[.62,.012,.13],'#173847');
+    boxData(d,[0,.70,.34],[.56,.10,.55],dark);
+    // Steering column and a thick, three-spoke racing wheel.
+    cylinderX(d,0,1.015,.18,.075,.12,metal);
+    const wheelY=1.12,wheelZ=.34;
+    cylinderX(d,0,wheelY,wheelZ,.255,.085,dark);
+    cylinderX(d,0,wheelY,wheelZ,.205,.092,carbon);
+    boxData(d,[0,wheelY,wheelZ+.205],[.075,.27,.055],dark);
+    boxData(d,[0,wheelY,wheelZ-.205],[.075,.25,.055],dark);
+    boxData(d,[0,wheelY,wheelZ],[.20,.075,.055],accent);
+    boxData(d,[0,wheelY,wheelZ+.012],[.115,.09,.065],metal);
+    // Paddle shifters, stalks and switch panels.
+    for(const side of [-1,1]){
+      boxData(d,[side*.36,1.08,.35],[.035,.27,.06],metal);
+      boxData(d,[side*.57,.88,.52],[.20,.12,.32],dark);
+      for(let k=0;k<3;k++)boxData(d,[side*(.52+k*.045),.95,.48],[.022,.018,.10],accent);
+      // A-pillars and inner door tops frame the forward view.
+      boxData(d,[side*.69,1.22,.06],[.10,.72,.12],carbon);
+      boxData(d,[side*.73,.74,-.28],[.16,.16,1.0],dark);
+    }
+    // Roll cage crossbar and upper windscreen header.
+    boxData(d,[0,1.48,-.48],[1.35,.075,.08],metal);
+    boxData(d,[0,1.37,-.54],[1.18,.045,.045],dark);
+    const arr=new Float32Array(d),buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;
+  }
   function getCarBuffer(car) {
     const key=car.id+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
@@ -1048,6 +1103,13 @@
       const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,0);else drawVehicle(car,peer.progress,Number(peer.lane)||0,0,Number(peer.heading)||0);}
     }
     if(cameraMode!=='driver'){const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0);else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0);}
+    else if(p.car){
+      // Dedicated first-person cockpit mesh is drawn in the same world orientation as the car.
+      const cockpit=getCockpitBuffer(p.car);
+      bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix([Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]],playerYaw));
+      gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
+    }
   }
   window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

@@ -560,7 +560,8 @@ function updatePlayer(dt){
     const tireTempPenalty=Math.max(0,Math.abs(tireTemp-88)-7);
     const tireTempGrip=Math.max(.82,1-tireTempPenalty*.0032);
     const tireWearGrip=Math.max(.78,1-tireWear*.38);
-    const tireGrip=tireTempGrip*tireWearGrip;
+    const vehicleGrip=Math.max(.94,Math.min(1.06,Number(p.car?.grip)||1));
+    const tireGrip=tireTempGrip*tireWearGrip*vehicleGrip;
     p.tireGrip=tireGrip;
     // Limit cornering yaw by tire grip instead of rotating the car at an arbitrary rate.
     const lowSpeedAssist=1+.08*Math.max(0,1-speedNow/38);
@@ -661,7 +662,9 @@ function updateAI(dt){
         const curvature=(turn1+turn2)/Math.max(12,d1+d2);
         a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
       }
-      let target=Math.max(29,Math.min(91,a.aiCornerSpeed))*a.aiSkill;
+      const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
+      const aiCarGrip=Math.max(.94,Math.min(1.06,Number(a.car?.grip)||1));
+      let target=Math.max(29,Math.min(91,a.aiCornerSpeed*Math.sqrt(aiCarGrip)))*a.aiSkill*aiCarSpeed;
       let nearest=null,nearestGap=Infinity;
       // Scan the existing grid in place to avoid allocating a filtered rivals array per AI car per frame.
       for(const other of game.ai){
@@ -700,6 +703,7 @@ function updateAI(dt){
   for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}
 function drawCar(ctx,x,y,angle,car,num,ghost=false){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=ghost?.84:1;ctx.shadowColor='#0008';ctx.shadowBlur=7;ctx.fillStyle='#080d12';ctx.fillRect(-13,-9,8,4);ctx.fillRect(6,-9,8,4);ctx.fillRect(-13,5,8,4);ctx.fillRect(6,5,8,4);ctx.shadowBlur=0;ctx.fillStyle=car.color;ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(9,-7);ctx.lineTo(-7,-7);ctx.lineTo(-14,-4);ctx.lineTo(-16,0);ctx.lineTo(-14,4);ctx.lineTo(-7,7);ctx.lineTo(9,7);ctx.closePath();ctx.fill();ctx.fillStyle=car.accent;ctx.fillRect(-8,-5,13,10);ctx.fillStyle='#172732';ctx.beginPath();ctx.moveTo(4,-5);ctx.lineTo(10,-3);ctx.lineTo(12,0);ctx.lineTo(10,3);ctx.lineTo(4,5);ctx.closePath();ctx.fill();ctx.fillStyle='#f5f6ee';ctx.fillRect(-15,-2,3,4);ctx.fillStyle='#fbfbf4';ctx.font='bold 6px sans-serif';ctx.textAlign='center';ctx.fillText(num||car.no,-1,2);ctx.fillStyle='#111';ctx.fillRect(-12,-8,5,2);ctx.fillRect(-12,6,5,2);ctx.restore();}
 let lastTrackMiniMapDraw=0;
+let minimapBoundsPath=null,minimapBoundsCache=null;
 function drawTrackMiniMap(){
   const now=performance.now();
   if(now-lastTrackMiniMapDraw<100)return;
@@ -710,8 +714,13 @@ function drawTrackMiniMap(){
   const ctx=map.getContext('2d');
   if(!ctx)return;
   const w=map.width,h=map.height,pad=13;
-  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
-  for(const p of points){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
+  if(minimapBoundsPath!==points){
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(const p of points){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
+    minimapBoundsCache={minX,maxX,minZ,maxZ};
+    minimapBoundsPath=points;
+  }
+  const {minX,maxX,minZ,maxZ}=minimapBoundsCache;
   const scale=Math.min((w-pad*2)/(maxX-minX||1),(h-pad*2)/(maxZ-minZ||1));
   const ox=(w-(maxX-minX)*scale)*.5,oy=(h-(maxZ-minZ)*scale)*.5;
   const xy=(x,z)=>[ox+(x-minX)*scale,oy+(maxZ-z)*scale];

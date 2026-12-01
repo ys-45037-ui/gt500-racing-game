@@ -98,6 +98,58 @@
     const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
     for(const p of [a,b,c,a,c,d])data.push(p[0],p[1],p[2],n[0],n[1],n[2],...color);
   }
+  function pushTriangle(data,a,b,c,color){
+    const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
+    let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
+    const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
+    data.push(a[0],a[1],a[2],n[0],n[1],n[2],...color,b[0],b[1],b[2],n[0],n[1],n[2],...color,c[0],c[1],c[2],n[0],n[1],n[2],...color);
+  }
+  function sectionShell(data,sections,color){
+    const rings=sections.map(s=>[
+      [-s.w*.5,s.bottom,s.z],[s.w*.5,s.bottom,s.z],[s.w*.5,s.shoulder,s.z],
+      [s.tw*.5,s.top,s.z],[-s.tw*.5,s.top,s.z],[-s.w*.5,s.shoulder,s.z]
+    ]);
+    for(let i=0;i<rings.length-1;i++)for(let k=0;k<6;k++){
+      const n=(k+1)%6;pushQuad(data,rings[i][k],rings[i+1][k],rings[i+1][n],rings[i][n],color);
+    }
+    for(let k=1;k<5;k++){pushTriangle(data,rings[0][0],rings[0][k],rings[0][k+1],color);pushTriangle(data,rings[rings.length-1][0],rings[rings.length-1][k+1],rings[rings.length-1][k],color);}
+  }
+  function cylinderX(data,cx,cy,cz,radius,width,color){
+    const col=parseHex(color),segments=12,x0=cx-width*.5,x1=cx+width*.5;
+    const left=[],right=[];
+    for(let i=0;i<segments;i++){
+      const a=i*Math.PI*2/segments,y=cy+Math.cos(a)*radius,z=cz+Math.sin(a)*radius;
+      left.push([x0,y,z]);right.push([x1,y,z]);
+    }
+    for(let i=0;i<segments;i++){
+      const j=(i+1)%segments;pushQuad(data,left[i],right[i],right[j],left[j],col);
+      pushTriangle(data,[x0,cy,cz],left[j],left[i],col);
+      pushTriangle(data,[x1,cy,cz],right[i],right[j],col);
+    }
+  }
+  function buildTrackDetails(course){
+    const pts=course.path,n=pts.length,half=course.width*(course.id==='motegi'?.49:.42);
+    const lift=course.id==='motegi'?.85:.48,data=[];
+    const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
+    let travelled=0;
+    const offset=(p,dx,dz,distance)=>[p[0]+dx*distance,p[1]+lift+.035,p[2]+dz*distance];
+    for(let i=0;i<n;i++){
+      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
+      for(const side of [-1,1]){
+        const innerA=offset(a,rx*side,rz*side,half-.14),innerB=offset(b,rx*side,rz*side,half-.14);
+        const outerA=offset(a,rx*side,rz*side,half+.72),outerB=offset(b,rx*side,rz*side,half+.72);
+        pushQuad(data,innerA,innerB,outerB,outerA,color);
+        const lineA=offset(a,rx*side,rz*side,half-.28),lineB=offset(b,rx*side,rz*side,half-.28);
+        const lineA2=offset(a,rx*side,rz*side,half-.17),lineB2=offset(b,rx*side,rz*side,half-.17);
+        pushQuad(data,lineA,lineB,lineB2,lineA2,line);
+      }
+      travelled+=len;
+    }
+    const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
   function buildOuterBarrier(course){
     if(course.id!=='motegi')return null;
     const pts=course.path,n=pts.length,offset=course.width*.5+4.2,data=[];
@@ -157,17 +209,54 @@
   }
   const carBuffers = new Map();
   function getCarBuffer(car) {
-    const key=car.id+'|'+car.color+'|'+car.accent; if(carBuffers.has(key)) return carBuffers.get(key);
-    const data=[];
-    boxData(data,[0,.57,0],[1.95,.48,4.45],car.color);
-    boxData(data,[0,.72,1.48],[1.52,.19,1.25],car.color);
-    boxData(data,[0,.74,-1.46],[1.62,.21,1.05],car.color);
-    boxData(data,[0,.94,-.10],[1.30,.48,1.82],'#172b38');
-    boxData(data,[0,.78,2.08],[2.25,.13,.28],car.accent);
-    boxData(data,[0,.84,-2.26],[2.35,.15,.32],car.accent);
-    boxData(data,[0,.37,-2.05],[1.72,.18,.45],'#111820');
-    for(const x of [-.91,.91]) for(const z of [-1.42,1.42]) boxData(data,[x,.34,z],[.40,.66,.74],'#101317');
-    const arr=new Float32Array(data.flat()), buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const key=car.id+'|'+car.color+'|'+car.accent;if(carBuffers.has(key))return carBuffers.get(key);
+    const data=[],body=parseHex(car.color),accent=parseHex(car.accent);
+    const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
+    // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
+    sectionShell(data,[
+      {z:2.30,w:1.20,tw:.70,bottom:.40,shoulder:.59,top:.62},
+      {z:1.86,w:1.64,tw:1.02,bottom:.38,shoulder:.69,top:.75},
+      {z:1.08,w:1.92,tw:1.30,bottom:.38,shoulder:.74,top:.79},
+      {z:-.82,w:1.96,tw:1.32,bottom:.38,shoulder:.73,top:.78},
+      {z:-1.70,w:1.78,tw:1.10,bottom:.40,shoulder:.68,top:.72},
+      {z:-2.28,w:1.48,tw:.82,bottom:.42,shoulder:.59,top:.61}
+    ],body);
+    // Cockpit canopy with sloped windscreen and rear window.
+    sectionShell(data,[
+      {z:1.02,w:1.12,tw:.72,bottom:.71,shoulder:.82,top:1.02},
+      {z:.54,w:1.18,tw:.92,bottom:.72,shoulder:.86,top:1.24},
+      {z:-.38,w:1.16,tw:.90,bottom:.71,shoulder:.84,top:1.22},
+      {z:-.92,w:1.22,tw:.78,bottom:.68,shoulder:.79,top:.98}
+    ],glass);
+    // Roof cap and subtle accent panels.
+    boxData(data,[0,1.245,-.02],[.78,.055,.55],car.accent);
+    boxData(data,[0,.82,1.52],[.10,.035,.46],car.accent);
+    boxData(data,[0,.79,-1.62],[.12,.035,.38],car.accent);
+    // Front splitter, rear diffuser and GT wing.
+    boxData(data,[0,.34,2.22],[2.22,.10,.42],'#111820');
+    boxData(data,[0,.36,-2.15],[1.90,.15,.42],'#111820');
+    boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
+    for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
+    // Wheel/tire assemblies with separate sidewall, rim and hub surfaces.
+    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
+      cylinderX(data,x,.38,z,.385,.34,'#080c10');
+      cylinderX(data,x,.38,z,.285,.355,'#252e35');
+      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
+      cylinderX(data,x,.38,z,.105,.385,'#5a6871');
+    }
+    // Mirrors, canards, headlamps, tail lamps and side skirts.
+    for(const side of [-1,1]){
+      boxData(data,[side*.72,.83,.78],[.30,.14,.28],car.accent);
+      boxData(data,[side*.99,.49,1.92],[.38,.10,.36],car.accent);
+      boxData(data,[side*.88,.34,-.10],[.18,.14,3.05],'#111820');
+      boxData(data,[side*.57,.58,2.245],[.28,.105,.07],'#e4e9e8');
+      boxData(data,[side*.66,.59,-2.245],[.30,.10,.07],'#e32e37');
+      // Small aerodynamic fences below the rear diffuser.
+      boxData(data,[side*.48,.27,-1.98],[.055,.22,.42],'#202a31');
+    }
+    // Hood and roof highlights make the team accent visible from chase camera distance.
+    boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);
+    const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
   }
   async function loadCourse(trackId) {
@@ -215,6 +304,7 @@
     if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);
     if(!currentCourse.outerBarrier)currentCourse.outerBarrier=buildOuterBarrier(currentCourse);
     if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
+    if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
     cameraSmooth=null;lastCameraMode='';
   }
   function sampleAt(progress) {
@@ -256,22 +346,27 @@
     const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.x)&&Number.isFinite(p.z)?projectPosition(p.x,p.z).y:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
+    const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
+    let fov=68;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
-      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;
+      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
     } else {
-      const back=13, ahead=10;
+      const back=13+speedRatio*5.2,ahead=10+speedRatio*6.5;
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
-      eye=[px-fx*back,playerY+6.4,pz-fz*back];
-      target=[px+fx*ahead,playerY+1.5,pz+fz*ahead];fogNear=90;fogFar=620;
+      eye=[px-fx*back,playerY+6.2+speedRatio*1.3,pz-fz*back];
+      target=[px+fx*ahead,playerY+1.35,pz+fz*ahead];fogNear=110;fogFar=760;fov=66+speedRatio*7;
     }
+    const slip=Math.atan2(Math.sin(playerYaw-here.yaw),Math.cos(playerYaw-here.yaw));
+    const bank=Math.max(-.14,Math.min(.14,slip*.16));
+    const cameraUp=cameraMode==='overview'?[0,1,0]:[Math.cos(playerYaw)*bank,1,-Math.sin(playerYaw)*bank];
     if(!cameraSmooth || lastCameraMode!==cameraMode){cameraSmooth={eye:eye.slice(),target:target.slice()};lastCameraMode=cameraMode;}
     else {for(let i=0;i<3;i++){cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*.16;cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*.16;}}
-    const projection=perspective((cameraMode==='overview'?48:68)*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target);
+    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
-    gl.uniform3f(loc.light,-.32,.88,.36);gl.uniform3f(loc.fog,.57,.70,.75);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
+    gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.62,.72,.76);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     // Draw a dedicated asphalt ribbon along the racing centerline so terrain cannot hide the road.
     if(currentCourse.roadOverlay){
@@ -293,6 +388,13 @@
       gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
+    if(currentCourse.trackDetails){
+      if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
+      bindInterleaved(currentCourse.trackDetails.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.trackDetails.count);
+      gl.enable(gl.DEPTH_TEST);
+    }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}
     // Remote online players use normalized lap progress + lateral offset.
@@ -302,5 +404,5 @@
     }
     if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,playerY,p.z,playerYaw,.28);else drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

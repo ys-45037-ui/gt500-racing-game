@@ -3267,9 +3267,10 @@
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
     }
-    drawCarLiveryDecals(car,[x,baseY,z],yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    // Paint and sponsor artwork must be the outermost visible layer on the Nissan Z.
+    drawCarLiveryDecals(car,[x,baseY,z],yaw);
     drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
   }
@@ -3408,9 +3409,10 @@
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
     }
-    drawCarLiveryDecals(car,p,yaw);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    // Keep team artwork above the dark structural parts.
+    drawCarLiveryDecals(car,p,yaw);
     drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
   }
@@ -3834,10 +3836,11 @@
         gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
         gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
       }
-      drawCarLiveryDecals(car,[0,baseY,0],yaw);
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      // Show the livery on the outermost surface in the showroom too.
+      drawCarLiveryDecals(car,[0,baseY,0],yaw);
       drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
     }

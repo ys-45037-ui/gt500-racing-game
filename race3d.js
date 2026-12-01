@@ -1925,17 +1925,21 @@
     const isAtlasSupra=(String(car.manufacturer||'').toLowerCase()==='toyota'||String(car.model||'').toLowerCase().includes('supra'))
       &&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
     if(isAtlasSupra)return buildSupraAtlasCarBuffer(car,key);
-    // Keep the neutral factory-white body as the undercoat. The supplied team
-    // design atlas, not a flat team-color substitute, is the visible outer wrap.
-    const data=[],body=parseHex(car.color),accent=parseHex(car.accent),
-      secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
-    const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
-    // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
+    // Nissan Z GT500 entries use their own team's dominant paint color as the
+    // actual body undercoat, not just as a decal texture.
     const maker=String(car.manufacturer||'').toLowerCase();
     const model=String(car.model||'').toLowerCase();
     const isToyota=maker==='toyota'||model.includes('supra');
     const isNissan=maker==='nissan'||model.includes('nissan')||model.includes('z nismo');
     const isHonda=maker==='honda'||model.includes('civic');
+    const nissanTeamBodyColors={'3':'#087c70','12':'#0752ad','23':'#c51d2b','24':'#08458f'};
+    const nissanTeamBodyColor=nissanTeamBodyColors[String(car.no||'')];
+    const useNissanTeamBody=isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||''));
+    const data=[],body=parseHex(useNissanTeamBody?(nissanTeamBodyColor||car.color):car.color),
+      accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),
+      tertiary=parseHex(car.tertiary||'#aeb8bd');
+    const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
+    // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     const hasImageLivery=(isToyota&&SUPRA_LIVERY_NUMBERS.has(String(car.no||'')))
       ||(isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||'')));
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
@@ -3297,7 +3301,7 @@
     const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
     const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
     // Force browsers to fetch the corrected art atlas instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-upper-wrap-restored-lower-front-custom-20261202':assetPath;
+    const asset=isNissan?assetPath+'?v=nissan-teamcolor-front-upper-20261202':assetPath;
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -3408,7 +3412,9 @@
           drawLiverySide(mesh.nissanLowerSideLivery[0],crop(14,40,586,80),true);
           drawLiverySide(mesh.nissanLowerSideLivery[1],crop(14,154,586,194),false);
         }
-        // Keep the newly designed strip limited to the lower front bumper margin.
+        // Add a separate upper-nose team identity band directly above the lower fascia strip.
+        drawLiveryPanel([[-.78,.555,2.715],[.78,.555,2.715],[.78,.315,2.715],[-.78,.315,2.715]],crop(15,393,245,425));
+        // Preserve the existing custom lower front bumper strip.
         drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,393));
         // Restore the previous rear-end team panel as part of the full-body wrap.
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));

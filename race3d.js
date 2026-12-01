@@ -1290,7 +1290,7 @@
     wheelSpokes(d,0,0,0,rimColor);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10};wheelBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr};wheelBuffers.set(key,result);return result;
   }
   function wheelModelMatrix(p,yaw,spin){
     const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin),m=wheelMatrixScratch;
@@ -1518,7 +1518,7 @@
       const t=Math.max(0,Math.min(1,(y-rollY)/Math.max(.001,p.top-rollY)));
       return upperSide+(p.tw*.5-upperSide)*t;
     };
-    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceOffset=.085)=>{
+    const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceOffset=.024)=>{
       // Project each glyph onto the actual body cross-section, with adjustable
       // height above the paint for the contrasting outline layer.
       vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth,
@@ -1983,8 +1983,8 @@
       const mainLogoColor=car.logoColor||primaryInk;
       const mainLogoLuma=parseHex(mainLogoColor).slice(0,3).reduce((v,q,i)=>v+q*[.299,.587,.114][i],0);
       const logoOutline=baseLuma>.47?decalDark:decalLight;
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.086,logoOutline,2.72,.125);
-      sideTextOnBody(side,.735,-.47,String(car.logo||''),.078,mainLogoColor,2.64,.095);
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.074,logoOutline,2.34,.038);
+      sideTextOnBody(side,.735,-.47,String(car.logo||''),.068,mainLogoColor,2.28,.024);
       // Sponsor and tyre supplier micro-markings around the lower rear quarter.
       sideTextOnBody(side,.485,-1.61,String(car.sponsor||''),.026,primaryInk,.94);
       sideTextOnBody(side,.465,1.66,'BOSCH',.020,decalLight,.58);
@@ -2152,7 +2152,70 @@
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr};carBuffers.set(key,result);return result;
+  }
+  function exportCarGLB(car){
+    if(!car)throw new Error('書き出す車両が選択されていません');
+    const body=getCarBuffer(car),wheel=getWheelBuffer(car);
+    if(!body.data||!wheel.data)throw new Error('3DメッシュのCPUデータを取得できません');
+    const wheelOffsets=[[-.99,.38,-1.40],[.99,.38,-1.40],[-.99,.38,1.38],[.99,.38,1.38]];
+    const totalFloats=body.data.length+wheel.data.length*wheelOffsets.length;
+    const vertices=new Float32Array(totalFloats);
+    vertices.set(body.data,0);
+    let cursor=body.data.length;
+    for(const [ox,oy,oz] of wheelOffsets){
+      for(let i=0;i<wheel.data.length;i+=10){
+        vertices[cursor++]=wheel.data[i]+ox;
+        vertices[cursor++]=wheel.data[i+1]+oy;
+        vertices[cursor++]=wheel.data[i+2]+oz;
+        vertices[cursor++]=wheel.data[i+3];
+        vertices[cursor++]=wheel.data[i+4];
+        vertices[cursor++]=wheel.data[i+5];
+        vertices[cursor++]=wheel.data[i+6];
+        vertices[cursor++]=wheel.data[i+7];
+        vertices[cursor++]=wheel.data[i+8];
+        vertices[cursor++]=wheel.data[i+9];
+      }
+    }
+    const vertexCount=vertices.length/10;
+    let min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(let i=0;i<vertices.length;i+=10)for(let k=0;k<3;k++){
+      const v=vertices[i+k];if(!Number.isFinite(v))throw new Error('車両メッシュに不正な座標があります');
+      min[k]=Math.min(min[k],v);max[k]=Math.max(max[k],v);
+    }
+    const bin=vertices.buffer,byteLength=vertices.byteLength;
+    const gltf={
+      asset:{version:'2.0',generator:'GT500 Circuit Racer Vehicle Exporter'},
+      scene:0,scenes:[{nodes:[0]}],
+      nodes:[{name:'No.'+String(car.no||car.id)+' '+String(car.name||car.model||'GT500'),mesh:0}],
+      meshes:[{name:String(car.name||car.model||'GT500'),primitives:[{attributes:{POSITION:0,NORMAL:1,COLOR_0:2},indices:undefined,material:0,mode:4}]}],
+      materials:[{name:'GT500 painted body and components',pbrMetallicRoughness:{metallicFactor:.28,roughnessFactor:.48},doubleSided:true}],
+      buffers:[{byteLength}],
+      bufferViews:[{buffer:0,byteOffset:0,byteLength,byteStride:40,target:34962}],
+      accessors:[
+        {bufferView:0,byteOffset:0,componentType:5126,count:vertexCount,type:'VEC3',min,max},
+        {bufferView:0,byteOffset:12,componentType:5126,count:vertexCount,type:'VEC3'},
+        {bufferView:0,byteOffset:24,componentType:5126,count:vertexCount,type:'VEC4',normalized:false}
+      ]
+    };
+    const encoder=new TextEncoder(),jsonBytes=encoder.encode(JSON.stringify(gltf));
+    const jsonLength=(jsonBytes.length+3)&~3,binLength=(byteLength+3)&~3;
+    const totalLength=12+8+jsonLength+8+binLength;
+    const out=new ArrayBuffer(totalLength),view=new DataView(out);
+    view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,totalLength,true);
+    view.setUint32(12,jsonLength,true);view.setUint32(16,0x4e4f534a,true);
+    new Uint8Array(out,20,jsonBytes.length).set(jsonBytes);
+    new Uint8Array(out,20+jsonBytes.length,jsonLength-jsonBytes.length).fill(0x20);
+    const binHeader=20+jsonLength;
+    view.setUint32(binHeader,binLength,true);view.setUint32(binHeader+4,0x004e4942,true);
+    new Uint8Array(out,binHeader+8,byteLength).set(new Uint8Array(bin));
+    const blob=new Blob([out],{type:'model/gltf-binary'});
+    const anchor=document.createElement('a'),url=URL.createObjectURL(blob);
+    const safeName=String(car.no||car.id||'GT500').replace(/[^a-z0-9_-]/gi,'_');
+    anchor.href=url;anchor.download='GT500_'+safeName+'.glb';
+    document.body.appendChild(anchor);anchor.click();anchor.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    return {vertexCount,byteLength};
   }
   function prepareCars(list=window.GT500Cars||[],driverCar=null){
     if(!gl||gl.isContextLost?.())return Promise.resolve(false);
@@ -3081,5 +3144,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

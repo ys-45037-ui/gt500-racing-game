@@ -1187,7 +1187,7 @@
   const brakeLightBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
-  const IDENTITY_MATRIX=IDENTITY_MATRIX;
+  const IDENTITY_MATRIX=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0;
   let showroomGround=null,showroomPlatform=null;

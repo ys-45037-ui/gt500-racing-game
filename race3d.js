@@ -2634,7 +2634,7 @@
     }
     let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
-      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.17,zMin=-2.40,zMax=2.47;
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.15,zMin=-2.43,zMax=2.49;
       sideLivery=[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
@@ -2654,7 +2654,7 @@
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            const offset=.064;
+            const offset=.072;
             points[cursor++]=side*surface+nx*offset;
             points[cursor++]=y+ny*offset;
             points[cursor++]=z+nz*offset;
@@ -2667,13 +2667,13 @@
         for(let row=0;row<rowCount;row++){
           const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
           for(let col=0;col<colCount;col++){
-            const x=(col/(colCount-1)*2-1)*profile.tw*.48;
-            points[cursor++]=x;points[cursor++]=profile.top+.048;points[cursor++]=z;
+            const x=(col/(colCount-1)*2-1)*profile.tw*.49;
+            points[cursor++]=x;points[cursor++]=profile.top+.060;points[cursor++]=z;
           }
         }
         return points;
       };
-      hoodLivery=topSurface(bodyProfileAt,1.96,.72);
+      hoodLivery=topSurface(bodyProfileAt,2.34,.46);
       const canopyProfileAt=z=>{
         const first=canopySections[0],last=canopySections[canopySections.length-1];
         if(z>=first.z)return first;if(z<=last.z)return last;
@@ -2686,8 +2686,8 @@
         }
         return first;
       };
-      roofLivery=topSurface(canopyProfileAt,.43,-.55);
-      if(isNissan)deckLivery=topSurface(bodyProfileAt,-.62,-2.08);
+      roofLivery=topSurface(canopyProfileAt,.50,-.64);
+      if(isNissan)deckLivery=topSurface(bodyProfileAt,-.58,-2.36);
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);

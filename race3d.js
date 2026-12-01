@@ -1861,7 +1861,7 @@
     boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
     boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
     // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
-    const frontZ=isNissan?2.64:2.60,rearZ=-2.62;
+    const frontZ=isNissan?2.53:2.49,rearZ=-2.45;
     for(const side of [-1,1]){
       // Sculpted mirror stalk and aerodynamic mirror housing.
       boxData(data,[side*.76,.82,.76],[.16,.16,.34],'#171d24');
@@ -2063,7 +2063,7 @@
     }
     // Distinctive, forward-facing GT500 nose assembly. The former lamps and intake
     // sat behind the body cap; these pieces sit beyond the nose for clear front views.
-    const noseFace=frontZ+.075;
+    const noseFace=frontZ+.025;
     boxData(data,[0,.505,noseFace],[1.58,.31,.12],decalDark);
     boxData(data,[0,.335,noseFace+.035],[1.82,.115,.14],'#080d12');
     boxData(data,[0,.245,noseFace+.07],[2.30,.055,.24],decalDark);
@@ -2110,9 +2110,10 @@
         [.48,.39,noseFace+.09],[-.48,.39,noseFace+.09],parseHex('#05090d'));
       for(let slat=0;slat<7;slat++)boxData(data,[-.48+slat*.16,.49,noseFace+.15],[.018,.16,.02],'#748188');
     }
-    frontFaceText(0,.47,noseFace+.175,manufacturerMark,.040,decalLight,1.06);
+    boxData(data,[0,.47,noseFace+.105],[.96,.18,.12],decalDark);
+    frontFaceText(0,.47,noseFace+.17,manufacturerMark,.040,decalLight,1.06);
     // Separate rear fascia, tail lamps and diffuser, beyond the rear body cap.
-    const tailFace=rearZ-.10;
+    const tailFace=rearZ-.05;
     boxData(data,[0,.545,tailFace],[1.92,.43,.14],'#10161c');
     boxData(data,[0,.315,tailFace-.045],[1.72,.20,.17],'#080d12');
     for(const side of [-1,1]){
@@ -2140,14 +2141,15 @@
       cylinderX(data,side*.58,.22,tailFace-.08,.070,.18,'#747e83');
       cylinderX(data,side*.58,.22,tailFace-.17,.044,.19,'#171d22');
     }
-    boxData(data,[0,.205,tailFace-.08],[1.65,.25,.42],decalDark);
+    boxData(data,[0,.205,tailFace-.06],[1.65,.25,.26],decalDark);
     for(const x of [-1.0,-.76,-.52,-.26,0,.26,.52,.76,1.0]){
-      boxData(data,[x,.20,tailFace-.18],[.045,.28,.48],x===0?car.accent:'#3b464d');
+      boxData(data,[x,.20,tailFace-.11],[.045,.28,.24],x===0?car.accent:'#3b464d');
     }
     boxData(data,[0,.37,tailFace-.20],[.27,.10,.035],decalDark);
     boxData(data,[0,.38,tailFace-.23],[.16,.055,.018],'#ff4249');
-    rearFaceText(0,.60,tailFace-.19,manufacturerMark,.036,decalLight,1.0);
-    vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.17,-2.25,
+    boxData(data,[0,.60,tailFace-.11],[.98,.18,.12],decalDark);
+    rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
+    vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);

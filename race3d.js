@@ -1508,8 +1508,8 @@
     const car=showroomCar||window.GT500Cars?.[0];
     if(car){
       const yaw=showroomYaw;
-      const baseY=.095;
-      drawVehicleShadow(0,.025,0,yaw);
+      const baseY=.097;
+      drawVehicleShadow(0,.027,0,yaw);
       const mesh=getCarBuffer(car);
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));

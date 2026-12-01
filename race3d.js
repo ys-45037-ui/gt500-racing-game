@@ -2529,13 +2529,23 @@
     else if(p.car){
       // Render the actual cockpit in driver view. The bucket seat/headrest were removed
       // from getCockpitBuffer, but dashboard, A-pillars and controls must remain visible.
-      const driverBase=[Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]];
+      // Anchor every cockpit part to the *smoothed camera*, not the unsmoothed car body.
+      // At high speed the camera's follow filter trails the chassis by a larger world-space
+      // distance; using p.x/p.z here made the dash, pillars and wheel slide relative to the view.
+      // Reconstruct the chassis origin from the camera eye using the same local eye offset
+      // (-0.15 m longitudinal, +1.62 m vertical) used when the driver camera is created.
+      const driverYaw=Math.atan2(camForwardX,camForwardZ);
+      const driverBase=[
+        cameraSmooth.eye[0]+camForwardX*.15,
+        cameraSmooth.eye[1]-1.59,
+        cameraSmooth.eye[2]+camForwardZ*.15
+      ];
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,playerYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
       const wheelSteer=Math.max(-.58,Math.min(.58,(Number(p.controls?.steer)||0)*.72));
-      drawSteeringWheel(p.car,driverBase,playerYaw,wheelSteer);
+      drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
     updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta);

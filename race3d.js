@@ -349,16 +349,20 @@
     for(const f of faces){ for(let i=0;i<6;i+=3){const a=v[f[i]],b=v[f[i+1]],c=v[f[i+2]];const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];const d=Math.hypot(...n)||1;n=n.map(x=>x/d);for(const p of [a,b,c])parts.push(...p,...n,...col);}}
   }
   function pushQuad(data,a,b,c,d,color){
+    // Accept both CSS hex strings and normalized RGBA arrays at every call site.
+    // Manufacturer-specific body details sometimes pass the original livery string.
+    const col=parseHex(color);
     const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
     const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
-    for(const p of [a,b,c,a,c,d])data.push(p[0],p[1],p[2],n[0],n[1],n[2],...color);
+    for(const p of [a,b,c,a,c,d])data.push(p[0],p[1],p[2],n[0],n[1],n[2],...col);
   }
   function pushTriangle(data,a,b,c,color){
+    const col=parseHex(color);
     const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ac=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
     let n=[ab[1]*ac[2]-ab[2]*ac[1],ab[2]*ac[0]-ab[0]*ac[2],ab[0]*ac[1]-ab[1]*ac[0]];
     const len=Math.hypot(...n)||1;n=n.map(v=>v/len);
-    data.push(a[0],a[1],a[2],n[0],n[1],n[2],...color,b[0],b[1],b[2],n[0],n[1],n[2],...color,c[0],c[1],c[2],n[0],n[1],n[2],...color);
+    data.push(a[0],a[1],a[2],n[0],n[1],n[2],...col,b[0],b[1],b[2],n[0],n[1],n[2],...col,c[0],c[1],c[2],n[0],n[1],n[2],...col);
   }
   function sectionShell(data,sections,color){
     // Dense Catmull-Rom body stations and interpolated vertex normals produce

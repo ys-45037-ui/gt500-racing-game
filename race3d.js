@@ -729,7 +729,7 @@
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y+extraHeight,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function drawVehicle(car, progress, lane, extraHeight=0, headingOffset=0) {
-    const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=extraHeight;
+    const s=sampleAt(progress), p=offsetPosition(progress,lane);p[1]+=(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight;
     const mesh=getCarBuffer(car);bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,s.yaw+headingOffset));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
@@ -814,13 +814,13 @@
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.suzukaScenery.count);
     }
     // AI cars
-    for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}
+    for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,0);}
     // Remote online players use normalized lap progress + lateral offset.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(performance.now()-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,.24);else drawVehicle(car,peer.progress,Number(peer.lane)||0,.24,Number(peer.heading)||0);}
+      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(car){if(Number.isFinite(peer.x)&&Number.isFinite(peer.z))drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:sampleAt(peer.progress).yaw,0);else drawVehicle(car,peer.progress,Number(peer.lane)||0,0,Number(peer.heading)||0);}
     }
-    if(cameraMode!=='driver'){if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,playerY,p.z,playerYaw,.28);else drawVehicle(p.car,p.progress,p.lane||0,.28,p.heading||0);}
+    if(cameraMode!=='driver'){const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0);else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0);}
   }
   window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

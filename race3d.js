@@ -7,7 +7,7 @@
   const cache = new Map();
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
-  let cameraSmooth = null, lastCameraMode = '';
+  let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0;
 
   const VERT = `
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
@@ -975,6 +975,7 @@
   }
   const carBuffers = new Map();
   const cockpitBuffers=new Map();
+  const steeringWheelBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   let wheelFrameTime=0;
@@ -1066,19 +1067,8 @@
     boxData(d,[0,.91,.54],[.82,.018,.26],screen);
     boxData(d,[0,.925,.54],[.62,.012,.13],'#173847');
     boxData(d,[0,.70,.34],[.56,.10,.55],dark);
-    // Steering column and a thick, three-spoke racing wheel.
-    cylinderZ(d,0,1.015,.18,.075,.16,metal);
-    const wheelY=1.12,wheelZ=.34;
-    // A driver-facing circular steering wheel (axis along the car's longitudinal direction).
-    cylinderZ(d,0,wheelY,wheelZ,.255,.085,dark);
-    cylinderZ(d,0,wheelY,wheelZ,.211,.092,carbon);
-    // Three-spoke hub, top index stripe and tactile thumb grips.
-    boxData(d,[0,wheelY-.115,wheelZ+.055],[.072,.19,.048],dark);
-    boxData(d,[-.125,wheelY+.035,wheelZ+.055],[.19,.065,.048],dark);
-    boxData(d,[.125,wheelY+.035,wheelZ+.055],[.19,.065,.048],dark);
-    boxData(d,[0,wheelY+.215,wheelZ+.060],[.055,.045,.045],accent);
-    cylinderZ(d,0,wheelY,wheelZ+.066,.062,.025,metal);
-    boxData(d,[0,wheelY,wheelZ+.083],[.10,.075,.018],accent);
+    // Steering-column mounting block; the wheel itself is a separate animated assembly.
+    boxData(d,[0,1.015,.18],[.14,.13,.18],metal);
     // Paddle shifters, stalks and switch panels.
     for(const side of [-1,1]){
       boxData(d,[side*.36,1.08,.35],[.035,.27,.06],metal);
@@ -1109,6 +1099,45 @@
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;
+  }
+  function getSteeringWheelBuffer(car){
+    const key=String(car.id)+'|'+String(car.accent||'#d6dce0');
+    if(steeringWheelBuffers.has(key))return steeringWheelBuffers.get(key);
+    const d=[],dark='#10161c',carbon='#202a32',metal='#aeb9be',accent=car.accent||'#d6dce0';
+    cylinderZ(d,0,0,0,.255,.085,dark);
+    cylinderZ(d,0,0,0,.211,.092,carbon);
+    // Three spokes, a bright top-centre marker and a compact multifunction hub.
+    boxData(d,[0,-.115,.055],[.072,.19,.048],dark);
+    boxData(d,[-.125,.035,.055],[.19,.065,.048],dark);
+    boxData(d,[.125,.035,.055],[.19,.065,.048],dark);
+    boxData(d,[0,.215,.060],[.055,.045,.045],accent);
+    cylinderZ(d,0,0,.066,.062,.025,metal);
+    boxData(d,[0,0,.083],[.10,.075,.018],accent);
+    // Finger-grip inserts and visible thumb switches.
+    for(const side of [-1,1]){
+      boxData(d,[side*.205,-.015,.045],[.065,.13,.045],carbon);
+      boxData(d,[side*.145,.035,.087],[.045,.035,.018],side<0?'#e2b04c':'#c94b4d');
+    }
+    const arr=new Float32Array(d),buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const result={buffer,count:arr.length/10};steeringWheelBuffers.set(key,result);return result;
+  }
+  function steeringWheelMatrix(base,yaw,angle){
+    const c=Math.cos(yaw),s=Math.sin(yaw),ca=Math.cos(angle),sa=Math.sin(angle);
+    const x=base[0]+s*.34,y=base[1]+1.12,z=base[2]+c*.34;
+    // Vehicle heading multiplied by local Z-axis steering rotation.
+    return new Float32Array([
+      c*ca,sa,-s*ca,0,
+      -c*sa,ca,s*sa,0,
+      s,0,c,0,
+      x,y,z,1
+    ]);
+  }
+  function drawSteeringWheel(car,base,yaw,angle){
+    const wheel=getSteeringWheelBuffer(car);
+    bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,steeringWheelMatrix(base,yaw,angle));
+    gl.drawArrays(gl.TRIANGLES,0,wheel.count);
   }
   function getCarBuffer(car) {
     const key=car.id+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor;if(carBuffers.has(key))return carBuffers.get(key);
@@ -1372,7 +1401,7 @@
     if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)currentCourse.regionalScenery=buildRegionalScenery(currentCourse);
-    cameraSmooth=null;lastCameraMode='';
+    cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;
   }
   function sampleAt(progress) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
@@ -1561,10 +1590,14 @@
       drawVehicleShadow(Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,
         Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
       // Dedicated first-person cockpit mesh is drawn in the same world orientation as the car.
+      const base=[Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]];
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix([Number.isFinite(p.x)?p.x:here.pos[0],playerY+(currentCourse.id==='motegi'?.85:.48)+.03,Number.isFinite(p.z)?p.z:here.pos[2]],playerYaw));
+      gl.uniformMatrix4fv(loc.model,false,modelMatrix(base,playerYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
+      const desiredSteer=Math.max(-1,Math.min(1,Number(p.controls?.steer)||0))*.58;
+      cockpitSteerSmooth+=(desiredSteer-cockpitSteerSmooth)*.28;
+      drawSteeringWheel(p.car,base,playerYaw,cockpitSteerSmooth);
     }
   }
   function buildShowroomStage(){

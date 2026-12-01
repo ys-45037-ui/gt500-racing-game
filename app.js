@@ -232,6 +232,8 @@ async function startRace(fromOnline){
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await window.GT500Race3D.loadCourse(selectedTrack.id);
+    $('race-note').textContent='出走車両15台の3Dモデルを準備中…';
+    await window.GT500Race3D.prepareCars?.(cars,selectedCar);
     $('race-canvas')?.classList.remove('hidden');
     $('race-fallback-canvas')?.classList.add('hidden');
     peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';

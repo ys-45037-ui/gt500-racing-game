@@ -1555,8 +1555,10 @@
     // Conform the original artwork to the sculpted Supra skin. UVs remain in
     // the source atlas' native rectangles; only the receiving 3D surface bends.
     const out=[];
-    const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
-      roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
+    // Existing artwork regions are scaled vertically for the taller atlas (1024 x 1600).
+    const sideUV=[.012,.01472,.988,.13504],hoodUV=[.02,.16896,.645,.3552],
+      roofUV=[.713,.16896,.98,.3552],frontUV=[.02,.3936,.469,.61504],
+      rearUV=[.518,.3936,.98,.61504],rearDeckUV=[.109375,.625,.890625,1.0];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -1604,6 +1606,12 @@
     emitGrid(17,25,(v,u)=>{
       const p=sampleShellTopPoint(canopyRings,.76-1.325*v,.035+.93*u);p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
+        emitGrid(17,25,(v,u)=>{
+      const z=-1.12-1.10*v;
+      const p=sampleShellTopPoint(bodyRings,z,.08+.84*u);p[1]+=.012;return p;
+    },(v,u)=>[rearDeckUV[0]+(rearDeckUV[2]-rearDeckUV[0])*u,
+      rearDeckUV[1]+(rearDeckUV[3]-rearDeckUV[1])*v]);
+    // Rear upper deck carries its own team-matched art from the fastback glass to the wing.
     // Front and rear fascia artwork remains a separate panel, fitted to each cap.
     const quad=(a,b,c,d,uv)=>{
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
@@ -3280,10 +3288,16 @@
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          // Mipmaps reduce distant shimmer; anisotropic filtering preserves sponsor lettering
-          // when the long side panel is viewed at a shallow angle.
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+          // WebGL1 requires power-of-two dimensions for mipmaps. The 1024x1600
+          // artwork atlas is non-power-of-two, so use linear filtering without mipmaps.
+          const width=state.image.width,height=state.image.height;
+          const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;
+          if(isPowerOfTwo(width)&&isPowerOfTwo(height)){
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+          }else{
+            gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+          }
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);

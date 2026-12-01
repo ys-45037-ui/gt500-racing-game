@@ -12,7 +12,14 @@
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec4 vColor;
-    void main(){ vec4 world=uModel*vec4(aPosition,1.0); vec4 view=uView*world;
+    void main(){ vec4 world=uModel*vec4(aPosition,1.0);
+      float hi=max(aColor.r,max(aColor.g,aColor.b));
+      float lo=min(aColor.r,min(aColor.g,aColor.b));
+      float chroma=hi-lo;
+      float luminance=(aColor.r+aColor.g+aColor.b)/3.0;
+      // Raise neutral mid-dark asphalt slightly to prevent nearby terrain/scenery z-fighting.
+      if(chroma<0.105 && luminance>0.105 && luminance<0.48) world.y+=0.10;
+      vec4 view=uView*world;
       vViewPosition=view.xyz; vNormal=normalize(mat3(uView*uModel)*aNormal);
       vColor=aColor; gl_Position=uProjection*view; }
   `;

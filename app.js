@@ -182,15 +182,16 @@ async function startRace(fromOnline){
     let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
-    console.error('3D race start failed; keeping the 3D course mode active',e);
+    console.error('3D course load failed; no lower-detail fallback will be used',e);
     game=null;
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');
     $('race-fallback-canvas')?.classList.add('hidden');
     $('race-canvas')?.classList.remove('hidden');
     window.GT500Race3D?.startShowroom(selectedCar);
-    $('race-note').textContent='3Dコースの読み込みに失敗しました。2Dコースには切り替えず、3D表示を維持します。原因：'+(e?.message||String(e));
-    $('launch-note').textContent='3Dコースを読み込めませんでした。ページを再読み込みして、もう一度お試しください。';
+    const reason=e?.message||String(e);
+    $('launch-note').textContent='3Dコースを読み込めませんでした。画質を下げずに再試行できます。原因：'+reason;
+    $('race-note').textContent='3Dコースの読み込みに失敗しました：'+reason;
   }finally{startingRace=false;}
 }
 function startRace2DFallback(fromOnline,reason){

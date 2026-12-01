@@ -1894,7 +1894,7 @@
       const roofPanel=k>=16&&k<20;
       const sideWindow=sidePanel&&z>-.91&&z<.99&&y>.77&&y<1.18;
       const frontScreen=roofPanel&&z>.60&&z<1.47;
-      const rearScreen=roofPanel&&z>-.1.13&&z<-.68;
+      const rearScreen=roofPanel&&z>-1.13&&z<-.68;
       return sideWindow||frontScreen||rearScreen;
     });
     const shellBuffer=gl.createBuffer();

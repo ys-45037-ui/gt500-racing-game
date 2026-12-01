@@ -130,18 +130,28 @@
   }
   async function start() {
     if (!context) build();
-    muted = false;
     paused = false;
     await context.resume();
+    if (context.state !== 'running') {
+      muted = true;
+      smooth(master.gain, 0, .03);
+      return false;
+    }
+    muted = false;
     smooth(master.gain, .76, .10);
-    return context.state === 'running';
+    return true;
   }
   async function resume() {
     paused = false;
     if (!context) return false;
     await context.resume();
+    if (context.state !== 'running') {
+      muted = true;
+      smooth(master.gain, 0, .03);
+      return false;
+    }
     smooth(master.gain, muted ? 0 : .76, .10);
-    return context.state === 'running';
+    return true;
   }
   function setMuted(value) {
     muted = !!value;
@@ -166,25 +176,26 @@
     const courseLength = window.GT500Race3D.length || 4563;
     let best = null;
     let bestDistance = 190;
-    const consider = (vehicle, progress, x, z, speed) => {
+    const consider = (vehicle, progress, x, z, speed, lane = 0) => {
       if (!Number.isFinite(progress)) return;
       const delta = ((progress - player.progress + 1.5) % 1) - .5;
       const along = delta * courseLength;
-      const sample = window.GT500Race3D.sampleAt(progress);
-      const worldX = Number.isFinite(x) ? x : sample.pos[0];
-      const worldZ = Number.isFinite(z) ? z : sample.pos[2];
-      const dx = worldX - player.x, dz = worldZ - player.z;
-      const distance = Math.max(Math.abs(along), Math.hypot(dx, dz) * .72);
+      const hasPosition = Number.isFinite(x) && Number.isFinite(z);
+      const dx = hasPosition ? x - player.x : 0;
+      const dz = hasPosition ? z - player.z : 0;
+      const distance = Math.max(Math.abs(along), hasPosition ? Math.hypot(dx, dz) * .72 : 0);
       if (distance >= bestDistance) return;
-      const yaw = Number.isFinite(player.headingWorld) ? player.headingWorld : sample.yaw;
-      const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(1, Math.hypot(dx, dz));
+      let side = clamp(Number(lane) / 8, -1, 1);
+      if (hasPosition) {
+        const yaw = Number.isFinite(player.headingWorld) ? player.headingWorld : 0;
+        side = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(1, Math.hypot(dx, dz));
+      }
       bestDistance = distance;
       best = { distance, pan: clamp(side, -1, 1), speed: Math.max(0, Number(speed) || 0) };
     };
     for (const ai of game.ai || []) {
       if (ai.finish || ai.hidden) continue;
-      const sample = window.GT500Race3D.sampleAt(ai.progress);
-      consider(ai, ai.progress, sample.pos[0], sample.pos[2], ai.speed);
+      consider(ai, ai.progress, null, null, ai.speed, ai.lane);
     }
     if (peers && typeof peers.values === 'function') {
       for (const peer of peers.values()) {

@@ -625,12 +625,40 @@
         const q=[c[0]+right[0]*lateral,p.y+2.1+row*(isMotegi?.48:.58),c[2]+right[1]*lateral];
         orientedBox(data,q,[isMotegi?1.0:1.35,.45,(isMotegi?56:74)*scale],forward,row%2?'#a83b3e':'#c5c9c4');
       }
-      if(!isMotegi)orientedBox(data,[c[0]+right[0]*side*5,p.y+7.3,c[2]+right[1]*side*5],[standWidth+2,.65,standLength+4],forward,'#414e55');
+      const roofCenter=[c[0]+right[0]*side*5,p.y+(isMotegi?5.6:7.3),c[2]+right[1]*side*5];
+      orientedBox(data,roofCenter,[standWidth+4,.55,standLength+4],forward,'#414e55');
+      orientedBox(data,[roofCenter[0],roofCenter[1]+.31,roofCenter[2]],[standWidth+4.6,.12,standLength+4.6],forward,'#aeb7b3');
+      if(isMotegi){
+        for(const along of [-.44,.44])for(const lateral of [-.43,.43]){
+          const q=[c[0]+forward[0]*standLength*along+right[0]*standWidth*lateral,
+                   p.y+3.25,
+                   c[2]+forward[1]*standLength*along+right[1]*standWidth*lateral];
+          orientedBox(data,q,[.42,5.1,.42],forward,'#65737a');
+        }
+        orientedBox(data,[c[0]+right[0]*side*7,p.y+2.8,c[2]+right[1]*side*7],[standWidth+1,.24,standLength],forward,'#d0d4d0');
+      }
     };
-    const tree=(d,side,h=8)=>{
-      const p=at(d,side,half+23),c=p.pos;
-      orientedBox(data,[c[0],p.y+h*.35,c[2]],[.55,h*.7,.55],p.forward,'#62513d');
-      for(let k=0;k<3;k++)orientedBox(data,[c[0],p.y+h*(.62+k*.12),c[2]],[h*(.42-k*.07),h*.34,h*(.42-k*.07)],p.forward,k%2?'#42634b':'#355843');
+    const tree=(d,side,h=8,lateral=23)=>{
+      const p=at(d,side,half+lateral),c=p.pos,seed=Math.sin(d*0.017+side*2.1);
+      orientedBox(data,[c[0],p.y+h*.28,c[2]],[.46,h*.56,.46],p.forward,'#514334');
+      // Faceted conifer crowns replace the old stacked cuboids with overlapping tapered foliage.
+      for(let layer=0;layer<3;layer++){
+        const baseY=p.y+h*(.27+layer*.19),tipY=p.y+h*(.66+layer*.13);
+        const radius=h*(.34-layer*.075),cx=c[0]+p.forward[0]*seed*.38,cz=c[2]+p.forward[1]*seed*.38;
+        const sides=8,phase=seed*.42+layer*.17;
+        for(let k=0;k<sides;k++){
+          const a=phase+k*Math.PI*2/sides,b=phase+(k+1)*Math.PI*2/sides;
+          const jitter=1.0+Math.sin(d*.11+k*2.7+layer)*.075;
+          const r=radius*jitter;
+          const p1=[cx+Math.cos(a)*r,baseY,cz+Math.sin(a)*r];
+          const p2=[cx+Math.cos(b)*r,baseY,cz+Math.sin(b)*r];
+          const tip=[cx+Math.cos((a+b)*.5)*radius*.045,tipY,cz+Math.sin((a+b)*.5)*radius*.045];
+          const palette=['#345a43','#3d6749','#466f4c','#31513d'];
+          const shade=(k+layer+(d|0))%palette.length;
+          pushTriangle(data,p1,p2,tip,parseHex(palette[shade]));
+          if(layer===0)pushTriangle(data,[cx,baseY-.22,cz],p1,p2,parseHex('#2d4c39'));
+        }
+      }
     };
     if(course.id==='fuji'){
       // Main straight / pit complex, grandstands and timing bridge.
@@ -651,7 +679,11 @@
       sign(3460,-1,'GR SUPRA','#172b35',13);
       sign(4050,1,'PANASONIC','#172b35',14);
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
-      for(let d=900;d<4450;d+=115){tree(d,d%2?1:-1,7+(d%3));}
+      for(let d=860;d<4450;d+=155){
+        const side=d%2?1:-1;
+        tree(d,side,7+(d%3),27);
+        if(d%310<155)tree(d+27,side,6.5+(d%4),45);
+      }
     }else{
       const pit=at(600,1,half+78);
       // Align the pit frontage with the main straight and keep the entire complex well outside the circuit.
@@ -681,7 +713,11 @@
       sign(3550,-1,'130R','#172b35',10);
       sign(4250,1,'LAST CORNER','#172b35',14);
       for(const d of [470,520,1510,1560,3450,3500,4240,4290])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
-      for(let d=700;d<4650;d+=125)tree(d,d%2?1:-1,7+(d%4));
+      for(let d=650;d<4650;d+=165){
+        const side=d%2?1:-1;
+        tree(d,side,7+(d%4),26);
+        if(d%330<165)tree(d+31,side,6.2+(d%3),47);
+      }
     }
     // Trackside floodlight masts, camera platforms and layered catch fencing.
     for(let d=135;d<lap;d+=285){

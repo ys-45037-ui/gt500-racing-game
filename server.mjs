@@ -24,10 +24,24 @@ const server = http.createServer((req, res) => {
   if (!filePath.startsWith(PUBLIC + path.sep) && filePath !== path.join(PUBLIC, 'index.html')) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
-  fs.readFile(filePath, (error, data) => {
-    if (error) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, { 'Content-Type': contentTypes[path.extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-    res.end(data);
+  fs.stat(filePath, (statError, stat) => {
+    if (statError || !stat.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, {
+      'Content-Type': contentTypes[path.extname(filePath)] || 'application/octet-stream',
+      'Content-Length': stat.size,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    // Stream large binary course files with backpressure instead of loading each
+    // complete file into the Node.js heap for every connecting player.
+    const stream=fs.createReadStream(filePath);
+    stream.on('error', error => {
+      console.error('Static file stream failed:', filePath, error);
+      if(!res.headersSent){res.writeHead(404);res.end('Not found');}
+      else res.destroy(error);
+    });
+    res.on('close',()=>{if(!stream.destroyed)stream.destroy();});
+    stream.pipe(res);
   });
 });
 

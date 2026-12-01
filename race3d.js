@@ -1681,7 +1681,7 @@
           const dx=current.x-previous.x,dz=current.z-previous.z,distance=Math.hypot(dx,dz);
           if(distance>.075&&distance<2.6){
             const nx=dz/distance*.085,nz=-dx/distance*.085;
-            const alpha=Math.min(.48,.20+slip*.78+(player.controls?.handbrake?.12:0));
+            const alpha=Math.min(.48,.20+slip*.78+(player.controls?.handbrake ? .12 : 0));
             skidMarkSegments.push({
               vertices:[
                 [previous.x-nx,previous.y,previous.z-nz],
@@ -1718,7 +1718,6 @@
   }
   function emitRearTireParticles(player,baseY,yaw,dust){
     const speed=Math.max(0,Number(player.speed)||0);
-    const amount=Math.min(1,Math.max(.18,speed/80));
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     for(const side of [-1,1]){
       const localX=side*.78,localZ=-1.42;
@@ -1728,10 +1727,10 @@
       smokeParticles.push({
         x,y:baseY+.24,z,
         vx:side*cs*.48-sn*.32+drift,
-        vy:dust?.30:.48+Math.random()*.24,
+        vy:dust ? .30 : .48+Math.random()*.24,
         vz:-side*sn*.48-cs*.32+(Math.random()-.5)*.7,
-        life:0,maxLife:dust?1.05:.82,size:dust?.30:.23+Math.random()*.12,
-        color:dust?[.62,.54,.40]:[.76,.79,.80],alpha:dust?.30:.25
+        life:0,maxLife:dust ? 1.05 : .82,size:dust ? .30 : .23+Math.random()*.12,
+        color:dust ? [.62,.54,.40] : [.76,.79,.80],alpha:dust ? .30 : .25
       });
     }
     while(smokeParticles.length>150)smokeParticles.shift();
@@ -1747,7 +1746,7 @@
     const smoke=slip>.20||handbrake;
     if((smoke||dust)&&speed>12){
       smokeSpawnAccumulator+=dt;
-      const interval=handbrake?.045:slip>.34?.065:.105;
+      const interval=handbrake ? .045 : slip>.34 ? .065 : .105;
       if(smokeSpawnAccumulator>=interval){
         smokeSpawnAccumulator%=interval;
         emitRearTireParticles(player,baseY,yaw,dust);

@@ -1519,8 +1519,10 @@
       return upperSide+(p.tw*.5-upperSide)*t;
     };
     const sideTextOnBody=(side,centerY,centerZ,label,scale,color,maxWidth=1.0)=>{
-      sideTextOnBody(side,centerY,centerZ,label,scale,color,maxWidth,
-        (y,z)=>sideSkinX(z,y)+.012);
+      // Project each glyph onto the actual body cross-section. Keep this as a
+      // single call into the low-level text builder; recursive calls overflow the stack.
+      vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth,
+        (y,z)=>sideSkinX(z,y)+.022);
     };
     sectionShell(data,bodySections,body);
     const canopySections=isHonda ? [
@@ -1800,6 +1802,13 @@
       // Raise the wordmark above the side intake vents while keeping it on the shoulder panel.
       sideTextOnBody(side,.800,-.222,String(car.logo||''),.025,logoKeyline,1.02);
       sideTextOnBody(side,.806,-.214,String(car.logo||''),.025,logoInk,1.02);
+      // Entry-specific sponsor signatures add real team identity beyond the number panel.
+      if(no==='16')sideTextOnBody(side,.655,-1.36,"WAKO S",.030,'#f4f5f5',.82);
+      if(no==='39'){
+        sideTextOnBody(side,.675,-.84,"KOBELCO",.033,'#1656a8',.92);
+        sideTextOnBody(side,.655,.22,"DENSO",.038,'#d92d36',.74);
+      }
+      if(no==='64')sideTextOnBody(side,.64,-1.30,"64",.098,'#171d25',.56);
       boxData(data,[side*(sideSkinX(-1.25,.39)+.022),.39,-1.25],[.032,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*(sideSkinX(1.52,.43)+.022),.43,1.52],[.032,.10,.48],car.tertiary||'#aeb8bd');
     }

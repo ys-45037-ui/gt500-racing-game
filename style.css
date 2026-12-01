@@ -44,3 +44,19 @@
 .game-frame canvas.track-minimap{left:auto;right:12px;top:12px;width:190px;height:auto}
 .race-bottom .speedometer{display:none}
 @media(max-width:640px){.game-frame .race-telemetry{left:8px;top:8px;width:108px;padding:7px 8px}.race-telemetry .telemetry-speed strong{font-size:25px}.race-telemetry .telemetry-gear b{font-size:17px}.game-frame canvas.track-minimap{left:auto;right:8px;top:8px;width:126px}}
+
+
+.garage-showroom{margin:0 0 14px;border:1px solid #314451;background:linear-gradient(145deg,#15212c,#0c141c);box-shadow:0 14px 34px #0003;overflow:hidden}
+.garage-showroom-head{min-height:54px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #283a47}
+.garage-showroom-head .eyebrow{margin:0 0 2px;font-size:9px}
+.garage-showroom-head h3{margin:0;font:800 15px var(--display);letter-spacing:1.8px;color:#e6edf0}
+.showroom-live{display:flex;align-items:center;gap:8px;color:#83d8c9;font:700 9px var(--display);letter-spacing:1.6px}
+.showroom-live i{width:7px;height:7px;border-radius:50%;background:#65e0bd;box-shadow:0 0 12px #65e0bd}
+.garage-preview-stage{height:clamp(245px,31vw,390px);position:relative;background:linear-gradient(180deg,#263d50,#9baab0 72%,#66746e);overflow:hidden;touch-action:none}
+.garage-preview-stage #race-canvas{display:block;width:100%;height:100%;aspect-ratio:unset;touch-action:none;cursor:grab}
+.garage-preview-stage #race-canvas:active{cursor:grabbing}
+.showroom-corner-tag{position:absolute;right:14px;top:13px;padding:6px 9px;background:#09131bc9;border:1px solid #a9c1c533;color:#d9e4e8;font:700 9px var(--display);letter-spacing:1.4px;pointer-events:none}
+.garage-showroom-foot{display:flex;justify-content:space-between;gap:10px;padding:8px 14px;color:#8094a2;font:600 9px var(--display);letter-spacing:1.2px;background:#0b131b;border-top:1px solid #293a46}
+#race-canvas-slot{width:100%}
+.game-frame #race-canvas{display:block;width:100%;height:auto;aspect-ratio:5/3}
+@media(max-width:720px){.garage-preview-stage{height:245px}.garage-showroom-foot{font-size:8px}}

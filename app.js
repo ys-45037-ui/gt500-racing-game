@@ -226,7 +226,7 @@ async function startRace(fromOnline){
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
     $('race-fallback-canvas')?.classList.add('hidden');
-    $('race-track-kicker').textContent=selectedTrack.kicker+' · '+selectedTrack.length;
+    $('race-track-kicker').textContent=(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await window.GT500Race3D.loadCourse(selectedTrack.id);
@@ -252,7 +252,7 @@ async function startRace(fromOnline){
       offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
-    $('race-note').textContent='3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
+    $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
     requestAnimationFrame(loop);
     let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
@@ -289,7 +289,7 @@ function startRace2DFallback(fromOnline,reason){
     lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
     offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null};
   previousRacePosition=null;
-  $('race-note').textContent='WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
+  $('race-note').textContent=(mode==='timeattack'?'TIME ATTACK：':'')+'WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);
   let n=3;const timer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;}}else{$('countdown').classList.add('hidden');clearInterval(timer);}},800);
 }
@@ -354,8 +354,9 @@ function getRaceStandings(){
     raceDistance:raceDistanceUnits(game.player)}];
   for(const ai of game.ai||[])entries.push({id:ai.id,name:ai.car?.team||ai.name||'AI',car:ai.car,lap:ai.lap,
     progress:ai.progress,speed:ai.speed,finish:!!ai.finish,finishTime:ai.finishTime,raceDistance:raceDistanceUnits(ai)});
+  const peerNow=performance.now();
   for(const peer of peerStates.values()){
-    if(!Number.isFinite(peer.progress))continue;
+    if(peerNow-(peer.received||0)>5000||!Number.isFinite(peer.progress))continue;
     const car=cars.find(c=>c.id===peer.carId)||cars[0];
     entries.push({id:peer.id||peer.carId,name:peer.name||'ONLINE',car,lap:peer.lap,progress:peer.progress,
       speed:peer.speed,finish:Number(peer.lap)>game.laps,finishTime:peer.finishTime,raceDistance:raceDistanceUnits(peer),isOnline:true});
@@ -475,7 +476,7 @@ function finalizeRace(){
   window.GT500Sound?.stop?.();syncSoundButton();renderRaceResults(results);
   $('finish-overlay').classList.remove('hidden');
   $('finish-title').textContent=game.mode==='timeattack'?'TIME ATTACK COMPLETE':results[0]?.isPlayer?'RACE WINNER':'RACE CLASSIFICATION';
-  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.laps} LAPS  ·  ${results.length} CAR GRID`;
+  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.mode==='timeattack'?'TIME ATTACK':game.laps+' LAPS'}  ·  ${results.length} CAR GRID`;
   $('race-note').textContent='チェッカーフラッグ。走行結果とベストラップを保存しました。';
   if(game.fromOnline)send({type:'race:finish',result:{time:game.player.finishTime||game.elapsed,lap:game.player.lap,position:results.find(x=>x.isPlayer)?.position}});
 }

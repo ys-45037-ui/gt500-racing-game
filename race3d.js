@@ -12,7 +12,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let skyProgram, skyLoc, skyBuffer;
-  let liveryProgram=null,liveryLoc=null,liveryBuffer=null;
+  let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const LIVERY_VERTEX_SHADER=`
@@ -2782,8 +2782,8 @@
     const texture=ensureLiveryTexture(car);
     if(!texture||!liveryProgram||!liveryBuffer)return;
     gl.useProgram(liveryProgram);
-    gl.uniformMatrix4fv(liveryLoc.projection,false,frameProjection);
-    gl.uniformMatrix4fv(liveryLoc.view,false,frameView);
+    gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
+    gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
     gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(position,yaw));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -3033,6 +3033,7 @@
       }
     }
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
+    activeProjection=projection;activeView=view;
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // Procedural daylight sky: layered atmospheric gradient, soft cloud field and sun glow.
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);
@@ -3209,6 +3210,7 @@
     const aspect=canvas.width/Math.max(1,canvas.height);
     const projection=perspective(39*Math.PI/180,aspect,.1,800);
     const view=lookAt([7.2,3.25,7.8],[0,.78,0]);
+    activeProjection=projection;activeView=view;
     drawShowroomSky(now);
     gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);

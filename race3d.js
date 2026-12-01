@@ -1555,7 +1555,7 @@
       addAtlasTriangle(out,a,ua,c,uc,d,ud);
     };
     const sidePointUv=(point,side,k)=>{
-      const zT=clamp01((point[2]+1.82)/3.64);
+      const zT=clamp01((point[2]+2.43)/4.87);
       const heightT=side>0?(k-4)/12:1-(k-20)/12;
       const u=side>0
         ?sideUV[0]+(sideUV[2]-sideUV[0])*zT
@@ -1570,8 +1570,6 @@
         for(let k=first;k<last;k++){
           const nextK=k+1,next=nextK%32,a=bodyRings[i][k],b=bodyRings[i+1][k],
             c=bodyRings[i+1][next],d=bodyRings[i][next];
-          const middleZ=(a[2]+b[2]+c[2]+d[2])*.25;
-          if(middleZ< -1.82||middleZ>1.82)continue;
           addQuad(a,sidePointUv(a,side,k),b,sidePointUv(b,side,k),
             c,sidePointUv(c,side,nextK),d,sidePointUv(d,side,nextK));
         }
@@ -1586,7 +1584,7 @@
     };
     for(let i=0;i<bodyRings.length-1;i++){
       const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
-      if(z<.72||z>1.96)continue;
+      if(z<.72||z>2.44)continue;
       for(let k=16;k<20;k++){
         const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
           c=bodyRings[i+1][next],d=bodyRings[i][next];
@@ -1601,6 +1599,18 @@
       return [roofUV[0]+(roofUV[2]-roofUV[0])*xT,
         roofUV[1]+(roofUV[3]-roofUV[1])*zT];
     };
+    // Continue the roof's lower-edge motif across the rear deck so no large
+    // unpainted patch remains between the canopy and the rear fascia.
+    for(let i=0;i<bodyRings.length-1;i++){
+      const z=(bodyRings[i][16][2]+bodyRings[i+1][16][2])*.5;
+      if(z< -2.25||z>-.55)continue;
+      const halfA=Math.abs(bodyRings[i][16][0]),halfB=Math.abs(bodyRings[i+1][16][0]);
+      for(let k=16;k<20;k++){
+        const next=k+1,a=bodyRings[i][k],b=bodyRings[i+1][k],
+          c=bodyRings[i+1][next],d=bodyRings[i][next];
+        addQuad(a,roofAt(a,halfA),b,roofAt(b,halfB),c,roofAt(c,halfB),d,roofAt(d,halfA));
+      }
+    }
     for(let i=0;i<canopyRings.length-1;i++){
       const z=(canopyRings[i][16][2]+canopyRings[i+1][16][2])*.5;
       if(z<-.55||z>.43)continue;

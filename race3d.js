@@ -101,7 +101,7 @@
   function buildOuterBarrier(course){
     if(course.id!=='motegi')return null;
     const pts=course.path,n=pts.length,offset=course.width*.5+4.2,data=[];
-    const body=parseHex('#9aa3a7'),inside=parseHex('#7e898e'),top=parseHex('#59646a'),post=parseHex('#69747a');
+    const body=parseHex('#9aa3a7'),inside=parseHex('#7e898e'),top=parseHex('#8c969a'),post=parseHex('#858f94');
     const edge=pts.map((p,i)=>{
       const prev=pts[(i+n-1)%n],next=pts[(i+1)%n],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
       const nx=-dz/len,nz=dx/len;
@@ -129,8 +129,8 @@
     const half=course.width*.46,tiles=16,tileWidth=half*2/tiles;
     for(let i=0;i<tiles;i++){
       const lateral=-half+(i+.5)*tileWidth,cx=p0[0]+rx*lateral,cz=p0[2]+rz*lateral;
-      const c=[cx,lineY,cz],hw=tileWidth*.5,hl=.42,col=i%2?black:white;
-      pushQuad(data,[c[0]-rx*hw-tx*hl,lineY,c[2]-rz*hw-tz*hl],[c[0]+rx*hw-tx*hl,lineY,c[2]+rz*hw-tz*hl],[c[0]+rx*hw+tx*hl,lineY,c[2]+rz*hw+tz*hl],[c[0]-rx*hw+tx*hl,lineY,c[2]-rz*hw+tz*hl],col);
+      const c=[cx,lineY,cz],hw=tileWidth*.5,hl=.42,col=i%2?black:white,tileY=lineY-(i%2?.1:0);
+      pushQuad(data,[c[0]-rx*hw-tx*hl,tileY,c[2]-rz*hw-tz*hl],[c[0]+rx*hw-tx*hl,tileY,c[2]+rz*hw-tz*hl],[c[0]+rx*hw+tx*hl,tileY,c[2]+rz*hw+tz*hl],[c[0]-rx*hw+tx*hl,tileY,c[2]-rz*hw+tz*hl],col);
     }
     const addLine=(a,b,y,color,thickness=.11)=>{
       const lx=b[0]-a[0],lz=b[2]-a[2],ll=Math.hypot(lx,lz)||1,ox=-lz/ll*thickness*.5,oz=lx/ll*thickness*.5;

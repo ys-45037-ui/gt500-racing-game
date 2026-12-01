@@ -500,6 +500,29 @@
     const faces=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]];
     for(const face of faces)pushTriangle(data,p[face[0]],p[face[1]],p[face[2]],col);
   }
+  function spectatorFigure(data,seatPos,trackForward,trackRight,side,seed){
+    const towardTrack=[-side*trackRight[0],-side*trackRight[1]];
+    const outfit=['#293f56','#a63d3f','#d3d5cc','#4b6554','#d1a24e','#526b83','#6a5550','#bac6c5'];
+    const skin=['#d2a17e','#b98264','#8f624c','#e0b695'];
+    const shirt=outfit[Math.abs(seed*7+Math.floor(seed/3))%outfit.length];
+    const face=skin[Math.abs(seed*11+1)%skin.length];
+    const at=(x,y,z)=>[
+      seatPos[0]+trackRight[0]*x+towardTrack[0]*z,
+      seatPos[1]+y,
+      seatPos[2]+trackRight[1]*x+towardTrack[1]*z
+    ];
+    // Compact seated silhouettes: torso, head, legs and arms, all facing the circuit.
+    orientedBox(data,at(0,.37,.02),[.40,.39,.29],towardTrack,shirt);
+    orientedBox(data,at(0,.67,.06),[.205,.22,.20],towardTrack,face);
+    orientedBox(data,at(0,.80,.055),[.215,.055,.21],towardTrack,seed%4===0?'#343236':'#20262b');
+    orientedBox(data,at(-.075,.13,-.025),[.16,.23,.20],towardTrack,'#26323b');
+    orientedBox(data,at(.075,.13,-.025),[.16,.23,.20],towardTrack,'#26323b');
+    for(const arm of [-1,1]){
+      const raised=(seed+arm*3)%17===0;
+      orientedBox(data,at(arm*.225,raised?.52:.34,.055),[.105,raised?.34:.22,.12],towardTrack,shirt);
+      if(raised)orientedBox(data,at(arm*.24,.72,.075),[.075,.11,.075],towardTrack,face);
+    }
+  }
   function planeRect(data,center,horizontal,width,height,color,normalSign=1){
     const up=[0,1,0],at=(x,y)=>[center[0]+horizontal[0]*x,center[1]+y,center[2]+horizontal[1]*x];
     const a=at(-width/2,-height/2),b=at(width/2,-height/2),c=at(width/2,height/2),d=at(-width/2,height/2);
@@ -594,6 +617,7 @@
           orientedBox(data,seatPos,[.82,.24,1.10],p.forward,seatColor);
           const backPos=[seatPos[0]+p.right[0]*side*.38,seatPos[1]+.22,seatPos[2]+p.right[1]*side*.38];
           orientedBox(data,backPos,[.10,.39,1.0],p.forward,'#465761');
+          spectatorFigure(data,seatPos,p.forward,p.right,side,seat+row*seatCount+Math.floor(distance*3));
         }
       }
       for(const s of [-1,1]){
@@ -817,6 +841,7 @@
           orientedBox(data,seatPos,[.78,.22,1.05],forward,seatColor);
           const backPos=[seatPos[0]+right[0]*side*.37,seatPos[1]+.22,seatPos[2]+right[1]*side*.37];
           orientedBox(data,backPos,[.10,.38,.96],forward,'#40505a');
+          spectatorFigure(data,seatPos,forward,right,side,seat+row*seatCount+Math.floor(distance*3));
         }
       }
       const roofCenter=[c[0]+right[0]*side*5,p.y+(isMotegi?5.6:7.3),c[2]+right[1]*side*5];

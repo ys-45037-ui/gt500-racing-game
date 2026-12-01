@@ -594,12 +594,12 @@
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
     sectionShell(data,[
-      {z:2.30,w:1.20,tw:.70,bottom:.40,shoulder:.59,top:.62},
-      {z:1.86,w:1.64,tw:1.02,bottom:.38,shoulder:.69,top:.75},
-      {z:1.08,w:1.92,tw:1.30,bottom:.38,shoulder:.74,top:.79},
-      {z:-.82,w:1.96,tw:1.32,bottom:.38,shoulder:.73,top:.78},
-      {z:-1.70,w:1.78,tw:1.10,bottom:.40,shoulder:.68,top:.72},
-      {z:-2.28,w:1.48,tw:.82,bottom:.42,shoulder:.59,top:.61}
+      {z:2.30,w:1.28,tw:.76,bottom:.35,shoulder:.61,top:.67},
+      {z:1.86,w:1.76,tw:1.10,bottom:.34,shoulder:.74,top:.82},
+      {z:1.08,w:2.06,tw:1.40,bottom:.34,shoulder:.81,top:.88},
+      {z:-.82,w:2.10,tw:1.42,bottom:.34,shoulder:.80,top:.87},
+      {z:-1.70,w:1.90,tw:1.18,bottom:.36,shoulder:.73,top:.80},
+      {z:-2.28,w:1.58,tw:.88,bottom:.38,shoulder:.62,top:.68}
     ],body);
     // Cockpit canopy with sloped windscreen and rear window.
     sectionShell(data,[
@@ -618,17 +618,19 @@
     boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
     for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
     // Wheel/tire assemblies with separate sidewall, rim and hub surfaces.
-    for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
-      cylinderX(data,x,.38,z,.385,.34,'#080c10');
-      cylinderX(data,x,.38,z,.285,.355,'#252e35');
-      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
-      cylinderX(data,x,.38,z,.105,.385,'#5a6871');
+    for(const x of [-1.04,1.04])for(const z of [-1.40,1.38]){
+      cylinderX(data,x,.38,z,.395,.39,'#080c10');
+      cylinderX(data,x,.38,z,.292,.405,'#252e35');
+      cylinderX(data,x,.195,z,.37,.42,'#aeb8bd');
+      cylinderX(data,x,.105,z,.105,.435,'#5a6871');
     }
     // Mirrors, canards, headlamps, tail lamps and side skirts.
     for(const side of [-1,1]){
       boxData(data,[side*.72,.83,.78],[.30,.14,.28],car.accent);
       boxData(data,[side*.99,.49,1.92],[.38,.10,.36],car.accent);
-      boxData(data,[side*.88,.34,-.10],[.18,.14,3.05],'#111820');
+      boxData(data,[side*.96,.34,-.10],[.20,.17,3.12],'#111820');
+      boxData(data,[side*1.025,.57,1.20],[.20,.24,.92],car.color);
+      boxData(data,[side*1.035,.57,-1.28],[.20,.24,.86],car.color);
       boxData(data,[side*.57,.58,2.245],[.28,.105,.07],'#e4e9e8');
       boxData(data,[side*.66,.59,-2.245],[.30,.10,.07],'#e32e37');
       // Small aerodynamic fences below the rear diffuser.

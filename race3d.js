@@ -1742,7 +1742,7 @@
     for(const side of [-1,1]){
       // Side glazing is curved in both directions and sits inside the canopy pillars.
       glassGrid(10,17,(v,u)=>{
-        const z=.94-1.78*u,y=.78+.43*v;
+        const z=.94-1.78*u,y=.78+.29*v;
         const p=sampleShellSidePoint(bodyRings,side,z,y);p[0]+=side*.012;return p;
       },glass);
       const a=sampleShellSidePoint(bodyRings,side,.94,.79);
@@ -1788,13 +1788,13 @@
     // Deep bucket seat, cushion, high head restraint and side bolsters.
     boxData(cockpitData,[0,.79,-.34],[.70,.16,.68],'#10151a');
     boxData(cockpitData,[0,.96,-.50],[.54,.18,.48],'#252d34');
-    boxData(cockpitData,[0,1.20,-.70],[.56,.60,.23],'#171d23');
-    boxData(cockpitData,[0,1.51,-.69],[.39,.22,.22],'#303a42');
+    boxData(cockpitData,[0,1.13,-.70],[.56,.48,.23],'#171d23');
+    boxData(cockpitData,[0,1.30,-.69],[.39,.16,.22],'#303a42');
     boxData(cockpitData,[-.255,1.16,-.53],[.12,.48,.50],'#0b1116');
     boxData(cockpitData,[.255,1.16,-.53],[.12,.48,.50],'#0b1116');
     // Harness shoulder straps and lap belts.
-    pushQuad(cockpitData,[-.18,1.42,-.565],[-.10,1.42,-.565],[-.20,1.02,-.39],[-.27,1.02,-.39],'#b83d35');
-    pushQuad(cockpitData,[.10,1.42,-.565],[.18,1.42,-.565],[.27,1.02,-.39],[.20,1.02,-.39],'#b83d35');
+    pushQuad(cockpitData,[-.18,1.36,-.565],[-.10,1.36,-.565],[-.20,1.02,-.39],[-.27,1.02,-.39],'#b83d35');
+    pushQuad(cockpitData,[.10,1.36,-.565],[.18,1.36,-.565],[.27,1.02,-.39],[.20,1.02,-.39],'#b83d35');
     pushQuad(cockpitData,[-.29,.98,-.32],[.29,.98,-.32],[.22,.91,-.23],[-.22,.91,-.23],'#b83d35');
     boxData(cockpitData,[0,.99,-.27],[.12,.12,.07],'#c6b9a0');
     // Steering column and substantial three-spoke wheel.

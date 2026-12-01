@@ -798,6 +798,32 @@
         }
       }
     };
+    const controlTower=(distance,side,offset,height=20)=>{
+      const p=at(distance,side,offset),base=p.pos,width=11,length=14;
+      orientedBox(data,[base[0],p.y+height*.45,base[2]],[width,height*.9,length],p.forward,'#66747a');
+      orientedBox(data,[base[0],p.y+height*.78,base[2]],[width+1.8,4.1,length+1.8],p.forward,'#263f4b');
+      // Panoramic race-control glazing with narrow aluminium mullions.
+      const face=[base[0]-p.right[0]*(width*.5+.04),p.y+height*.78,base[2]-p.right[1]*(width*.5+.04)];
+      for(let bay=0;bay<7;bay++){
+        const along=(bay-3)*1.72;
+        const center=[face[0]+p.forward[0]*along,face[1],face[2]+p.forward[1]*along];
+        planeRect(data,center,p.forward,1.45,2.55,bay%2?'#345b69':'#294653',1);
+        planeRect(data,[center[0],center[1]+.58,center[2]],p.forward,1.2,.12,'#99b3bc',1);
+      }
+      for(const floor of [height*.34,height*.53]){
+        orientedBox(data,[base[0],p.y+floor,base[2]],[width+1.4,.18,length+1.2],p.forward,'#aeb7b5');
+      }
+      orientedBox(data,[base[0],p.y+height*1.02,base[2]],[width+2.5,.65,length+2.5],p.forward,'#d1d7d4');
+      for(let lamp=0;lamp<3;lamp++){
+        const x=(lamp-1)*.8;
+        orientedBox(data,[base[0]+p.right[0]*x,p.y+height*1.07,base[2]+p.right[1]*x],[.28,.18,.45],p.forward,lamp===1?'#d75b45':'#e3e6df');
+      }
+      // Exterior lift/stair core and antenna mast.
+      const core=[base[0]+p.right[0]*(width*.62),p.y+height*.44,base[2]+p.right[1]*(width*.62)];
+      orientedBox(data,core,[3.2,height*.88,3.4],p.forward,'#44545c');
+      orientedBox(data,[base[0],p.y+height*1.32,base[2]],[.18,3.6,.18],p.forward,'#596971');
+      orientedBox(data,[base[0],p.y+height*1.48,base[2]],[1.4,.10,1.4],p.forward,'#9ca6a5');
+    };
     const pitFacade=(pit,width,length,height,floors,bays)=>{
       const face=[pit.pos[0]-pit.right[0]*(width*.5+.035),pit.y,pit.pos[2]-pit.right[1]*(width*.5+.035)];
       const baySpan=length/bays;
@@ -829,6 +855,7 @@
       orientedBox(data,[pit.pos[0],pit.y+6,pit.pos[2]],[28,12,178],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+12.3,pit.pos[2]],[30,.7,181],pit.forward,'#46565d');
       pitFacade(pit,28,178,12,2,22);
+      controlTower(190,1,half+62,22);
       for(let bay=0;bay<18;bay++){
         const q=[pit.pos[0]+pit.forward[0]*(bay-8.5)*9,pit.y+1.5,pit.pos[2]+pit.forward[1]*(bay-8.5)*9];
         planeRect(data,q,pit.forward,7.6,2.2,bay%3?'#526975':'#9a3c3c',1);
@@ -864,6 +891,7 @@
       orientedBox(data,[pit.pos[0],pit.y+5.5,pit.pos[2]],[20,11,132],pit.forward,'#8e999d');
       orientedBox(data,[pit.pos[0],pit.y+11.2,pit.pos[2]],[22,.65,135],pit.forward,'#45565e');
       pitFacade(pit,20,132,11,2,18);
+      controlTower(710,1,half+123,19);
       for(let bay=0;bay<14;bay++){
         const q=[pit.pos[0]+pit.forward[0]*(bay-6.5)*8.2,pit.y+1.35,pit.pos[2]+pit.forward[1]*(bay-6.5)*8.2];
         planeRect(data,q,pit.forward,6.8,2.0,bay%3?'#536b76':'#a43b3e',1);

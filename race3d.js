@@ -1376,38 +1376,56 @@
     const data=[],body=parseHex(car.color),accent=parseHex(car.accent),secondary=parseHex(car.secondary||'#20262d'),tertiary=parseHex(car.tertiary||'#aeb8bd');
     const dark=parseHex('#10161c'),glass=parseHex('#132633'),light=parseHex('#dce8e8'),tail=parseHex('#e4313c');
     // Low, wide multi-section shell: tapered nose, swollen wheel arches and cut-off diffuser.
-    const isToyota=String(car.model||'').includes('Supra'),isNissan=String(car.model||'').includes('Nissan')||String(car.model||'').includes('Z NISMO'),isHonda=String(car.model||'').includes('CIVIC');
-    const noseWidth=isHonda?1.34:isNissan?1.12:1.20;
-    sectionShell(data,[
-      {z:isNissan?2.42:2.30,w:noseWidth,tw:.68,bottom:.14,shoulder:.62,top:.80},
-      {z:1.86,w:isHonda?1.70:1.64,tw:1.02,bottom:.14,shoulder:.75,top:.98},
-      {z:1.08,w:1.92,tw:1.30,bottom:.14,shoulder:.82,top:1.04},
-      {z:-.82,w:1.96,tw:1.32,bottom:.14,shoulder:.81,top:1.03},
-      {z:-1.70,w:1.78,tw:1.10,bottom:.15,shoulder:.75,top:.96},
-      {z:-2.28,w:1.48,tw:.82,bottom:.16,shoulder:.65,top:.84}
-    ],body);
-    // Model-specific canopy profiles distinguish the compact Supra, long-roof Z and
-    // taller Civic GT silhouette instead of using one generic glasshouse for every entry.
-    const canopySections=isHonda ? [
-      {z:1.05,w:1.19,tw:.78,bottom:.71,shoulder:.85,top:1.06},
-      {z:.60,w:1.27,tw:1.03,bottom:.72,shoulder:.91,top:1.31},
-      {z:-.40,w:1.30,tw:1.03,bottom:.71,shoulder:.90,top:1.29},
-      {z:-1.02,w:1.22,tw:.82,bottom:.68,shoulder:.81,top:1.02}
+    const maker=String(car.manufacturer||'').toLowerCase();
+    const model=String(car.model||'').toLowerCase();
+    const isToyota=maker==='toyota'||model.includes('supra');
+    const isNissan=maker==='nissan'||model.includes('nissan')||model.includes('z nismo');
+    const isHonda=maker==='honda'||model.includes('civic');
+    // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
+    // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
+    const bodySections=isHonda ? [
+      {z:2.38,w:1.28,tw:.72,bottom:.14,shoulder:.58,top:.74},
+      {z:1.94,w:1.66,tw:1.10,bottom:.14,shoulder:.72,top:.91},
+      {z:1.16,w:1.94,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
+      {z:-.82,w:2.00,tw:1.39,bottom:.14,shoulder:.85,top:1.05},
+      {z:-1.72,w:1.93,tw:1.34,bottom:.15,shoulder:.82,top:1.03},
+      {z:-2.32,w:1.62,tw:1.08,bottom:.16,shoulder:.72,top:.93}
     ] : isNissan ? [
-      {z:1.10,w:1.10,tw:.72,bottom:.71,shoulder:.82,top:1.03},
-      {z:.58,w:1.16,tw:.90,bottom:.72,shoulder:.86,top:1.25},
-      {z:-.40,w:1.14,tw:.88,bottom:.71,shoulder:.84,top:1.22},
-      {z:-.96,w:1.20,tw:.76,bottom:.68,shoulder:.79,top:.98}
+      {z:2.48,w:1.02,tw:.62,bottom:.14,shoulder:.54,top:.70},
+      {z:1.98,w:1.48,tw:.91,bottom:.14,shoulder:.68,top:.87},
+      {z:1.30,w:1.86,tw:1.23,bottom:.14,shoulder:.80,top:1.00},
+      {z:-.88,w:1.99,tw:1.38,bottom:.14,shoulder:.83,top:1.04},
+      {z:-1.73,w:1.86,tw:1.22,bottom:.15,shoulder:.78,top:.98},
+      {z:-2.32,w:1.50,tw:.86,bottom:.16,shoulder:.65,top:.84}
     ] : [
-      {z:1.02,w:1.12,tw:.72,bottom:.71,shoulder:.82,top:1.02},
-      {z:.54,w:1.18,tw:.92,bottom:.72,shoulder:.86,top:1.24},
-      {z:-.38,w:1.16,tw:.90,bottom:.71,shoulder:.84,top:1.22},
-      {z:-.92,w:1.22,tw:.78,bottom:.68,shoulder:.79,top:.98}
+      {z:2.38,w:1.16,tw:.66,bottom:.14,shoulder:.59,top:.78},
+      {z:1.84,w:1.64,tw:1.04,bottom:.14,shoulder:.73,top:.95},
+      {z:1.08,w:1.92,tw:1.31,bottom:.14,shoulder:.82,top:1.02},
+      {z:-.80,w:1.95,tw:1.31,bottom:.14,shoulder:.80,top:1.00},
+      {z:-1.68,w:1.82,tw:1.18,bottom:.15,shoulder:.77,top:.96},
+      {z:-2.30,w:1.53,tw:.85,bottom:.16,shoulder:.66,top:.85}
+    ];
+    sectionShell(data,bodySections,body);
+    const canopySections=isHonda ? [
+      {z:1.02,w:1.20,tw:1.02,bottom:.70,shoulder:.91,top:1.29},
+      {z:.42,w:1.30,tw:1.14,bottom:.72,shoulder:.97,top:1.40},
+      {z:-.62,w:1.33,tw:1.15,bottom:.72,shoulder:.97,top:1.40},
+      {z:-1.38,w:1.27,tw:1.02,bottom:.69,shoulder:.89,top:1.30}
+    ] : isNissan ? [
+      {z:.92,w:1.08,tw:.70,bottom:.70,shoulder:.82,top:1.04},
+      {z:.38,w:1.15,tw:.91,bottom:.72,shoulder:.87,top:1.26},
+      {z:-.52,w:1.17,tw:.94,bottom:.71,shoulder:.87,top:1.28},
+      {z:-1.23,w:1.28,tw:.96,bottom:.68,shoulder:.81,top:1.06}
+    ] : [
+      {z:1.00,w:1.08,tw:.72,bottom:.70,shoulder:.81,top:1.08},
+      {z:.50,w:1.14,tw:.95,bottom:.72,shoulder:.87,top:1.25},
+      {z:-.35,w:1.12,tw:.91,bottom:.71,shoulder:.84,top:1.23},
+      {z:-.91,w:1.18,tw:.80,bottom:.68,shoulder:.79,top:.99}
     ];
     sectionShell(data,canopySections,glass);
     // Laminated windscreen width and rake follow each manufacturer's roof profile.
-    const windshieldLower=isHonda ? {w:.61,y:1.045,z:1.025} : isNissan ? {w:.51,y:1.03,z:1.075} : {w:.53,y:1.025,z:1.005};
-    const windshieldUpper=isHonda ? {w:.56,y:1.275,z:.59} : isNissan ? {w:.435,y:1.215,z:.59} : {w:.445,y:1.205,z:.57};
+    const windshieldLower=isHonda ? {w:.66,y:1.085,z:1.06} : isNissan ? {w:.50,y:1.035,z:1.015} : {w:.52,y:1.025,z:1.015};
+    const windshieldUpper=isHonda ? {w:.62,y:1.375,z:.52} : isNissan ? {w:.45,y:1.225,z:.43} : {w:.43,y:1.205,z:.53};
     pushQuad(data,[-windshieldLower.w,windshieldLower.y,windshieldLower.z],[windshieldLower.w,windshieldLower.y,windshieldLower.z],
       [windshieldUpper.w,windshieldUpper.y,windshieldUpper.z],[-windshieldUpper.w,windshieldUpper.y,windshieldUpper.z],parseHex('#31505e'));
     // Layered laminated-glass reflections and low-profile wiper blades.
@@ -1421,21 +1439,50 @@
       [-windshieldUpper.w*.58,windshieldUpper.y-.04,windshieldUpper.z+.08],
       [-windshieldUpper.w*.66,windshieldUpper.y-.04,windshieldUpper.z+.08],parseHex('#557383'));
     boxData(data,[0,windshieldLower.y+.02,windshieldLower.z-.045],[windshieldLower.w*1.72,.014,.026],'#111a21');
-    const canopySideX=isHonda ? .945 : .865;
+    const canopySideX=isHonda ? .995 : isNissan ? .875 : .845;
     for(const side of [-1,1]){
       const x=side*canopySideX;
-      const frontY=isHonda ? 1.195 : 1.145, rearY=isHonda ? 1.18 : 1.145;
-      const frontZ=isHonda ? .49 : .34, rearZ=isHonda ? -.58 : -.47;
-      if(side>0)pushQuad(data,[x,.91,isHonda ? .58 : .48],[x,.91,isHonda ? -.76 : -.67],[x,rearY,rearZ],[x,frontY,frontZ],parseHex('#294655'));
-      else pushQuad(data,[x,.91,isHonda ? -.76 : -.67],[x,.91,isHonda ? .58 : .48],[x,frontY,frontZ],[x,rearY,rearZ],parseHex('#294655'));
+      const frontY=isHonda ? 1.30 : isNissan ? 1.145 : 1.145;
+      const rearY=isHonda ? 1.285 : isNissan ? 1.10 : 1.12;
+      const frontZ=isHonda ? .52 : isNissan ? .42 : .53;
+      const rearZ=isHonda ? -1.34 : isNissan ? -1.23 : -.91;
+      if(side>0)pushQuad(data,[x,.91,isHonda ? .98 : isNissan ? .38 : .49],[x,.91,isHonda ? -1.48 : isNissan ? -1.35 : -1.04],[x,rearY,rearZ],[x,frontY,frontZ],parseHex('#294655'));
+      else pushQuad(data,[x,.91,isHonda ? -1.48 : isNissan ? -1.35 : -1.04],[x,.91,isHonda ? .98 : isNissan ? .38 : .49],[x,frontY,frontZ],[x,rearY,rearZ],parseHex('#294655'));
     }
-    const rearGlassY=1.19,rearGlassZ=isHonda ? -1.02 : -.48,rearDeckY=isHonda ? .99 : 1.0;
-    const rearWidth=isHonda ? .52 : .47,rearDeckWidth=isHonda ? .59 : .55;
-    pushQuad(data,[-rearWidth,rearGlassY,rearGlassZ],[rearWidth,rearGlassY,rearGlassZ],
-      [rearDeckWidth,rearDeckY,-.91],[-rearDeckWidth,rearDeckY,-.91],parseHex('#233d49'));
-    // Roof cap follows each car's upper canopy station.
-    const roofY=isHonda ? 1.31 : isNissan ? 1.25 : 1.245;
-    boxData(data,[0,roofY,-.02],[isHonda ? .88 : .78,.055,.55],car.accent);
+    if(isHonda){
+      // FL5-inspired upright rear hatch glazing and thick rear pillars: a true hatchback outline.
+      pushQuad(data,[-.60,1.315,-1.31],[.60,1.315,-1.31],[.72,.99,-2.12],[-.72,.99,-2.12],parseHex('#233d49'));
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.62,1.34,-1.22],[side*.68,1.29,-1.22],[side*.82,.94,-2.17],[side*.72,.94,-2.17],parseHex('#263e49'));
+        boxData(data,[side*.92,1.20,-1.62],[.09,.12,.42],accent);
+      }
+      // Long, nearly level hatch roof and integrated roof spoiler leading edge.
+      boxData(data,[0,1.415,-.48],[1.92,.045,1.02],car.accent);
+    }else if(isNissan){
+      // Z fastback: a long, swept rear screen flowing into a short rear deck.
+      pushQuad(data,[-.47,1.245,-.48],[.47,1.245,-.48],[.66,.90,-1.95],[-.66,.90,-1.95],parseHex('#233d49'));
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.49,1.24,-.52],[side*.55,1.19,-.54],[side*.81,.88,-1.95],[side*.68,.88,-1.95],parseHex('#263e49'));
+      }
+      boxData(data,[0,1.27,-.05],[1.20,.045,.58],car.accent);
+    }else{
+      // Supra's compact two-seat canopy tapers sharply into its short rear deck.
+      pushQuad(data,[-.43,1.20,-.40],[.43,1.20,-.40],[.59,.91,-1.80],[-.59,.91,-1.80],parseHex('#233d49'));
+      boxData(data,[0,1.255,-.05],[1.20,.045,.54],car.accent);
+      // Characteristic double-bubble roof: two raised, smoothly segmented roof crowns.
+      for(const ridgeX of [-.235,.235]){
+        for(let segment=0;segment<10;segment++){
+          const z0=.43-segment*.085,z1=z0-.085;
+          const t0=segment/10,t1=(segment+1)/10;
+          const y0=1.245+.045*Math.sin(Math.PI*t0),y1=1.245+.045*Math.sin(Math.PI*t1);
+          const halfWidth=.105;
+          pushQuad(data,[ridgeX-halfWidth,y0,z0],[ridgeX+halfWidth,y0,z0],
+            [ridgeX+halfWidth,y1,z1],[ridgeX-halfWidth,y1,z1],parseHex('#25333d'));
+        }
+      }
+    }
+    // Roof cap follows the individual roofline rather than a shared generic roof.
+    if(isHonda)boxData(data,[0,1.425,-.36],[1.02,.035,.18],car.accent);
     // Compact roof antenna and its reinforced mounting pad.
     boxData(data,[0,1.285,-.52],[.12,.025,.16],'#182129');
     pushTriangle(data,[-.018,1.295,-.54],[.018,1.295,-.54],[0,1.43,-.64],parseHex('#28343c'));
@@ -1444,8 +1491,19 @@
     // Front splitter, rear diffuser and GT wing.
     boxData(data,[0,.16,2.22],[2.22,.10,.42],'#111820');
     boxData(data,[0,.16,-2.15],[1.90,.15,.42],'#111820');
-    boxData(data,[0,1.18,-2.23],[2.32,.12,.42],car.accent);
-    for(const x of [-.72,.72])boxData(data,[x,.91,-2.13],[.10,.58,.13],'#252f37');
+    const wingY=isHonda?1.48:isNissan?1.31:1.20;
+    boxData(data,[0,wingY,-2.23],[isHonda?2.55:2.42,.105,.34],car.accent);
+    for(const x of [-.86,.86]){
+      const supportY=isHonda?1.20:isNissan?1.02:.93;
+      boxData(data,[x,supportY,-2.13],[.105,wingY-supportY+.08,.14],'#252f37');
+      boxData(data,[x,.98,-2.22],[.17,.62,.16],'#303c44');
+    }
+    if(isHonda){
+      // Wide hatchback wing end plates stand taller and farther apart.
+      for(const side of [-1,1])boxData(data,[side*1.22,1.44,-2.22],[.075,.42,.36],'#141b20');
+    }else if(isNissan){
+      for(const side of [-1,1])boxData(data,[side*1.12,1.29,-2.22],[.07,.31,.30],'#141b20');
+    }
     // Wheels are independent animated meshes so rotation and front steering remain visible.
     // Sculpted wheel-arch lips: segmented curved fender edges follow the tire radius.
     // The paired bands create a visible rolled edge instead of a flat polygon cutout.
@@ -1482,6 +1540,49 @@
       for(let vent=0;vent<3;vent++){
         boxData(data,[side*.70,.835,-1.12-vent*.13],[.19,.025,.035],'#151b20');
       }
+    }
+    // Manufacturer-specific body surfacing: each model gets its own side, bonnet
+    // and rear-volume cues in addition to the different base shell and glasshouse.
+    if(isNissan){
+      // Long, low Z bonnet with two raised power bulges and sharply defined shoulders.
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.18,.812,1.08],[side*.30,.827,1.08],[side*.42,.742,2.30],[side*.29,.742,2.30],parseHex('#26333a'));
+        pushQuad(data,[side*.57,.805,1.05],[side*.70,.805,1.05],[side*.88,.705,2.26],[side*.74,.705,2.26],secondary);
+        // Z's long front fender and vertical rear-quarter gill.
+        boxData(data,[side*.96,.70,.40],[.045,.31,.50],'#111a20');
+        for(let vent=0;vent<3;vent++)boxData(data,[side*.992,.70,.24+vent*.14],[.024,.035,.105],accent);
+        // Sculpted rear shoulder transitions into the fastback tail.
+        pushQuad(data,[side*.90,.79,-.78],[side*.98,.78,-.78],[side*.91,.90,-1.84],[side*.79,.91,-1.84],car.color);
+      }
+      boxData(data,[0,.615,2.35],[1.05,.22,.10],'#0a1015');
+    }else if(isHonda){
+      // Civic Type R's wide hatchback shoulders, extended roof and bold side aero blade.
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.88,.81,-.92],[side*1.00,.80,-.92],[side*1.05,.99,-1.75],[side*.91,1.00,-1.75],car.color);
+        boxData(data,[side*1.015,.57,-.34],[.055,.34,.72],'#151c22');
+        for(let vent=0;vent<4;vent++)boxData(data,[side*1.048,.60,-.57+vent*.15],[.025,.035,.10],'#9aa8ac');
+        // Extended gloss-black side skirt with red Type-R lower pinstripe.
+        boxData(data,[side*.98,.22,-.05],[.10,.17,2.65],'#111820');
+        boxData(data,[side*1.035,.145,-.05],[.025,.025,2.62],'#c63a42');
+      }
+      // Broad, low grille and tall outer cooling ducts emphasize the Type R's flat nose.
+      boxData(data,[0,.56,2.315],[1.56,.30,.10],'#080d12');
+      for(const side of [-1,1])boxData(data,[side*.79,.55,2.24],[.20,.34,.13],'#111820');
+      // Rear hatch shut-line and high-mounted spoiler bridge.
+      pushQuad(data,[-.80,.99,-2.12],[.80,.99,-2.12],[.84,.99,-2.19],[-.84,.99,-2.19],parseHex('#242f36'));
+    }else{
+      // GR Supra: compact nose, deep double-bubble canopy and pronounced rear haunches.
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.78,.84,-.66],[side*.94,.82,-.66],[side*1.02,.99,-1.68],[side*.86,1.00,-1.68],car.color);
+        // Short, recessed side intake immediately behind the front wheel.
+        boxData(data,[side*1.005,.67,.54],[.045,.28,.56],'#0d151b');
+        boxData(data,[side*1.032,.67,.54],[.022,.12,.39],secondary);
+        // Rear haunch highlight folds inward toward the compact tail.
+        pushQuad(data,[side*.95,.90,-1.10],[side*1.03,.89,-1.10],[side*.82,.93,-1.94],[side*.72,.91,-1.94],accent);
+      }
+      // Low pointed Supra nose and central GT grille.
+      boxData(data,[0,.48,2.34],[1.12,.24,.12],'#090e13');
+      boxData(data,[0,.77,1.52],[.08,.025,.72],accent);
     }
     // Custom 2025-inspired livery geometry for each entry.
     const top=(z0,z1,w0,w1,color,shift=0)=>pushQuad(data,[shift-w0/2,1.061,z0],[shift+w0/2,1.061,z0],[shift+w1/2,1.061,z1],[shift-w1/2,1.061,z1],parseHex(color));

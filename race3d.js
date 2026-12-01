@@ -1559,8 +1559,10 @@
     };
     // Side panels keep the artwork's 1000:192 ratio (4.86 x 0.933).
     // A tiny controlled overlap closes the front/rear and upper seams without bending the image.
-    quad([-1.075,.34,2.43],[-1.075,1.273,2.43],[-1.075,1.273,-2.43],[-1.075,.34,-2.43],sideUV);
-    quad([1.075,.34,-2.43],[1.075,1.273,-2.43],[1.075,1.273,2.43],[1.075,.34,2.43],sideUV);
+    // Keep the decal's long axis aligned with the car's longitudinal axis.
+    // The previous corner order rotated the image mapping by 90 degrees.
+    quad([-1.075,.34,2.43],[-1.075,.34,-2.43],[-1.075,1.273,-2.43],[-1.075,1.273,2.43],sideUV);
+    quad([1.075,.34,-2.43],[1.075,.34,2.43],[1.075,1.273,2.43],[1.075,1.273,-2.43],sideUV);
     // Hood panel follows its native 640:298 aspect ratio.
     quad([-.68,.755,2.43],[.68,.755,2.43],[.68,.755,1.797],[-.68,.755,1.797],hoodUV);
     // Roof panel follows the atlas region's native 274:298 aspect ratio.

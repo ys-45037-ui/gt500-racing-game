@@ -2349,13 +2349,14 @@
     const cameraDelta=cameraFrameTime?Math.min(.08,Math.max(0,(cameraNow-cameraFrameTime)/1000)):1/60;
     cameraFrameTime=cameraNow;
     if(cameraMode!=='overview'){
-      const accel=clamp(Number(p.longitudinalAccel)||0,-18,12);
-      const brakeDive=clamp(-accel/18,0,1);
-      const powerSquat=clamp(accel/12,0,1);
-      const vibration=(.0025+speedRatio*.0065+clamp(p.offTrack,0,1)*.018)
+      const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
+      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=limit(-accel/18,0,1);
+      const powerSquat=limit(accel/12,0,1);
+      const vibration=(.0025+speedRatio*.0065+limit(Number(p.offTrack)||0,0,1)*.018)
         *(Math.sin(cameraNow*.038)+Math.sin(cameraNow*.067)*.28);
       const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
-      const lateralLoad=clamp((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
+      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
       const lateralShift=-lateralLoad*.11;
       eye[0]+=rightX*lateralShift-Math.sin(playerYaw)*accel*.003;
       eye[2]+=rightZ*lateralShift-Math.cos(playerYaw)*accel*.003;

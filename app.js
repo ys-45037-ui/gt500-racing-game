@@ -210,35 +210,59 @@ function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
     const steer=(inp.left?1:0)-(inp.right?1:0);
-    p.speed += (inp.gas?27*p.car.speed:0)*dt;
-    p.speed -= (inp.brake?43:1.0)*dt;
-    if(inp.hand)p.speed-=52*dt;
-    p.speed=Math.max(0,Math.min(93,p.speed));
-
-    // Independent world-space driving: steering controls heading, not a track lane.
     p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress).yaw;
-    const steeringRate=(.38+Math.min(p.speed/93,1)*1.22)*(inp.hand?1.3:1);
-    p.headingWorld+=steer*steeringRate*dt;
-    p.x+=Math.sin(p.headingWorld)*p.speed*dt;
-    p.z+=Math.cos(p.headingWorld)*p.speed*dt;
+    if(!Number.isFinite(p.vx)||!Number.isFinite(p.vz)){
+      p.vx=Math.sin(p.headingWorld)*(p.speed||0);
+      p.vz=Math.cos(p.headingWorld)*(p.speed||0);
+    }
+    const speedNow=Math.hypot(p.vx,p.vz);
+    // Limit cornering yaw by a tire-grip estimate instead of rotating the car at an arbitrary rate.
+    const yawLimit=Math.min(.78,(2.9*9.81)/Math.max(12,speedNow));
+    const yawRate=steer*yawLimit*(inp.hand?1.35:1);
+    p.yawRate=yawRate;
+    p.headingWorld+=yawRate*dt;
 
-    // Project the actual world position onto the nearest track segment for lap timing
-    // and to determine whether the car is on asphalt or in the gravel.
+    // Resolve world velocity into forward and lateral components in the new car direction.
+    const sn=Math.sin(p.headingWorld),cs=Math.cos(p.headingWorld);
+    let forward=p.vx*sn+p.vz*cs;
+    let lateral=p.vx*cs-p.vz*sn;
+    const speedRatio=Math.min(1,speedNow/93);
+    const engine=inp.gas?11.2*p.car.speed*(1-.38*speedRatio):0;
+    const braking=inp.brake?19.5:0;
+    const handBrake=inp.hand?15:0;
+    const rollingDrag=.42+speedNow*.0028;
+    forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
+
+    const before=window.GT500Race3D.projectPosition(p.x,p.z);
+    const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
+    const roughness=Math.min(1,offBefore/(width*1.8));
+    // Asphalt grips strongly; gravel lets the rear slide and needs more steering correction.
+    const lateralGrip=offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2;
+    lateral*=Math.exp(-lateralGrip*dt);
+    p.vx=sn*forward+cs*lateral;
+    p.vz=cs*forward-sn*lateral;
+    p.x+=p.vx*dt;
+    p.z+=p.vz*dt;
+    p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
+
     const projected=window.GT500Race3D.projectPosition(p.x,p.z);
     const old=p.progress;
     p.progress=projected.progress;
     p.lane=projected.lane;
-    const gravel=Math.max(0,projected.distance-width*.50);
+    const gravel=Math.max(0,projected.distance-edge);
     if(gravel>0){
       const severity=Math.min(1,gravel/(width*1.8));
-      // Deep gravel traps speed aggressively; keep a small residual roll at very low speed.
-      p.speed=Math.max(0,p.speed-(28+p.speed*.28)*severity*dt);
+      // Deep gravel still slows the car, but avoids the previous near-instant speed dump.
+      const loss=(8+p.speed*.11)*severity*dt;
+      const scale=p.speed>0?Math.max(0,(p.speed-loss)/p.speed):0;
+      p.vx*=scale;p.vz*=scale;p.speed*=scale;
       p.offTrack=Math.min(1,(p.offTrack||0)+dt*(.8+severity));
     }else{
       p.offTrack=Math.max(0,(p.offTrack||0)-dt*2.2);
     }
     if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;if(p.lap>game.laps)finishRace();}
-    return;  }
+    return;
+  }
   const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
   const steer=(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
@@ -253,14 +277,17 @@ function updateAI(dt){
     for(const a of game.ai){
       if(a.finish)continue;
       const here=window.GT500Race3D.sampleAt(a.progress);
-      const mid=window.GT500Race3D.sampleAt(a.progress+.0035);
-      const far=window.GT500Race3D.sampleAt(a.progress+.008);
+      const mid=window.GT500Race3D.sampleAt(a.progress+.007);
+      const far=window.GT500Race3D.sampleAt(a.progress+.022);
       const heading=s=>Math.atan2(s.tangent[0],s.tangent[1]);
       const turn1=Math.abs(Math.atan2(Math.sin(heading(mid)-heading(here)),Math.cos(heading(mid)-heading(here))));
       const turn2=Math.abs(Math.atan2(Math.sin(heading(far)-heading(mid)),Math.cos(heading(far)-heading(mid))));
-      // Brake progressively for tighter corners, then regain speed on corner exit.
-      const corner=Math.min(1,turn1*2.8+turn2*1.5);
-      let target=Math.max(43,Math.min(91,80*a.aiSkill*(1-.48*corner)));
+      const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
+      const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
+      // Estimate upcoming curvature over roughly 100 m and brake to a tire-G-based corner speed.
+      const curvature=(turn1+turn2)/Math.max(12,d1+d2);
+      const cornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+      let target=Math.max(29,Math.min(91,cornerSpeed))*a.aiSkill;
       let nearest=null,nearestGap=Infinity;
       const rivals=[...game.ai.filter(other=>other!==a&&!other.finish),player];
       for(const other of rivals){
@@ -283,7 +310,7 @@ function updateAI(dt){
       target=Math.max(39,target);
       // Keep the staggered starting grid compact and avoid launching into the car ahead.
       if(nearest&&nearestGap<14)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
-      a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?3.2:1.65));
+      a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?4.0:1.35));
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;
       if(old>.90&&a.progress<.10)a.lap++;

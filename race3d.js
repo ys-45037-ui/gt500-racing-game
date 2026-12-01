@@ -1151,7 +1151,7 @@
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
     return {buffer,count:data.length/10};
   }
-  function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0){
+  function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceX=.948){
     let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
     if(side<0)chars=chars.split('').reverse().join('');
     const cell=scale*.78,fullWidth=chars.length*6*cell-scale*.78;
@@ -1161,7 +1161,7 @@
       const rows=(SIGN_FONT[chars[k]]||"00000/00000/00000/00000/00000/00000/00000").split("/");
       for(let row=0;row<7;row++)for(let col=0;col<5;col++)if(rows[row][col]==="1"){
         const z0=centerZ-width/2+(k*6+col)*unit,z1=z0+unit*.82;
-        const y0=centerY+(3-row)*unit,y1=y0+unit*.82,x=side*.948;
+        const y0=centerY+(3-row)*unit,y1=y0+unit*.82,x=side*surfaceX;
         const p1=[x,y0,z0],p2=[x,y0,z1],p3=[x,y1,z1],p4=[x,y1,z0];
         if(side>0)pushQuad(data,p4,p3,p2,p1,parseHex(color));else pushQuad(data,p1,p2,p3,p4,parseHex(color));
       }
@@ -1618,12 +1618,24 @@
       flank(side,-.62,1.90,.55,.78,flankColors[1]);
       boxData(data,[side*.91,.79,.92],[.028,.29,.52],'#f3f1e9');
       vehicleSideText(data,side,.79,.92,String(car.no||''),.050,'#151a20',.48);
-      vehicleSideText(data,side,.73,-.20,String(car.logo||''),.022,ink,1.12);
-      vehicleSideText(data,side,.57,-.22,String(car.sponsor||''),.014,ink,.92);
+      // Raised high-contrast team-logo plaque: enamel edge, dark inset and separate sponsor line.
+      boxData(data,[side*1.004,.72,-.14],[.035,.53,1.92],car.accent||'#cbd2d4');
+      boxData(data,[side*1.026,.72,-.14],[.018,.48,1.87],'#10171e');
+      boxData(data,[side*1.039,.965,-.14],[.012,.018,1.78],car.tertiary||'#d8dedc');
+      boxData(data,[side*1.039,.475,-.14],[.012,.018,1.78],car.accent||'#cbd2d4');
+      // Team initials are set in a dedicated enamel square; the full wordmark stays large and legible.
+      const badgeInk=(parseHex(car.accent||'#d6dce0').slice(0,3).reduce((v,c,i)=>v+c*[.299,.587,.114][i],0)>.58)?'#111820':'#ffffff';
+      const monogram=String(car.logo||car.sponsor||'T').replace(/[^A-Z0-9]/gi,'').slice(0,1).toUpperCase()||'T';
+      boxData(data,[side*1.041,.72,.575],[.014,.34,.29],car.accent||'#cbd2d4');
+      vehicleSideText(data,side,.72,.575,monogram,.050,badgeInk,.23,1.052);
+      vehicleSideText(data,side,.785,-.235,String(car.logo||''),.044,'#f5f6f2',1.30,1.052);
+      vehicleSideText(data,side,.545,-.235,String(car.sponsor||''),.027,'#c8d2d6',1.44,1.052);
       boxData(data,[side*.91,.39,-1.25],[.026,.09,.82],car.secondary||'#20262d');
       boxData(data,[side*.91,.43,1.52],[.026,.10,.48],car.tertiary||'#aeb8bd');
     }
-    vehicleTopText(data,0,1.097,1.20,String(car.logo||''),.030,ink,.76);
+    // A second, larger team wordmark sits on a clean contrasting hood panel for overhead visibility.
+    boxData(data,[0,1.052,1.49],[1.54,.018,.36],'#10171e');
+    vehicleTopText(data,0,1.065,1.49,String(car.logo||''),.043,'#f5f6f2',1.38);
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
     // Model-specific front signatures: wider Honda intake, pointed Nissan nose, Supra center splitter.

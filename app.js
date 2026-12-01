@@ -180,6 +180,8 @@ async function startRace(fromOnline){
   try{
     if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
     window.GT500Race3D?.stopShowroom();
+    adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
+    window.GT500Race3D?.setAdaptiveScale?.(1);
     $('setup-screen').classList.add('hidden');$('race-screen').classList.remove('hidden');
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
@@ -250,6 +252,8 @@ function endRace(message='レースを終了しました。'){
   $('race-fallback-canvas')?.classList.add('hidden');
   raceCanvas?.classList.remove('hidden');
   if(raceCanvas&&previewStage&&raceCanvas.parentElement!==previewStage)previewStage.appendChild(raceCanvas);
+  adaptiveRenderScale=1;
+  window.GT500Race3D?.setAdaptiveScale?.(1);
   window.GT500Race3D?.startShowroom(selectedCar);
   if(message&&mode==='online')$('lobby-info').textContent=message;
 }
@@ -258,7 +262,20 @@ $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEven
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
 $('pause-race').addEventListener('click',()=>{paused=!paused;$('pause-race').textContent=paused?'再開':'一時停止';if(!paused&&game){game.last=performance.now();requestAnimationFrame(loop);}});
 function formatTime(ms){const t=Math.max(0,ms)/1000;const m=Math.floor(t/60),s=Math.floor(t%60),mill=Math.floor((t%1)*1000);return`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(mill).padStart(3,'0')}`;}
-const keys=new Set();window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+const keys=new Set();
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+function clearRaceInputs(){keys.clear();touchInput={left:false,right:false,gas:false,brake:false};}
+function pauseWhenUnfocused(){
+  clearRaceInputs();
+  if(game&&!paused){paused=true;$('pause-race').textContent='再開';}
+  if(game)game.last=performance.now();
+}
+window.addEventListener('blur',pauseWhenUnfocused);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)pauseWhenUnfocused();
+  else if(game)game.last=performance.now();
+});
 function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
@@ -506,11 +523,30 @@ function drawRace(){
   let carsAhead=0;for(const rival of game.ai)if(rival.lap>p.lap||(rival.lap===p.lap&&rival.progress>p.progress))carsAhead++;const place=1+carsAhead,kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;$('position-value').textContent=`${place} / ${room?room.players.length+game.ai.length:15}`;$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55);drawTrackMiniMap();
 }
 let lastBroadcast=0;
+let adaptiveRenderScale=1;
+let adaptiveFrameAverage=16.7;
+let adaptiveFrameSamples=0;
+let adaptiveLastAdjustment=0;
+function tuneAdaptiveRenderScale(now,frameMilliseconds){
+  if(!game?.is3d)return;
+  const sample=Math.min(80,Math.max(0,frameMilliseconds));
+  adaptiveFrameAverage=adaptiveFrameAverage*.92+sample*.08;
+  adaptiveFrameSamples++;
+  if(adaptiveFrameSamples<45||now-adaptiveLastAdjustment<1800)return;
+  let next=adaptiveRenderScale;
+  if(adaptiveFrameAverage>23.5)next=Math.max(.78,adaptiveRenderScale-.06);
+  else if(adaptiveFrameAverage<17.2)next=Math.min(1,adaptiveRenderScale+.025);
+  if(Math.abs(next-adaptiveRenderScale)<.009)return;
+  adaptiveRenderScale=next;
+  adaptiveLastAdjustment=now;
+  window.GT500Race3D?.setAdaptiveScale?.(adaptiveRenderScale);
+}
 function loop(now){
   if(!game||paused)return;
   try{
     const frameDt=Math.min(.10,Math.max(0,(now-game.last)/1000||.016));
     game.last=now;
+    tuneAdaptiveRenderScale(now,frameDt*1000);
     if(game.raceActive)game.elapsed=now-game.started;
     if(!game.finished&&game.raceActive){
       // Fixed 120 Hz simulation keeps steering, braking and AI consistent across different frame rates.

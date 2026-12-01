@@ -1317,9 +1317,47 @@
     for(let row=0;row<2;row++)for(let col=0;col<4;col++){
       boxData(d,[-.39+col*.26,.944+row*.036,.54],[.095,.018,.035],row===0?'#b9c4c8':'#e4a83c');
     }
-    // Roll cage crossbar and upper windscreen header.
+    // Detailed GT500 instrument binnacle: recessed display, bezels and warning lamps.
+    boxData(d,[0,1.005,.70],[.72,.19,.18],dark);
+    boxData(d,[0,1.012,.795],[.57,.115,.018],'#050b10');
+    boxData(d,[0,1.014,.807],[.48,.075,.008],'#163d49');
+    for(let i=0;i<5;i++){
+      boxData(d,[-.19+i*.095,1.014,.814],[.035,.012,.006],i===2?'#e5c46a':'#8ca9ae');
+    }
+    // Air vents, rotary controls and illuminated status switches across the dash.
+    for(const side of [-1,1]){
+      boxData(d,[side*.53,.91,.79],[.19,.07,.025],'#080e13');
+      for(let k=0;k<4;k++)boxData(d,[side*.53,.91,.808],[.012,.052,.009],metal);
+      for(let k=0;k<3;k++){
+        boxData(d,[side*(.30+k*.075),.875,.82],[.035,.025,.018],k===1?'#d34b43':'#aeb9be');
+      }
+    }
+    // Center tunnel, gear selector and handbrake/control switch panel.
+    boxData(d,[0,.49,-.03],[.34,.28,.88],carbon);
+    boxData(d,[0,.64,.28],[.28,.09,.32],dark);
+    boxData(d,[0,.72,.30],[.12,.13,.12],metal);
+    boxData(d,[0,.80,.31],[.10,.08,.10],'#151b20');
+    for(let k=0;k<4;k++)boxData(d,[-.09+k*.06,.69,.43],[.035,.018,.045],k===0?'#c84a43':'#b4c0c3');
+    // Interior door cards, padded armrests, latch handles and window sills.
+    for(const side of [-1,1]){
+      boxData(d,[side*.78,.79,-.05],[.12,.32,1.05],carbon);
+      boxData(d,[side*.76,.91,.02],[.13,.055,.92],dark);
+      boxData(d,[side*.745,.96,.27],[.045,.035,.18],metal);
+      boxData(d,[side*.755,.68,-.20],[.10,.09,.42],dark);
+      boxData(d,[side*.72,1.01,.52],[.10,.035,.66],metal);
+    }
+    // Rear-view mirror and its short mounting stem, placed high in the windscreen.
+    boxData(d,[0,1.43,.58],[.045,.12,.055],metal);
+    boxData(d,[0,1.405,.68],[.34,.095,.055],dark);
+    boxData(d,[0,1.405,.711],[.29,.065,.012],'#263f49');
+    // Upper windscreen frame and visible tubular roll cage surround.
+    boxData(d,[0,1.67,.48],[1.52,.075,.09],carbon);
     boxData(d,[0,1.48,-.48],[1.35,.075,.08],metal);
     boxData(d,[0,1.37,-.54],[1.18,.045,.045],dark);
+    for(const side of [-1,1]){
+      boxData(d,[side*.78,1.31,-.50],[.065,.07,1.05],metal);
+      boxData(d,[side*.78,1.53,.38],[.065,.36,.07],metal);
+    }
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;

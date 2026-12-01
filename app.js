@@ -246,7 +246,18 @@ function updatePlayer(dt){
     p.z+=p.vz*dt;
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
 
-    const projected=window.GT500Race3D.projectPosition(p.x,p.z);
+    let projected=window.GT500Race3D.projectPosition(p.x,p.z);
+    // A continuous safety fence sits about 10 m beyond each asphalt edge.
+    const fenceLimit=edge+10;
+    if(projected.distance>fenceLimit){
+      const dx=p.x-projected.centerX,dz=p.z-projected.centerZ,len=Math.hypot(dx,dz)||1,nx=dx/len,nz=dz/len;
+      p.x=projected.centerX+nx*fenceLimit;
+      p.z=projected.centerZ+nz*fenceLimit;
+      const outward=p.vx*nx+p.vz*nz;
+      if(outward>0){p.vx-=nx*outward*1.55;p.vz-=nz*outward*1.55;}
+      p.speed=Math.hypot(p.vx,p.vz);
+      projected=window.GT500Race3D.projectPosition(p.x,p.z);
+    }
     const old=p.progress;
     p.progress=projected.progress;
     p.lane=projected.lane;

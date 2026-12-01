@@ -165,7 +165,10 @@
   }
   function setMuted(value) {
     muted = !!value;
-    if (context) smooth(master.gain, muted || paused ? 0 : .76, .035);
+    if (context) {
+      smooth(master.gain, muted || paused ? 0 : .76, .035);
+      if (muted) scheduleSuspend();
+    }
   }
   function pause() {
     paused = true;

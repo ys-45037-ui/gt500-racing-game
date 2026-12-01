@@ -2639,7 +2639,7 @@
     }
     let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
-      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.15,zMin=-2.43,zMax=2.49;
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.16,zMin=-2.43,zMax=2.49;
       sideLivery=[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
@@ -2649,7 +2649,10 @@
             // Follow the local body height so the decal reaches the shoulder without
             // floating above the short nose or clipping into the roof line.
             const profile=bodyProfileAt(z);
-            const yMax=Math.max(yMin+.20,profile.top-.035);
+            const fullSideTop=Math.max(yMin+.20,profile.top-.035);
+            // For Nissan Z, keep the artwork strictly below the door crease.
+            // Supra image-wrap geometry remains unchanged.
+            const yMax=isNissan?Math.min(.50,fullSideTop):fullSideTop;
             const y=yMin+(yMax-yMin)*row/(rows-1);
             const surface=sideSkinX(z,y),epsilon=.003;
             const dxDy=(sideSkinX(z,y+epsilon)-sideSkinX(z,y-epsilon))/(2*epsilon);
@@ -3393,13 +3396,12 @@
           (teamX+x0)/1200,1-(teamY+y1)/896,
           (teamX+x1)/1200,1-(teamY+y0)/896
         ];
+        // Only the two lower side strips are wrapped on Nissan Z; upper door,
+        // hood, roof, deck and rear body remain untouched.
         drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
         drawLiverySide(mesh.sideLivery[1],crop(14,114,586,221),false);
-        drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
-        drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
-        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
-        drawLiveryPanel([[-.70,.66,2.462],[.70,.66,2.462],[.70,.25,2.462],[-.70,.25,2.462]],crop(15,378,245,440));
-        drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
+        // Fit the team-number/signature strip into the lower front bumper margin.
+        drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,440));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];

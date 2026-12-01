@@ -2729,6 +2729,120 @@
       roofLivery=topSurface(canopyProfileAt,.50,-.64);
       if(isNissan||isHonda)deckLivery=topSurface(bodyProfileAt,-.58,-2.36);
     }
+    // 2025 Honda CIVIC TYPE R-GT: dedicated GT500 aero package.
+    // Geometry is intentionally shared by #8, #17, #64 and #100; team paint remains
+    // on the livery atlas while the physical carbon/aero parts stay separate.
+    if(isHonda){
+      const hondaCarbon=parseHex('#0b1117');
+      const hondaDark=parseHex('#111820');
+      const hondaFrontZ=2.535,hondaRearZ=-2.505;
+      // Low, wide front bumper: a broad center intake with two recessed corner ducts.
+      pushQuad(data,[-.78,.59,hondaFrontZ],[.78,.59,hondaFrontZ],
+        [.70,.36,hondaFrontZ+.018],[-.70,.36,hondaFrontZ+.018],hondaDark);
+      for(let vane=0;vane<9;vane++){
+        const x=-.62+vane*.155;
+        boxData(data,[x,.475,hondaFrontZ+.038],[.022,.145,.022],'#718087');
+      }
+      for(const side of [-1,1]){
+        boxData(data,[side*.91,.505,hondaFrontZ],[.27,.235,.085],hondaCarbon);
+        pushQuad(data,[side*.80,.43,hondaFrontZ+.052],[side*1.015,.43,hondaFrontZ+.052],
+          [side*.985,.585,hondaFrontZ+.052],[side*.835,.585,hondaFrontZ+.052],parseHex('#26343d'));
+        for(let l=0;l<3;l++){
+          boxData(data,[side*(.855+l*.060),.505,hondaFrontZ+.078],[.018,.13,.016],'#8c989e');
+        }
+        // Slim, low-set headlamp units with a tapered LED signature.
+        boxData(data,[side*.70,.705,hondaFrontZ-.008],[.59,.135,.075],hondaCarbon);
+        pushQuad(data,[side*.43,.675,hondaFrontZ+.038],[side*.985,.655,hondaFrontZ+.038],
+          [side*.91,.732,hondaFrontZ+.038],[side*.48,.748,hondaFrontZ+.038],light);
+        for(let led=0;led<5;led++){
+          const x=side*(.51+led*.088),y=.682+led*.009;
+          boxData(data,[x,y,hondaFrontZ+.058],[.026,.022,.018],'#f6ffff');
+        }
+        // Front corner dive-plane and vertical end fence.
+        pushTriangle(data,[side*.79,.43,2.505],[side*1.19,.23,2.38],[side*1.10,.52,2.47],car.accent);
+        pushQuad(data,[side*1.10,.17,2.29],[side*1.17,.17,2.29],
+          [side*1.17,.43,2.51],[side*1.10,.48,2.51],hondaCarbon);
+      }
+      // Deep, nearly full-width carbon splitter and its stepped outer lips.
+      pushQuad(data,[-1.20,.155,2.55],[1.20,.155,2.55],
+        [1.10,.135,2.20],[-1.10,.135,2.20],hondaCarbon);
+      boxData(data,[0,.125,2.39],[2.42,.045,.36],'#080d12');
+      for(const side of [-1,1]){
+        boxData(data,[side*1.16,.205,2.38],[.055,.20,.34],'#101820');
+        pushQuad(data,[side*.92,.20,2.55],[side*1.18,.20,2.48],
+          [side*1.13,.27,2.24],[side*.96,.27,2.27],parseHex(car.accent));
+      }
+      // Enlarged wheel-arch lips: the thin band follows the tire radius and the
+      // local Civic body profile instead of using square, floating fender blocks.
+      for(const side of [-1,1])for(const zc of [1.38,-1.40]){
+        const steps=18;
+        const archPoint=(radius,offset,angle)=>{
+          const z=zc+radius*Math.cos(angle),y=.38+radius*Math.sin(angle);
+          return [side*(sideSkinX(z,y)+offset),y,z];
+        };
+        for(let step=0;step<steps;step++){
+          const a0=Math.PI*step/steps,a1=Math.PI*(step+1)/steps;
+          const a=archPoint(.445,.022,a0),b=archPoint(.445,.070,a0);
+          const c=archPoint(.515,.070,a1),d=archPoint(.515,.022,a1);
+          if(side>0)pushQuad(data,a,b,c,d,body);
+          else pushQuad(data,d,c,b,a,body);
+        }
+      }
+      // Continuous multi-stage side sill with a visible carbon lower blade.
+      for(const side of [-1,1]){
+        const sillPoint=(z,y,offset)=>[side*(sideSkinX(z,y)+offset),y,z];
+        const a=sillPoint(1.10,.18,.025),b=sillPoint(-1.70,.18,.025);
+        const c=sillPoint(-1.58,.34,.030),d=sillPoint(.98,.34,.030);
+        if(side>0)pushQuad(data,d,c,b,a,hondaCarbon);else pushQuad(data,a,b,c,d,hondaCarbon);
+        const e=sillPoint(1.03,.155,.055),f=sillPoint(-1.66,.155,.055);
+        const g=sillPoint(-1.62,.185,.055),h=sillPoint(1.00,.185,.055);
+        if(side>0)pushQuad(data,h,g,f,e,parseHex(car.accent));else pushQuad(data,e,f,g,h,parseHex(car.accent));
+        // Rear quarter extraction slots and a short diagonal airflow blade.
+        for(let vent=0;vent<4;vent++){
+          const z=-.86-vent*.105,y=.78;
+          const x=side*(sideSkinX(z,y)+.025);
+          boxData(data,[x,y,z],[.022,.018,.075],hondaCarbon);
+        }
+      }
+      // Squared-off hatch tail with thin full-width LED clusters and a deep diffuser.
+      boxData(data,[0,.58,hondaRearZ],[1.92,.39,.105],hondaDark);
+      boxData(data,[0,.355,hondaRearZ-.035],[1.78,.18,.115],hondaCarbon);
+      for(const side of [-1,1]){
+        boxData(data,[side*.68,.735,hondaRearZ-.075],[.60,.115,.075],hondaCarbon);
+        pushQuad(data,[side*.96,.71,hondaRearZ-.12],[side*.40,.71,hondaRearZ-.12],
+          [side*.46,.765,hondaRearZ-.12],[side*.92,.765,hondaRearZ-.12],tail);
+        boxData(data,[side*.68,.742,hondaRearZ-.145],[.43,.018,.016],'#ff6b72');
+        boxData(data,[side*.90,.43,hondaRearZ-.09],[.15,.19,.07],hondaCarbon);
+      }
+      // Sloped undertray, seven diffuser tunnels and a broad trailing lip.
+      pushQuad(data,[-.98,.30,-2.17],[.98,.30,-2.17],
+        [.90,.135,-2.54],[-.90,.135,-2.54],hondaCarbon);
+      for(const x of [-.88,-.62,-.36,-.12,.12,.36,.62,.88]){
+        boxData(data,[x,.205,-2.36],[.035,.16,.43],x===0?accent:hondaDark);
+      }
+      boxData(data,[0,.125,-2.49],[2.10,.045,.22],hondaCarbon);
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.89,.27,-2.20],[side*1.02,.22,-2.14],
+          [side*.98,.16,-2.48],[side*.86,.16,-2.48],hondaCarbon);
+      }
+      // Large GT500 swan-neck-style rear wing: twin uprights, deep mainplane,
+      // shaped endplates and a contrasting trailing flap.
+      for(const x of [-.62,.62]){
+        pushQuad(data,[x-.045,.96,-2.24],[x+.045,.96,-2.24],
+          [x+.055,1.54,-2.31],[x-.055,1.54,-2.31],hondaDark);
+        boxData(data,[x,1.18,-2.22],[.075,.36,.11],hondaCarbon);
+      }
+      pushQuad(data,[-1.27,1.555,-2.43],[1.27,1.555,-2.43],
+        [1.20,1.575,-2.10],[-1.20,1.575,-2.10],hondaDark);
+      pushQuad(data,[-1.22,1.582,-2.29],[1.22,1.582,-2.29],
+        [1.18,1.592,-2.12],[-1.18,1.592,-2.12],parseHex(car.accent));
+      for(const side of [-1,1]){
+        pushQuad(data,[side*1.20,1.27,-2.42],[side*1.27,1.27,-2.42],
+          [side*1.27,1.65,-2.12],[side*1.20,1.65,-2.12],hondaCarbon);
+        pushQuad(data,[side*1.205,1.34,-2.34],[side*1.275,1.34,-2.34],
+          [side*1.275,1.39,-2.25],[side*1.205,1.39,-2.25],parseHex(car.accent));
+      }
+    }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,nissanMiddleSideLivery,nissanUpperSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;

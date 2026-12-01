@@ -136,6 +136,20 @@
       pushTriangle(data,[x1,cy,cz],right[i],right[j],col);
     }
   }
+  function wheelSpokes(data,cx,cy,cz){
+    for(const side of [-1,1]){
+      const x=cx+side*.194;
+      for(let i=0;i<10;i++){
+        const a=i*Math.PI*2/10,half=.035;
+        const point=(r,t)=>[x,cy+Math.sin(t)*r,cz+Math.cos(t)*r];
+        const p1=point(.045,a-half),p2=point(.178,a-half*.58),p3=point(.178,a+half*.58),p4=point(.045,a+half);
+        if(side>0)pushQuad(data,p1,p2,p3,p4,parseHex('#c5cdd0'));
+        else pushQuad(data,p4,p3,p2,p1,parseHex('#c5cdd0'));
+      }
+      cylinderX(data,cx,cy,cz,.058,.405,'#dbe0df');
+      boxData(data,[side*1.17,cy+.015,cz+.10],[.075,.22,.16],'#b83a32');
+    }
+  }
   function buildTrackDetails(course){
     const pts=course.path,n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:.48,data=[];
@@ -677,6 +691,14 @@
       {z:-.38,w:1.16,tw:.90,bottom:.71,shoulder:.84,top:1.22},
       {z:-.92,w:1.22,tw:.78,bottom:.68,shoulder:.79,top:.98}
     ],glass);
+    // Separate windshield, side glazing and rear screen create a clearer GT silhouette.
+    pushQuad(data,[-.53,1.025,1.005],[.53,1.025,1.005],[.445,1.205,.57],[-.445,1.205,.57],parseHex('#31505e'));
+    for(const side of [-1,1]){
+      const x=side*.865;
+      if(side>0)pushQuad(data,[x,.91,.48],[x,.91,-.67],[x,1.145,-.47],[x,1.145,.34],parseHex('#294655'));
+      else pushQuad(data,[x,.91,-.67],[x,.91,.48],[x,1.145,.34],[x,1.145,-.47],parseHex('#294655'));
+    }
+    pushQuad(data,[-.47,1.19,-.48],[.47,1.19,-.48],[.55,1.0,-.91],[-.55,1.0,-.91],parseHex('#233d49'));
     // Roof cap and subtle accent panels.
     boxData(data,[0,1.245,-.02],[.78,.055,.55],car.accent);
     boxData(data,[0,.82,1.52],[.10,.035,.46],car.accent);
@@ -690,8 +712,10 @@
     for(const x of [-.99,.99])for(const z of [-1.40,1.38]){
       cylinderX(data,x,.38,z,.405,.34,'#080c10');
       cylinderX(data,x,.38,z,.295,.355,'#252e35');
-      cylinderX(data,x,.38,z,.195,.37,'#aeb8bd');
+      cylinderX(data,x,.38,z,.245,.37,'#59666e');
+      cylinderX(data,x,.195? .38:.38,z,.195,.37,'#aeb8bd');
       cylinderX(data,x,.38,z,.105,.385,'#5a6871');
+      wheelSpokes(data,x,.38,z);
     }
     // Custom 2025-inspired livery geometry for each entry.
     const top=(z0,z1,w0,w1,color,shift=0)=>pushQuad(data,[shift-w0/2,1.061,z0],[shift+w0/2,1.061,z0],[shift+w1/2,1.061,z1],[shift-w1/2,1.061,z1],parseHex(color));

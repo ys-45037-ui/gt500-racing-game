@@ -572,6 +572,19 @@
     const pit=at(95,1,half+20),pitCenter=pit.pos;
     orientedBox(data,[pitCenter[0],pit.y+7,pitCenter[2]],[23,14,155],pit.forward,'#89979b');
     orientedBox(data,[pitCenter[0],pit.y+14.3,pitCenter[2]],[25,.8,158],pit.forward,'#3f5159');
+    // Fifteen pit garages, roller-door ribs, illuminated bay headers and rooftop service plant.
+    const lowerFace=[pitCenter[0]-pit.right[0]*11.65,pit.y+1.42,pitCenter[2]-pit.right[1]*11.65];
+    for(let bay=0;bay<15;bay++){
+      const along=(bay-7)*9.15,door=[lowerFace[0]+pit.forward[0]*along,lowerFace[1],lowerFace[2]+pit.forward[1]*along];
+      planeRect(data,door,pit.forward,8.1,2.15,bay%3===0?'#7f9299':'#425c68',1);
+      planeRect(data,[door[0],door[1]+1.13,door[2]],pit.forward,8.1,.12,'#d7dcd8',1);
+      planeRect(data,[door[0],door[1]+2.27,door[2]],pit.forward,7.8,.13,bay%2?'#d9ded9':'#be4a43',1);
+      for(let rib=0;rib<7;rib++){
+        const x=pit.forward[0]*((rib-3)*.92);
+        const z=pit.forward[1]*((rib-3)*.92);
+        planeRect(data,[door[0]+x,door[1]+.90,door[2]+z],pit.forward,.035,1.55,'#9ba8aa',1);
+      }
+    }
     const pitFace=[pitCenter[0]-pit.right[0]*11.65,pit.y+7,pitCenter[2]-pit.right[1]*11.65];
     for(let floor=0;floor<4;floor++){
       const fy=pit.y+2.7+floor*2.45;
@@ -580,6 +593,12 @@
         const q=[pitFace[0]+pit.forward[0]*k*6.8,fy,pitFace[2]+pit.forward[1]*k*6.8];
         planeRect(data,q,pit.forward,.16,1.6,'#d0d5d0',1);
       }
+    }
+    for(let unit=0;unit<8;unit++){
+      const along=(unit-3.5)*18.2;
+      const q=[pitCenter[0]+pit.forward[0]*along+pit.right[0]*6.5,pit.y+14.9,pitCenter[2]+pit.forward[1]*along+pit.right[1]*6.5];
+      orientedBox(data,q,[3.4,.85,5.0],pit.forward,'#64747b');
+      orientedBox(data,[q[0],q[1]+.44,q[2]],[3.7,.12,5.3],pit.forward,'#aab4b4');
     }
     orientedBox(data,[pitCenter[0]-pit.right[0]*13.7,pit.y+5.3,pitCenter[2]-pit.right[1]*13.7],[4,1.1,142],pit.forward,'#d4d9d5');
     // Lower pit garages and their alternating roller doors face the racing surface.

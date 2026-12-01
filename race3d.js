@@ -122,7 +122,36 @@
     if(!Number.isInteger(c.vertexCount)) throw new Error('3Dメッシュのデータ形式が不正です。');
     cache.set(id,c);currentCourse=c;uploadCourse();return c;
   }
-  function uploadCourse(){gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);vertexCount=currentCourse.vertexCount;cameraSmooth=null;lastCameraMode='';}
+  function buildRoadOverlay(course){
+    const pts=course.path,n=pts.length,halfWidth=course.width*.42,lift=.48;
+    const data=[],color=[.27,.29,.31,1];
+    const edges=pts.map((p,i)=>{
+      const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
+      const dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
+      const rx=dz/len,rz=-dx/len;
+      return {
+        left:[p[0]-rx*halfWidth,p[1]+lift,p[2]-rz*halfWidth],
+        right:[p[0]+rx*halfWidth,p[1]+lift,p[2]+rz*halfWidth]
+      };
+    });
+    const vertex=p=>data.push(p[0],p[1],p[2],0,1,0,...color);
+    for(let i=0;i<n;i++){
+      const a=edges[i],b=edges[(i+1)%n];
+      vertex(a.left);vertex(a.right);vertex(b.left);
+      vertex(a.right);vertex(b.right);vertex(b.left);
+    }
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return {buffer,count:data.length/10};
+  }
+  function uploadCourse(){
+    gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(currentCourse.meshBytes),gl.STATIC_DRAW);
+    vertexCount=currentCourse.vertexCount;
+    if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);
+    cameraSmooth=null;lastCameraMode='';
+  }
   function sampleAt(progress) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
     const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
@@ -179,6 +208,11 @@
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.32,.88,.36);gl.uniform3f(loc.fog,.57,.70,.75);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]));gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    // Draw a dedicated asphalt ribbon along the racing centerline so terrain cannot hide the road.
+    if(currentCourse.roadOverlay){
+      bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
+    }
     // AI cars
     for(const a of game.ai){if(a.finish&&a.hidden)continue;drawVehicle(a.car,a.progress,a.lane||0,.20);}
     // Remote online players use normalized lap progress + lateral offset.

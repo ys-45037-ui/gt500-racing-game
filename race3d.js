@@ -453,7 +453,7 @@
     }
   }
   function buildTrackDetails(course){
-    const pts=course.path,n=pts.length,half=course.width*.5;
+    const pts=visualPath(course),n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:.48,data=[];
     const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
     let travelled=0;
@@ -601,15 +601,15 @@
     const grandstand=(distance,side,scale=1)=>{
       const p=at(distance,side,half+17),base=p.pos;
       orientedBox(data,[base[0],p.y+1.4,base[2]],[27*scale,3,92*scale],p.forward,'#515e65');
-      for(let row=0;row<10;row++){
+      for(let row=0;row<5;row++){
         const x=side*(row*1.45-6.2)*scale;
         const rowY=p.y+2.4+row*.68;
         const q=[base[0]+p.right[0]*x,rowY,base[2]+p.right[1]*x];
         orientedBox(data,q,[1.55,.65,88*scale],p.forward,row%2?'#a83b3d':'#c2c4bb');
         if(row%2===0)orientedBox(data,[q[0],q[1]+.38,q[2]],[.22,.12,88*scale],p.forward,'#e4e2d8');
-        const seatCount=Math.floor(88*scale/3.0);
+        const seatCount=Math.floor(88*scale/7.0);
         for(let seat=0;seat<seatCount;seat++){
-          const along=(seat-(seatCount-1)*.5)*3.0;
+          const along=(seat-(seatCount-1)*.5)*6.0;
           const seatPos=[base[0]+p.forward[0]*along+p.right[0]*x,
             rowY+.34,
             base[2]+p.forward[1]*along+p.right[1]*x];
@@ -824,16 +824,16 @@
       const right=[p.right[0]*co-p.forward[0]*si,p.right[1]*co-p.forward[1]*si];
       const standWidth=(isMotegi?17:30)*scale,standLength=(isMotegi?52:78)*scale;
       orientedBox(data,[c[0],p.y+1.2,c[2]],[standWidth,2.4,standLength],forward,'#56636a');
-      const rows=isMotegi?5:7;
+      const rows=isMotegi?3:4;
       for(let row=0;row<rows;row++){
         const lateral=side*(row*(isMotegi?1.15:1.35)-(isMotegi?2.3:4))*scale;
         const rowY=p.y+2.1+row*(isMotegi?.48:.58);
         const q=[c[0]+right[0]*lateral,rowY,c[2]+right[1]*lateral];
         orientedBox(data,q,[isMotegi?1.0:1.35,.45,(isMotegi?56:74)*scale],forward,row%2?'#a83b3e':'#c5c9c4');
         // Individual moulded seats and backrests give the grandstand a visible human scale.
-        const seatCount=Math.floor(standLength*scale/3.0);
+        const seatCount=Math.floor(standLength*scale/7.0);
         for(let seat=0;seat<seatCount;seat++){
-          const along=(seat-(seatCount-1)*.5)*3.0;
+          const along=(seat-(seatCount-1)*.5)*6.0;
           const seatPos=[c[0]+forward[0]*along+right[0]*lateral,
             rowY+.32,
             c[2]+forward[1]*along+right[1]*lateral];
@@ -1079,7 +1079,7 @@
     return {buffer,count:data.length/10};
   }
   function buildOuterBarrier(course){
-    const pts=course.path,n=pts.length,offset=course.width*.5+10,data=[];
+    const pts=visualPath(course),n=pts.length,offset=course.width*.5+10,data=[];
     const body=parseHex('#a4adb0'),inside=parseHex('#7e898e'),top=parseHex('#d0d5d4'),post=parseHex('#59666b');
     for(const side of [-1,1]){
       const edge=pts.map((p,i)=>{
@@ -1755,8 +1755,17 @@
     if(!Number.isInteger(c.vertexCount)) throw new Error('3Dメッシュのデータ形式が不正です。');
     cache.set(id,c);currentCourse=c;uploadCourse();return c;
   }
+  // Rendering-only LOD: preserve the full precision path for physics, but cap
+  // decorative mesh density so lower-memory Chromebooks can upload the course.
+  function visualPath(course,maxPoints=1800){
+    const pts=course.path;
+    if(pts.length<=maxPoints)return pts;
+    const stride=Math.ceil(pts.length/maxPoints),out=[];
+    for(let i=0;i<pts.length;i+=stride)out.push(pts[i]);
+    return out.length>=100?out:pts;
+  }
   function buildRoadOverlay(course){
-    const pts=course.path,n=pts.length,halfWidth=course.width*.5,lift=course.id==='motegi'?.85:.48;
+    const pts=visualPath(course),n=pts.length,halfWidth=course.width*.5,lift=course.id==='motegi'?.85:.48;
     const data=[],color=[.27,.29,.31,1];
     const edges=pts.map((p,i)=>{
       const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
@@ -1779,7 +1788,7 @@
     return {buffer,count:data.length/10};
   }
   function buildRunoffAreas(course){
-    const pts=course.path,n=pts.length,half=course.width*.5;
+    const pts=visualPath(course),n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:.48,data=[];
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n],next=pts[(i+2)%n];

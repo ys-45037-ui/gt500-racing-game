@@ -940,6 +940,34 @@
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0;
   let showroomGround=null,showroomPlatform=null;
+  function wheelSidewall(data,side){
+    const x=side*.174,segments=64;
+    const point=(radius,angle)=>[x,Math.sin(angle)*radius,Math.cos(angle)*radius];
+    // Two subtle machined rings on the outer sidewall, plus embossed circumferential ticks.
+    for(const [inner,outer,color] of [[.315,.323,'#333b40'],[.374,.383,'#30373c'],[.391,.397,'#242b30']]){
+      for(let i=0;i<segments;i++){
+        const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
+        const p1=point(inner,a),p2=point(inner,b),p3=point(outer,b),p4=point(outer,a),col=parseHex(color);
+        if(side>0)pushQuad(data,p1,p2,p3,p4,col);else pushQuad(data,p4,p3,p2,p1,col);
+      }
+    }
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI*2/32,half=.018;
+      const a=point(.339,angle-half),b=point(.382,angle-half),c=point(.382,angle+half),d=point(.339,angle+half);
+      const shade=i%4===0?'#515a60':'#252c31';
+      if(side>0)pushQuad(data,a,b,c,d,parseHex(shade));else pushQuad(data,d,c,b,a,parseHex(shade));
+    }
+    // Valve stem and small wheel-fastener details.
+    const valveAngle=Math.PI*.72;
+    const valve=point(.285,valveAngle);
+    boxData(data,[side*.183,valve[1],valve[2]],[.018,.042,.028],'#b9c1c2');
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5,r=.105;
+      const stud=point(r,a);
+      const studCenter=[side*.186,stud[1],stud[2]];
+      boxData(data,studCenter,[.018,.028,.028],'#d6dadd');
+    }
+  }
   function getWheelBuffer(car){
     const key=String(car.id)+'|'+String(car.accent||'#c5cbd0');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
@@ -953,6 +981,7 @@
     cylinderX(d,0,0,0,.195,.372,'#30383d');
     cylinderX(d,0,0,0,.195,.37,'#aeb8bd');
     cylinderX(d,0,0,0,.105,.385,'#5a6871');
+    wheelSidewall(d,-1);wheelSidewall(d,1);
     wheelSpokes(d,0,0,0);
     for(const side of [-1,1]){
       boxData(d,[side*.175,.105,.225],[.055,.19,.11],car.accent||'#d04a43');

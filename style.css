@@ -129,3 +129,11 @@
   .results-actions{justify-content:stretch}
   .results-actions button{flex:1}
 }
+
+/* Three racing disciplines: AI race, solo hot-lap and online lobby. */
+.mode-layout{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mode-card{min-width:0;padding:15px 12px}
+.mode-card .mode-icon{flex:0 0 42px}
+.career-stats{grid-template-columns:repeat(5,minmax(65px,1fr)) minmax(180px,1.7fr)}
+@media(max-width:900px){.mode-card{gap:10px;padding:13px 10px}.mode-card p{line-height:1.5}.mode-card h3{font-size:13px}}
+@media(max-width:640px){.mode-layout{grid-template-columns:1fr}.mode-card{padding:14px}.career-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.career-stats .career-best{grid-column:span 2}}

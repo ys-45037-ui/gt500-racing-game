@@ -3,7 +3,7 @@
   'use strict';
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   let context = null, master = null, compressor = null, engineBus = null, opponentBus = null;
-  let muted = true, paused = false, lastUpdate = 0, previousGear = 1;
+  let muted = true, paused = false, lastUpdate = 0, previousGear = 1, suspendToken = 0;
   const nodes = {};
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
   const smooth = (param, value, time = .055) => {
@@ -128,8 +128,17 @@
     osc.start(now);
     osc.stop(now + .15);
   }
+  function scheduleSuspend() {
+    const token = ++suspendToken;
+    setTimeout(() => {
+      if (token === suspendToken && (muted || paused) && context?.state === 'running') {
+        context.suspend().catch(() => {});
+      }
+    }, 180);
+  }
   async function start() {
     if (!context) build();
+    suspendToken++;
     paused = false;
     await context.resume();
     if (context.state !== 'running') {
@@ -142,6 +151,7 @@
     return true;
   }
   async function resume() {
+    suspendToken++;
     paused = false;
     if (!context) return false;
     await context.resume();
@@ -159,7 +169,10 @@
   }
   function pause() {
     paused = true;
-    if (context) smooth(master.gain, 0, .035);
+    if (context) {
+      smooth(master.gain, 0, .035);
+      scheduleSuspend();
+    }
   }
   function stop() {
     paused = false;
@@ -168,6 +181,7 @@
       smooth(master.gain, 0, .09);
       lastUpdate = 0;
       previousGear = 1;
+      scheduleSuspend();
     }
   }
   function nearestOpponent(game, peers) {

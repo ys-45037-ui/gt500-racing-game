@@ -2634,7 +2634,7 @@
     }
     let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
-      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
+      const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.205,yMax=.875,zMin=-2.34,zMax=2.34;
       sideLivery=[-1,1].map(side=>{
         const points=new Float32Array(rows*cols*3);
         let cursor=0;
@@ -2651,7 +2651,7 @@
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            const offset=.024;
+            const offset=.052;
             points[cursor++]=side*surface+nx*offset;
             points[cursor++]=y+ny*offset;
             points[cursor++]=z+nz*offset;

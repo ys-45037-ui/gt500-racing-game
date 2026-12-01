@@ -1551,8 +1551,10 @@
     // Each panel keeps the source artwork's aspect ratio: no UV warping,
     // curved projection, or bending across the body profile.
     const out=[];
-    const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
-      roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
+    // UVs now match the actual SVG atlas layout: side strip at top,
+    // bonnet/roof in the middle, and front/rear fascia along the bottom.
+    const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
+      roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
     const quad=(a,b,c,d,uv)=>{
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
       addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
@@ -1568,8 +1570,8 @@
     // Roof panel follows the atlas region's native 274:298 aspect ratio.
     quad([-.61,1.285,.76],[.61,1.285,.76],[.61,1.285,-.565],[-.61,1.285,-.565],roofUV);
     // Front/rear artwork is 456:374 and 474:354 respectively; keep each ratio intact.
-    const frontHalf=.487,frontHeight=.798,frontBottom=.30;
-    const rearHalf=.370,rearHeight=.569,rearBottom=.30;
+    const frontHalf=.487,frontHeight=.750,frontBottom=.30;
+    const rearHalf=.381,rearHeight=.569,rearBottom=.30;
     quad([-frontHalf,frontBottom,2.455],[frontHalf,frontBottom,2.455],
       [frontHalf,frontBottom+frontHeight,2.455],[-frontHalf,frontBottom+frontHeight,2.455],frontUV);
     quad([rearHalf,rearBottom,-2.455],[-rearHalf,rearBottom,-2.455],
@@ -1707,6 +1709,16 @@
     }
     appendShellGlassPanel(data,-.55,-1.80,z=>z>=-.91?canopyRings:bodyRings,7,16,
       z=>z>=-.91?.88:.58+(.88-.58)*Math.max(0,Math.min(1,(-.91-z)/.89)));
+    // GT500 fastback roof transition: raised center spine and rear deck shoulder.
+    for(const side of [-1,1]){
+      pushQuad(data,[side*.56,1.08,-.58],[side*.72,1.00,-.78],
+        [side*.83,.88,-1.22],[side*.70,.91,-1.15],secondary);
+      // Low side mirror pods with dark stems and painted caps.
+      pushQuad(data,[side*.78,.91,.58],[side*1.10,.90,.53],
+        [side*1.12,.98,.39],[side*.82,1.00,.43],dark);
+      pushQuad(data,[side*.91,.96,.43],[side*1.11,.95,.42],
+        [side*1.10,.99,.35],[side*.93,1.00,.36],accent);
+    }
     // Double-bubble roof ribs and short rear-deck transition.
     for(const ridgeX of [-.235,.235]){
       for(let segment=0;segment<8;segment++){
@@ -1717,13 +1729,25 @@
           [ridgeX+.105,y1,z1],[ridgeX-.105,y1,z1],parseHex('#25333d'));
       }
     }
-    // Flat painted fascia fillers close the shoulders beside the narrower image panels.
-    // These are solid-color parts, not stretched or warped livery artwork.
+    // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
+    // into the wider wheel arches. The livery artwork itself remains flat and undistorted.
     for(const side of [-1,1]){
       pushQuad(data,[side*.487,.30,2.455],[side*.75,.30,2.455],
-        [side*.75,1.05,2.455],[side*.487,1.05,2.455],body);
-      pushQuad(data,[side*.370,.30,-2.455],[side*.74,.30,-2.455],
-        [side*.74,.869,-2.455],[side*.370,.869,-2.455],body);
+        [side*.75,.98,2.455],[side*.487,1.05,2.455],body);
+      pushQuad(data,[side*.381,.30,-2.455],[side*.74,.30,-2.455],
+        [side*.74,.869,-2.455],[side*.381,.869,-2.455],body);
+      // Front corner intake, brake duct and two-stage dive plane.
+      pushQuad(data,[side*.53,.43,2.465],[side*.72,.43,2.465],
+        [side*.72,.68,2.465],[side*.53,.68,2.465],dark);
+      pushQuad(data,[side*.55,.46,2.472],[side*.69,.46,2.472],
+        [side*.69,.51,2.472],[side*.55,.51,2.472],trim);
+      pushQuad(data,[side*.78,.39,2.20],[side*1.04,.35,2.08],
+        [side*.99,.43,1.93],[side*.76,.49,2.04],accent);
+      // Rear bumper vent and lower diffuser shoulder.
+      pushQuad(data,[side*.43,.47,-2.462],[side*.67,.47,-2.462],
+        [side*.67,.63,-2.462],[side*.43,.63,-2.462],dark);
+      pushQuad(data,[side*.69,.22,-2.27],[side*.99,.18,-2.15],
+        [side*.96,.22,-1.94],[side*.68,.27,-2.04],secondary);
     }
     // Flat shoulder bridges connect the hood panel to the side skin without stretching its artwork.
     for(const side of [-1,1]){

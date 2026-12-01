@@ -42,8 +42,8 @@
       "tire_code": "BS",
       "chassis_code": "RZ34",
       "engine_code": "NR4S25",
-      "visual_livery_asset": null,
-      "visual_livery_status": "未登録：公式カラーリング画像・テクスチャは次工程で追加",
+      "visual_livery_asset": "/assets/liveries/nissan-z-2025-atlas.svg",
+      "visual_livery_status": "登録済み：画像参照のチーム別リバリーアトラスを車体パネルに適用",
       "physics_profile": "gt500_2025_base"
     },
     {
@@ -82,8 +82,8 @@
       "tire_code": "BS",
       "chassis_code": "RZ34",
       "engine_code": "NR4S25",
-      "visual_livery_asset": null,
-      "visual_livery_status": "未登録：公式カラーリング画像・テクスチャは次工程で追加",
+      "visual_livery_asset": "/assets/liveries/nissan-z-2025-atlas.svg",
+      "visual_livery_status": "登録済み：画像参照のチーム別リバリーアトラスを車体パネルに適用",
       "physics_profile": "gt500_2025_base"
     },
     {
@@ -182,8 +182,8 @@
       "tire_code": "BS",
       "chassis_code": "RZ34",
       "engine_code": "NR4S25",
-      "visual_livery_asset": null,
-      "visual_livery_status": "未登録：公式カラーリング画像・テクスチャは次工程で追加",
+      "visual_livery_asset": "/assets/liveries/nissan-z-2025-atlas.svg",
+      "visual_livery_status": "登録済み：画像参照のチーム別リバリーアトラスを車体パネルに適用",
       "physics_profile": "gt500_2025_base"
     },
     {
@@ -202,8 +202,8 @@
       "tire_code": "YH",
       "chassis_code": "RZ34",
       "engine_code": "NR4S25",
-      "visual_livery_asset": null,
-      "visual_livery_status": "未登録：公式カラーリング画像・テクスチャは次工程で追加",
+      "visual_livery_asset": "/assets/liveries/nissan-z-2025-atlas.svg",
+      "visual_livery_status": "登録済み：画像参照のチーム別リバリーアトラスを車体パネルに適用",
       "physics_profile": "gt500_2025_base"
     },
     {
@@ -335,7 +335,7 @@
       "DL": "Dunlop"
     },
     "missing_values": "未確認値は推測せずnull",
-    "livery": "チーム・車両名登録済み。実車カラーリング画像とテクスチャは未収録。"
+    "livery": "画像参照のNissan Z GT500 4台（No.3 / 12 / 23 / 24）用リバリーアトラスを収録。"
   },
   "sources": [
     {

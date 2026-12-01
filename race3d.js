@@ -18,6 +18,7 @@
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
+  const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
   const LIVERY_VERTEX_SHADER=`
     attribute vec3 aPosition; attribute vec2 aUv;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
@@ -1932,7 +1933,8 @@
     const isToyota=maker==='toyota'||model.includes('supra');
     const isNissan=maker==='nissan'||model.includes('nissan')||model.includes('z nismo');
     const isHonda=maker==='honda'||model.includes('civic');
-    const hasImageLivery=isToyota&&SUPRA_LIVERY_NUMBERS.has(String(car.no||''));
+    const hasImageLivery=(isToyota&&SUPRA_LIVERY_NUMBERS.has(String(car.no||'')))
+      ||(isNissan&&NISSAN_Z_LIVERY_NUMBERS.has(String(car.no||'')));
     // Three genuinely different GT silhouettes: the Z's long bonnet/short deck,
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isHonda ? [
@@ -2253,7 +2255,8 @@
       "64":[[.62,2.14,.18,.72,car.accent,-.38,-.12],[.70,2.04,.07,.18,car.secondary,-.08,.16],[.84,1.94,.05,.25,car.tertiary,.38,.30]],
       "100":[[.60,2.16,.22,.68,car.accent,-.36,-.10],[.68,2.06,.08,.20,car.secondary,-.06,.16],[.82,1.96,.06,.27,car.tertiary,.40,.30]]
     };
-    for(const p of (layouts[no]||[]))top(...p);
+    if(!hasImageLivery){
+      for(const p of (layouts[no]||[]))top(...p);
     const flankColors={
       "1":[car.secondary,car.accent],"3":[car.secondary,car.color],"8":[car.secondary,car.color],
       "12":[car.secondary,car.accent],"14":[car.secondary,car.accent],"16":[car.accent,car.tertiary],
@@ -2412,7 +2415,7 @@
       boxData(data,[side*1.16,1.10,-2.18],[.075,.48,.24],car.accent);
     }
     // Hood and roof highlights make the team accent visible from chase camera distance.
-    boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);
+    if(!hasImageLivery)boxData(data,[0,.795,.92],[.16,.025,.95],car.accent);
     // 2025 PHOTO-REFERENCED AERO & LIVERY PACKAGE
     // The official 2025 grid photos show deeper side undercuts, multi-plane canards,
     // wide splitter fences, larger sponsor marks and tall wing endplates. Build these
@@ -2424,10 +2427,12 @@
     const tireMark=car.tireCode==='YH'?'YOKOHAMA':car.tireCode==='DL'?'DUNLOP':'BRIDGESTONE';
     for(const side of [-1,1]){
       // A broad lower contrast band ties the door, sill and rear quarter together.
-      pushQuad(data,[side*.985,.43,-1.88],[side*.985,.43,.98],
-        [side*.985,.59,.82],[side*.985,.59,-1.72],parseHex(car.secondary||'#20262d'));
-      pushQuad(data,[side*.994,.405,-1.74],[side*.994,.425,.96],
-        [side*.994,.475,.88],[side*.994,.455,-1.62],parseHex(car.accent));
+      if(!hasImageLivery){
+        pushQuad(data,[side*.985,.43,-1.88],[side*.985,.43,.98],
+          [side*.985,.59,.82],[side*.985,.59,-1.72],parseHex(car.secondary||'#20262d'));
+        pushQuad(data,[side*.994,.405,-1.74],[side*.994,.425,.96],
+          [side*.994,.475,.88],[side*.994,.455,-1.62],parseHex(car.accent));
+      }
       // Layered carbon side skirt with a narrow painted highlight and a stepped kick-up.
       boxData(data,[side*1.005,.205,-.12],[.13,.13,2.82],decalDark);
       boxData(data,[side*1.055,.155,-.12],[.045,.025,2.58],car.accent);
@@ -2623,7 +2628,9 @@
     if(!hasImageLivery)rearFaceText(0,.60,tailFace-.175,manufacturerMark,.036,decalLight,1.0);
     if(!hasImageLivery)vehicleTopText(data,0,(isHonda?1.48:isNissan?1.31:1.20)+.057,-2.25,
       String(car.logo||''),.030,car.logoColor||primaryInk,1.18);
-    let sideLivery=null,hoodLivery=null,roofLivery=null;
+    
+    }
+    let sideLivery=null,hoodLivery=null,roofLivery=null,deckLivery=null;
     if(hasImageLivery){
       const rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS,yMin=.475,yMax=.765,zMin=-1.82,zMax=1.82;
       sideLivery=[-1,1].map(side=>{
@@ -2675,10 +2682,11 @@
         return first;
       };
       roofLivery=topSurface(canopyProfileAt,.43,-.55);
+      if(isNissan)deckLivery=topSurface(bodyProfileAt,-.62,-2.08);
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
     const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery};carBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,sideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
     if(!car)throw new Error('書き出す車両が選択されていません');
@@ -3265,13 +3273,18 @@
   }
 
   function ensureLiveryTexture(car){
-    const no=String(car?.no||'');
-    if(!SUPRA_LIVERY_NUMBERS.has(no)||!gl||gl.isContextLost?.())return null;
-    let state=liveryTextures.get(no);
+    const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
+      model=String(car?.model||'').toLowerCase();
+    const isSupra=SUPRA_LIVERY_NUMBERS.has(no)&&(maker==='toyota'||model.includes('supra'));
+    const isNissan=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
+    if((!isSupra&&!isNissan)||!gl||gl.isContextLost?.())return null;
+    const cacheKey=isNissan?'nissan-z-2025-atlas':'supra-'+no;
+    const asset=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
+    let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
       state={texture:null,loading:true,image:new Image()};
-      liveryTextures.set(no,state);
+      liveryTextures.set(cacheKey,state);
       state.image.onload=()=>{
         state.loading=false;
         if(!gl||gl.isContextLost?.())return;
@@ -3280,8 +3293,6 @@
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          // Mipmaps reduce distant shimmer; anisotropic filtering preserves sponsor lettering
-          // when the long side panel is viewed at a shallow angle.
           gl.generateMipmap(gl.TEXTURE_2D);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -3295,10 +3306,10 @@
             gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,maxAniso));
           }
           state.texture=texture;
-        }catch(error){console.warn('Supra livery texture failed:',no,error);liveryTextures.delete(no);}
+        }catch(error){console.warn('Vehicle livery texture failed:',cacheKey,error);liveryTextures.delete(cacheKey);}
       };
-      state.image.onerror=()=>{state.loading=false;console.warn('Supra livery image could not load:',no);};
-      state.image.src='/assets/liveries/supra-'+no+'.svg';
+      state.image.onerror=()=>{state.loading=false;console.warn('Vehicle livery image could not load:',asset);};
+      state.image.src=asset;
     }
     return state.texture;
   }
@@ -3339,17 +3350,14 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
-    // Flat image panels retain their source aspect ratio and are layered over
-    // the sculpted base shell; no texture coordinates are bent or stretched.
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
-    const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
-      roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
     const mesh=getCarBuffer(car);
+    const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
+      model=String(car?.model||'').toLowerCase();
+    const isNissanAtlas=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
     if(mesh.atlasBuffer){
-      // The atlas triangles are coincident with the body shell by construction:
-      // no free-standing decal planes, no guessed offsets and no panel clipping.
       gl.bindBuffer(gl.ARRAY_BUFFER,mesh.atlasBuffer);
       gl.enableVertexAttribArray(liveryLoc.position);
       gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
@@ -3357,14 +3365,32 @@
       gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
       gl.drawArrays(gl.TRIANGLES,0,mesh.atlasCount);
     }else if(mesh.sideLivery){
-      drawLiverySide(mesh.sideLivery[0],sideUV,true);
-      drawLiverySide(mesh.sideLivery[1],sideUV,false);
-      drawLiverySide(mesh.hoodLivery,hoodUV,false,9,25);
-      drawLiverySide(mesh.roofLivery,roofUV,false,9,25);
-    }
-    if(!mesh.atlasBuffer){
-      drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);
-      drawLiveryPanel([[.62,.69,-2.422],[-.62,.69,-2.422],[-.62,.34,-2.422],[.62,.34,-2.422]],rearUV);
+      if(isNissanAtlas){
+        const teamX=(no==='12'||no==='24')?600:0;
+        const teamY=(no==='23'||no==='24')?448:0;
+        const crop=(x0,y0,x1,y1)=>[
+          (teamX+x0)/1200,1-(teamY+y1)/896,
+          (teamX+x1)/1200,1-(teamY+y0)/896
+        ];
+        drawLiverySide(mesh.sideLivery[0],crop(14,7,586,108),true);
+        drawLiverySide(mesh.sideLivery[1],crop(14,114,586,221),false);
+        drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,9,25);
+        drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,9,25);
+        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,9,25);
+        drawLiveryPanel([[-.50,.66,2.462],[.50,.66,2.462],[.50,.39,2.462],[-.50,.39,2.462]],crop(15,378,245,440));
+        drawLiveryPanel([[.62,.64,-2.422],[-.62,.64,-2.422],[-.62,.40,-2.422],[.62,.40,-2.422]],crop(263,378,585,440));
+      }else{
+        const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
+          roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
+        drawLiverySide(mesh.sideLivery[0],sideUV,true);
+        drawLiverySide(mesh.sideLivery[1],sideUV,false);
+        drawLiverySide(mesh.hoodLivery,hoodUV,false,9,25);
+        drawLiverySide(mesh.roofLivery,roofUV,false,9,25);
+        if(!mesh.atlasBuffer){
+          drawLiveryPanel([[-.50,.69,2.462],[.50,.69,2.462],[.50,.34,2.462],[-.50,.34,2.462]],frontUV);
+          drawLiveryPanel([[.62,.69,-2.422],[-.62,.69,-2.422],[-.62,.34,-2.422],[.62,.34,-2.422]],rearUV);
+        }
+      }
     }
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);

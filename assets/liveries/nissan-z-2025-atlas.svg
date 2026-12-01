@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="896" viewBox="0 0 1200 896">
+<defs><linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+<rect width="1200" height="896" fill="#eceef0"/><g transform="translate(0 0)"><rect x="0" y="0" width="600" height="448" fill="#111317"/><g><path d="M12 11 L588 11 L588 102 L12 102Z" fill="#d71928"/><path d="M12 9 L130 9 L254 106 L166 106 Z" fill="#111317"/><path d="M12 84 L190 34 L320 86 L470 24 L588 82 L588 106 L12 106Z" fill="#111317"/><path d="M24 67 L166 32 L224 42 L92 93Z" fill="#07846f"/><path d="M395 13 L492 11 L588 68 L530 80Z" fill="#ed1c2e"/><path d="M84 20 L430 14 L560 48 L460 97 L80 90 Z" fill="#f5f2eb"/>
+   <path d="M12 13 L588 13 L588 19 L12 19Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="69" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#0b5b57" stroke="#f5f2eb" stroke-width="1.4" paint-order="stroke">Niterra</text>
+   <text x="334" y="93" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#0b5b57">NDDP</text>
+   <rect x="30" y="24" width="72" height="66" rx="5" fill="#fff" stroke="#111317" stroke-width="5"/><text x="66" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="50" font-weight="900" fill="#101318">3</text>
+   <rect x="510" y="24" width="66" height="66" rx="5" fill="#fff" stroke="#111317" stroke-width="5"/><text x="543" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="900" fill="#101318">3</text>
+  </g><g><path d="M12 119 L588 119 L588 216 L12 216Z" fill="#d71928"/><path d="M12 117 L130 117 L254 220 L166 220 Z" fill="#111317"/><path d="M12 192 L190 142 L320 194 L470 132 L588 190 L588 220 L12 220Z" fill="#111317"/><path d="M24 175 L166 140 L224 150 L92 201Z" fill="#07846f"/><path d="M395 121 L492 119 L588 176 L530 188Z" fill="#ed1c2e"/><path d="M84 128 L430 122 L560 156 L460 205 L80 198 Z" fill="#f5f2eb"/>
+   <path d="M12 121 L588 121 L588 127 L12 127Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="180" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#0b5b57" stroke="#f5f2eb" stroke-width="1.4" paint-order="stroke">Niterra</text>
+   <text x="334" y="204" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#0b5b57">NDDP</text>
+   <rect x="30" y="132" width="72" height="66" rx="5" fill="#fff" stroke="#111317" stroke-width="5"/><text x="66" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="50" font-weight="900" fill="#101318">3</text>
+   <rect x="510" y="132" width="66" height="66" rx="5" fill="#fff" stroke="#111317" stroke-width="5"/><text x="543" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="48" font-weight="900" fill="#101318">3</text>
+  </g><path d="M8 225H592" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></g><g transform="translate(15 232)">
+ <path d="M4 10 L224 5 L220 137 L10 137Z" fill="#d71928"/>
+ <path d="M4 10 L68 8 L148 137 L78 137Z" fill="#111317"/>
+ <path d="M224 6 L176 6 L106 137 L158 137Z" fill="#07846f"/>
+ <path d="M15 112 L85 30 L127 30 L65 137Z" fill="#f5f2eb" opacity=".88"/>
+ <path d="M18 12 L204 12 L188 26 L28 28Z" fill="#fff" opacity=".16"/>
+ <text x="116" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-style="italic" font-weight="900" fill="#f5f2eb" stroke="#111317" stroke-width="1.2" paint-order="stroke">Niterra</text>
+ <text x="116" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" fill="#f5f2eb">MOTUL</text>
+ <rect x="14" y="30" width="50" height="62" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="39" y="77.74000000000001" font-family="Arial,sans-serif" font-size="62" font-weight="900" text-anchor="middle" fill="#101318">3</text>
+ </g><g transform="translate(270 232)">
+ <path d="M4 8 L150 8 L150 138 L4 138Z" fill="#d71928"/>
+ <path d="M4 8 L52 8 L118 138 L70 138Z" fill="#f5f2eb"/>
+ <path d="M150 8 L112 8 L54 138 L100 138Z" fill="#111317"/>
+ <path d="M15 18 L140 18 L110 42 L28 42Z" fill="#07846f"/>
+ <rect x="49" y="40" width="56" height="66" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="77" y="90.82" font-family="Arial,sans-serif" font-size="62" font-weight="900" text-anchor="middle" fill="#101318">3</text>
+ </g><g transform="translate(436 232)">
+ <path d="M3 8 L146 8 L146 138 L3 138Z" fill="#d71928"/>
+ <path d="M3 8 L36 8 L96 138 L42 138Z" fill="#111317"/>
+ <path d="M146 8 L110 8 L68 138 L110 138Z" fill="#07846f"/>
+ <rect x="49" y="38" width="58" height="70" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="78" y="91.9" font-family="Arial,sans-serif" font-size="62" font-weight="900" text-anchor="middle" fill="#101318">3</text>
+ <text x="73" y="124" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#f5f2eb">NITERRA</text>
+ </g><g transform="translate(15 378)">
+ <path d="M0 5 L228 5 L228 61 L0 61Z" fill="#111317"/>
+ <path d="M0 5 L68 5 L112 61 L45 61Z" fill="#d71928"/>
+ <path d="M228 5 L170 5 L134 61 L188 61Z" fill="#07846f"/>
+ <path d="M25 40 L205 40 L205 47 L25 47Z" fill="#f5f2eb"/>
+ <text x="115" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#f5f2eb">NISMO</text>
+ <rect x="88" y="8" width="48" height="42" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="112" y="40.34" font-family="Arial,sans-serif" font-size="62" font-weight="900" text-anchor="middle" fill="#101318">3</text>
+ </g><g transform="translate(263 378)">
+ <path d="M0 5 L322 5 L322 61 L0 61Z" fill="#111317"/>
+ <path d="M0 5 L88 5 L136 61 L48 61Z" fill="#d71928"/>
+ <path d="M322 5 L246 5 L212 61 L278 61Z" fill="#07846f"/>
+ <path d="M22 42 L298 42 L298 49 L22 49Z" fill="#f5f2eb"/>
+ <text x="160" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-style="italic" font-weight="900" fill="#f5f2eb">MOTUL</text>
+ </g><g transform="translate(600 0)"><rect x="0" y="0" width="600" height="448" fill="#0c1a30"/><g><path d="M12 11 L588 11 L588 102 L12 102Z" fill="#0752b3"/><path d="M12 8 L118 8 L242 106 L166 106Z" fill="#f6f5ef"/><path d="M12 81 L156 26 L242 58 L382 13 L588 76 L588 106 L12 106Z" fill="#0c1a30"/><path d="M18 92 L176 36 L210 49 L78 104Z" fill="#ee7b27"/><path d="M438 11 L588 36 L588 64 L484 40Z" fill="#ee7b27"/><path d="M370 15 L500 17 L420 38 L300 30Z" fill="#f6f5ef"/><path d="M66 24 L432 11 L566 44 L486 97 L72 89 Z" fill="#0c1a30" opacity=".42"/>
+   <path d="M12 13 L588 13 L588 19 L12 19Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="69" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#0c1a30" stroke-width="1.4" paint-order="stroke">IMPUL</text>
+   <text x="334" y="93" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">TRS  /  SDG</text>
+   <rect x="30" y="24" width="72" height="66" rx="5" fill="#fff" stroke="#0c1a30" stroke-width="5"/><text x="66" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">12</text>
+   <rect x="510" y="24" width="66" height="66" rx="5" fill="#fff" stroke="#0c1a30" stroke-width="5"/><text x="543" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">12</text>
+  </g><g><path d="M12 119 L588 119 L588 216 L12 216Z" fill="#0752b3"/><path d="M12 116 L118 116 L242 220 L166 220Z" fill="#f6f5ef"/><path d="M12 189 L156 134 L242 166 L382 121 L588 184 L588 220 L12 220Z" fill="#0c1a30"/><path d="M18 200 L176 144 L210 157 L78 212Z" fill="#ee7b27"/><path d="M438 119 L588 144 L588 172 L484 148Z" fill="#ee7b27"/><path d="M370 123 L500 125 L420 146 L300 138Z" fill="#f6f5ef"/><path d="M66 132 L432 119 L566 152 L486 205 L72 197 Z" fill="#0c1a30" opacity=".42"/>
+   <path d="M12 121 L588 121 L588 127 L12 127Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="180" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#0c1a30" stroke-width="1.4" paint-order="stroke">IMPUL</text>
+   <text x="334" y="204" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">TRS  /  SDG</text>
+   <rect x="30" y="132" width="72" height="66" rx="5" fill="#fff" stroke="#0c1a30" stroke-width="5"/><text x="66" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">12</text>
+   <rect x="510" y="132" width="66" height="66" rx="5" fill="#fff" stroke="#0c1a30" stroke-width="5"/><text x="543" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">12</text>
+  </g><path d="M8 225H592" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></g><g transform="translate(615 232)">
+ <path d="M4 10 L224 5 L220 137 L10 137Z" fill="#0752b3"/>
+ <path d="M4 10 L68 8 L148 137 L78 137Z" fill="#0c1a30"/>
+ <path d="M224 6 L176 6 L106 137 L158 137Z" fill="#ee7b27"/>
+ <path d="M15 112 L85 30 L127 30 L65 137Z" fill="#f6f5ef" opacity=".88"/>
+ <path d="M18 12 L204 12 L188 26 L28 28Z" fill="#fff" opacity=".16"/>
+ <text x="116" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-style="italic" font-weight="900" fill="#f6f5ef" stroke="#0c1a30" stroke-width="1.2" paint-order="stroke">IMPUL</text>
+ <text x="116" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" fill="#f6f5ef">SDG  /  TRS</text>
+ <rect x="14" y="30" width="50" height="62" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="39" y="77.74000000000001" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">12</text>
+ </g><g transform="translate(870 232)">
+ <path d="M4 8 L150 8 L150 138 L4 138Z" fill="#0752b3"/>
+ <path d="M4 8 L52 8 L118 138 L70 138Z" fill="#f6f5ef"/>
+ <path d="M150 8 L112 8 L54 138 L100 138Z" fill="#0c1a30"/>
+ <path d="M15 18 L140 18 L110 42 L28 42Z" fill="#ee7b27"/>
+ <rect x="49" y="40" width="56" height="66" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="77" y="90.82" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">12</text>
+ </g><g transform="translate(1036 232)">
+ <path d="M3 8 L146 8 L146 138 L3 138Z" fill="#0752b3"/>
+ <path d="M3 8 L36 8 L96 138 L42 138Z" fill="#0c1a30"/>
+ <path d="M146 8 L110 8 L68 138 L110 138Z" fill="#ee7b27"/>
+ <rect x="49" y="38" width="58" height="70" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="78" y="91.9" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">12</text>
+ <text x="73" y="124" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#f6f5ef">IMPUL</text>
+ </g><g transform="translate(615 378)">
+ <path d="M0 5 L228 5 L228 61 L0 61Z" fill="#0c1a30"/>
+ <path d="M0 5 L68 5 L112 61 L45 61Z" fill="#0752b3"/>
+ <path d="M228 5 L170 5 L134 61 L188 61Z" fill="#ee7b27"/>
+ <path d="M25 40 L205 40 L205 47 L25 47Z" fill="#f6f5ef"/>
+ <text x="115" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#f6f5ef">IMPUL</text>
+ <rect x="88" y="8" width="48" height="42" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="112" y="40.34" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">12</text>
+ </g><g transform="translate(863 378)">
+ <path d="M0 5 L322 5 L322 61 L0 61Z" fill="#0c1a30"/>
+ <path d="M0 5 L88 5 L136 61 L48 61Z" fill="#0752b3"/>
+ <path d="M322 5 L246 5 L212 61 L278 61Z" fill="#ee7b27"/>
+ <path d="M22 42 L298 42 L298 49 L22 49Z" fill="#f6f5ef"/>
+ <text x="160" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-style="italic" font-weight="900" fill="#f6f5ef">TRS  IMPUL</text>
+ </g><g transform="translate(0 448)"><rect x="0" y="0" width="600" height="448" fill="#120e13"/><g><path d="M12 11 L588 11 L588 102 L12 102Z" fill="#8f0617"/><path d="M12 10 L152 10 L284 106 L174 106Z" fill="#120e13"/><path d="M12 72 L186 24 L300 66 L456 14 L588 66 L588 106 L12 106Z" fill="#090b10"/><path d="M16 41 L148 16 L236 57 L120 99Z" fill="#ed172b"/><path d="M390 15 L520 14 L588 60 L486 76Z" fill="#d71928"/><path d="M24 93 L188 50 L218 65 L84 108Z" fill="#f4f1ec"/><path d="M84 20 L430 14 L560 48 L460 97 L80 90 Z" fill="#f4f1ec"/>
+   <path d="M12 13 L588 13 L588 19 L12 19Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="69" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#f4f1ec" stroke-width="1.4" paint-order="stroke">MOTUL</text>
+   <text x="334" y="93" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">AUTECH</text>
+   <rect x="30" y="24" width="72" height="66" rx="5" fill="#fff" stroke="#120e13" stroke-width="5"/><text x="66" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">23</text>
+   <rect x="510" y="24" width="66" height="66" rx="5" fill="#fff" stroke="#120e13" stroke-width="5"/><text x="543" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">23</text>
+  </g><g><path d="M12 119 L588 119 L588 216 L12 216Z" fill="#8f0617"/><path d="M12 118 L152 118 L284 220 L174 220Z" fill="#120e13"/><path d="M12 180 L186 132 L300 174 L456 122 L588 174 L588 220 L12 220Z" fill="#090b10"/><path d="M16 149 L148 124 L236 165 L120 207Z" fill="#ed172b"/><path d="M390 123 L520 122 L588 168 L486 184Z" fill="#d71928"/><path d="M24 201 L188 158 L218 173 L84 216Z" fill="#f4f1ec"/><path d="M84 128 L430 122 L560 156 L460 205 L80 198 Z" fill="#f4f1ec"/>
+   <path d="M12 121 L588 121 L588 127 L12 127Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="180" font-family="Arial,sans-serif" font-size="54" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#f4f1ec" stroke-width="1.4" paint-order="stroke">MOTUL</text>
+   <text x="334" y="204" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">AUTECH</text>
+   <rect x="30" y="132" width="72" height="66" rx="5" fill="#fff" stroke="#120e13" stroke-width="5"/><text x="66" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">23</text>
+   <rect x="510" y="132" width="66" height="66" rx="5" fill="#fff" stroke="#120e13" stroke-width="5"/><text x="543" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">23</text>
+  </g><path d="M8 225H592" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></g><g transform="translate(15 680)">
+ <path d="M4 10 L224 5 L220 137 L10 137Z" fill="#8f0617"/>
+ <path d="M4 10 L68 8 L148 137 L78 137Z" fill="#120e13"/>
+ <path d="M224 6 L176 6 L106 137 L158 137Z" fill="#ed172b"/>
+ <path d="M15 112 L85 30 L127 30 L65 137Z" fill="#f4f1ec" opacity=".88"/>
+ <path d="M18 12 L204 12 L188 26 L28 28Z" fill="#fff" opacity=".16"/>
+ <text x="116" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-style="italic" font-weight="900" fill="#f4f1ec" stroke="#120e13" stroke-width="1.2" paint-order="stroke">MOTUL</text>
+ <text x="116" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" fill="#f4f1ec">AUTECH</text>
+ <rect x="14" y="30" width="50" height="62" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="39" y="77.74000000000001" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">23</text>
+ </g><g transform="translate(270 680)">
+ <path d="M4 8 L150 8 L150 138 L4 138Z" fill="#8f0617"/>
+ <path d="M4 8 L52 8 L118 138 L70 138Z" fill="#f4f1ec"/>
+ <path d="M150 8 L112 8 L54 138 L100 138Z" fill="#120e13"/>
+ <path d="M15 18 L140 18 L110 42 L28 42Z" fill="#ed172b"/>
+ <rect x="49" y="40" width="56" height="66" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="77" y="90.82" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">23</text>
+ </g><g transform="translate(436 680)">
+ <path d="M3 8 L146 8 L146 138 L3 138Z" fill="#8f0617"/>
+ <path d="M3 8 L36 8 L96 138 L42 138Z" fill="#120e13"/>
+ <path d="M146 8 L110 8 L68 138 L110 138Z" fill="#ed172b"/>
+ <rect x="49" y="38" width="58" height="70" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="78" y="91.9" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">23</text>
+ <text x="73" y="124" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#f4f1ec">MOTUL</text>
+ </g><g transform="translate(15 826)">
+ <path d="M0 5 L228 5 L228 61 L0 61Z" fill="#120e13"/>
+ <path d="M0 5 L68 5 L112 61 L45 61Z" fill="#8f0617"/>
+ <path d="M228 5 L170 5 L134 61 L188 61Z" fill="#ed172b"/>
+ <path d="M25 40 L205 40 L205 47 L25 47Z" fill="#f4f1ec"/>
+ <text x="115" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="27" font-style="italic" font-weight="900" fill="#f4f1ec">MOTUL</text>
+ <rect x="88" y="8" width="48" height="42" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="112" y="40.34" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">23</text>
+ </g><g transform="translate(263 826)">
+ <path d="M0 5 L322 5 L322 61 L0 61Z" fill="#120e13"/>
+ <path d="M0 5 L88 5 L136 61 L48 61Z" fill="#8f0617"/>
+ <path d="M322 5 L246 5 L212 61 L278 61Z" fill="#ed172b"/>
+ <path d="M22 42 L298 42 L298 49 L22 49Z" fill="#f4f1ec"/>
+ <text x="160" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-style="italic" font-weight="900" fill="#f4f1ec">MOTUL AUTECH</text>
+ </g><g transform="translate(600 448)"><rect x="0" y="0" width="600" height="448" fill="#081a3a"/><g><path d="M12 11 L588 11 L588 102 L12 102Z" fill="#073a8a"/><path d="M12 11 L126 11 L266 106 L166 106Z" fill="#f6f5ef"/><path d="M12 76 L182 22 L306 62 L462 14 L588 76 L588 106 L12 106Z" fill="#081a3a"/><path d="M22 28 L150 14 L248 49 L98 88Z" fill="#e33443"/><path d="M382 14 L510 14 L588 54 L512 68Z" fill="#f6f5ef"/><path d="M18 97 L158 56 L188 74 L76 111Z" fill="#e33443"/><path d="M66 24 L432 11 L566 44 L486 97 L72 89 Z" fill="#081a3a" opacity=".42"/>
+   <path d="M12 13 L588 13 L588 19 L12 19Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="69" font-family="Arial,sans-serif" font-size="46" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#081a3a" stroke-width="1.4" paint-order="stroke">REALIZE</text>
+   <text x="334" y="93" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">REALIZE CORPORATION</text>
+   <rect x="30" y="24" width="72" height="66" rx="5" fill="#fff" stroke="#081a3a" stroke-width="5"/><text x="66" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">24</text>
+   <rect x="510" y="24" width="66" height="66" rx="5" fill="#fff" stroke="#081a3a" stroke-width="5"/><text x="543" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">24</text>
+  </g><g><path d="M12 119 L588 119 L588 216 L12 216Z" fill="#073a8a"/><path d="M12 119 L126 119 L266 220 L166 220Z" fill="#f6f5ef"/><path d="M12 184 L182 130 L306 170 L462 122 L588 184 L588 220 L12 220Z" fill="#081a3a"/><path d="M22 136 L150 122 L248 157 L98 196Z" fill="#e33443"/><path d="M382 122 L510 122 L588 162 L512 176Z" fill="#f6f5ef"/><path d="M18 205 L158 164 L188 182 L76 219Z" fill="#e33443"/><path d="M66 132 L432 119 L566 152 L486 205 L72 197 Z" fill="#081a3a" opacity=".42"/>
+   <path d="M12 121 L588 121 L588 127 L12 127Z" fill="#ffffff" opacity=".16"/>
+   <text x="334" y="180" font-family="Arial,sans-serif" font-size="46" font-style="italic" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#081a3a" stroke-width="1.4" paint-order="stroke">REALIZE</text>
+   <text x="334" y="204" font-family="Arial,sans-serif" font-size="18" font-weight="800" letter-spacing="3" text-anchor="middle" fill="#ffffff">REALIZE CORPORATION</text>
+   <rect x="30" y="132" width="72" height="66" rx="5" fill="#fff" stroke="#081a3a" stroke-width="5"/><text x="66" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="42" font-weight="900" fill="#101318">24</text>
+   <rect x="510" y="132" width="66" height="66" rx="5" fill="#fff" stroke="#081a3a" stroke-width="5"/><text x="543" y="182" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#101318">24</text>
+  </g><path d="M8 225H592" stroke="#fff" stroke-opacity=".22" stroke-width="2"/></g><g transform="translate(615 680)">
+ <path d="M4 10 L224 5 L220 137 L10 137Z" fill="#073a8a"/>
+ <path d="M4 10 L68 8 L148 137 L78 137Z" fill="#081a3a"/>
+ <path d="M224 6 L176 6 L106 137 L158 137Z" fill="#e33443"/>
+ <path d="M15 112 L85 30 L127 30 L65 137Z" fill="#f6f5ef" opacity=".88"/>
+ <path d="M18 12 L204 12 L188 26 L28 28Z" fill="#fff" opacity=".16"/>
+ <text x="116" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-style="italic" font-weight="900" fill="#f6f5ef" stroke="#081a3a" stroke-width="1.2" paint-order="stroke">REALIZE</text>
+ <text x="116" y="111" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" font-weight="900" fill="#f6f5ef">ADVAN</text>
+ <rect x="14" y="30" width="50" height="62" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="39" y="77.74000000000001" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">24</text>
+ </g><g transform="translate(870 680)">
+ <path d="M4 8 L150 8 L150 138 L4 138Z" fill="#073a8a"/>
+ <path d="M4 8 L52 8 L118 138 L70 138Z" fill="#f6f5ef"/>
+ <path d="M150 8 L112 8 L54 138 L100 138Z" fill="#081a3a"/>
+ <path d="M15 18 L140 18 L110 42 L28 42Z" fill="#e33443"/>
+ <rect x="49" y="40" width="56" height="66" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="77" y="90.82" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">24</text>
+ </g><g transform="translate(1036 680)">
+ <path d="M3 8 L146 8 L146 138 L3 138Z" fill="#073a8a"/>
+ <path d="M3 8 L36 8 L96 138 L42 138Z" fill="#081a3a"/>
+ <path d="M146 8 L110 8 L68 138 L110 138Z" fill="#e33443"/>
+ <rect x="49" y="38" width="58" height="70" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="78" y="91.9" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">24</text>
+ <text x="73" y="124" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="900" fill="#f6f5ef">REALIZE</text>
+ </g><g transform="translate(615 826)">
+ <path d="M0 5 L228 5 L228 61 L0 61Z" fill="#081a3a"/>
+ <path d="M0 5 L68 5 L112 61 L45 61Z" fill="#073a8a"/>
+ <path d="M228 5 L170 5 L134 61 L188 61Z" fill="#e33443"/>
+ <path d="M25 40 L205 40 L205 47 L25 47Z" fill="#f6f5ef"/>
+ <text x="115" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="22" font-style="italic" font-weight="900" fill="#f6f5ef">REALIZE</text>
+ <rect x="88" y="8" width="48" height="42" rx="7" fill="#fff" stroke="#121820" stroke-width="7"/><text x="112" y="40.34" font-family="Arial,sans-serif" font-size="52" font-weight="900" text-anchor="middle" fill="#101318">24</text>
+ </g><g transform="translate(863 826)">
+ <path d="M0 5 L322 5 L322 61 L0 61Z" fill="#081a3a"/>
+ <path d="M0 5 L88 5 L136 61 L48 61Z" fill="#073a8a"/>
+ <path d="M322 5 L246 5 L212 61 L278 61Z" fill="#e33443"/>
+ <path d="M22 42 L298 42 L298 49 L22 49Z" fill="#f6f5ef"/>
+ <text x="160" y="36" text-anchor="middle" font-family="Arial,sans-serif" font-size="25" font-style="italic" font-weight="900" fill="#f6f5ef">REALIZE</text>
+ </g><path d="M600 0V896M0 448H1200" stroke="#d0d4d8" stroke-width="2" fill="none"/></svg>

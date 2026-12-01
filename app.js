@@ -237,7 +237,7 @@ function updatePlayer(dt){
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
     // Asphalt grips strongly; gravel lets the rear slide and needs more steering correction.
-    const lateralGrip=offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2;
+    const lateralGrip=(offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2)*(inp.hand?.48:1);
     lateral*=Math.exp(-lateralGrip*dt);
     p.vx=sn*forward+cs*lateral;
     p.vz=cs*forward-sn*lateral;

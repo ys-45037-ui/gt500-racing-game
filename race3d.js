@@ -4240,8 +4240,13 @@
       const peerZ=peerHasPosition?peer.z:peerSample.pos[2]-peerSample.tangent[0]*(Number(peer.lane)||0);
       if(!vehicleVisible(peerX,peerZ))continue;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
-      if(peerHasPosition)drawVehicleWorld(car,peer.x,projectPosition(peer.x,peer.z,peer.progress).y+(currentCourse.id==='motegi'?.85:.48)+.03,peer.z,Number.isFinite(peer.headingWorld)?peer.headingWorld:peerSample.yaw,0,spin,0);
+      const roadLift=currentCourse.id==='motegi'?.85:.48;
+      const peerY=peerHasPosition?projectPosition(peer.x,peer.z,peer.progress).y+roadLift+.03:peerSample.pos[1]+roadLift+.03;
+      const peerYaw=peerHasPosition&&Number.isFinite(peer.headingWorld)?peer.headingWorld:peerSample.yaw+(Number(peer.heading)||0);
+      if(peerHasPosition)drawVehicleWorld(car,peer.x,peerY,peer.z,peerYaw,0,spin,0);
       else drawVehicleAtSample(car,peerSample,Number(peer.lane)||0,0,Number(peer.heading)||0,spin,0);
+      // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
+      if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;

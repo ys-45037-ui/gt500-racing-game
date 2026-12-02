@@ -1799,7 +1799,8 @@
   }
   function drawHeadlightGlow(car,position,yaw){
     const mesh=getHeadlightGlowBuffer(car);
-    if(!mesh||!particleProgram||!particleLoc)return;
+    if(!mesh||!particleProgram||!particleLoc
+      ||particleLoc.position===undefined||particleLoc.uv===undefined||particleLoc.color===undefined)return;
     gl.useProgram(particleProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
     const stride=36;
@@ -2575,7 +2576,8 @@
   function getVehicleModelStatus(){
     return ['honda','toyota','nissan'].map(maker=>{
       const model=importedVehicleModels.get(maker)||importedVehicleMeshes.get(maker);
-      return {maker,loaded:!!model,uploaded:importedVehicleMeshes.has(maker),fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
+      const uploaded=!!importedVehicleMeshes.get(maker)?.glbVehicle;
+      return {maker,loaded:!!model,uploaded,fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
     });
   }
   function getImportedVehicleMesh(car){return importedVehicleMeshes.get(vehicleMakerKey(car))||null;}
@@ -3707,36 +3709,21 @@
     return {vertexCount,byteLength,filename:anchor.download};
   }
   async function prepareCars(list=window.GT500Cars||[],driverCar=null){
-    if(!gl||gl.isContextLost?.())return false;
+    if(!gl||gl.isContextLost?.())throw new Error('標準車体をGPUへ登録できません。WebGLの初期化を確認してください。');
     await restoreVehicleModels();
     const cars=Array.isArray(list)?list.filter(Boolean):[];
-    if(cars.length){
-      // Prewarm every distinct rim finish (including the WedsSport yellow wheel set)
-      // before the countdown so the first visible pass never allocates a new wheel mesh.
-      for(const car of cars)getWheelBuffer(car);
-      getBrakeLightBuffer(cars[0]);
+    const requiredMakers=['honda','toyota','nissan'];
+    const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
+    if(missing.length){
+      const labels={honda:'Honda Civic GLB',toyota:'Toyota Supra GLB',nissan:'Nissan Z GLB'};
+      throw new Error('本物の標準車体GLBが未登録です：'+missing.map(maker=>labels[maker]).join('・')+'。画面上部の「2025 GT500 標準車体モデル」から3ファイルすべてを登録してください。');
     }
-    if(driverCar){
-      getCockpitBuffer(driverCar);
-      getSteeringWheelBuffer(driverCar);
+    for(const car of cars){
+      if(!getImportedVehicleMesh(car))throw new Error('No.'+(car?.no||'?')+' の標準GLB車体が見つかりません。メーカー別の3Dモデル登録を確認してください。');
+      getWheelBuffer(car);
     }
-    const pending=cars.filter(car=>{
-      const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');
-      return !carBuffers.has(key)&&!getImportedVehicleMesh(car);
-    });
-    if(!pending.length)return Promise.resolve(true);
-    return new Promise((resolve,reject)=>{
-      let index=0;
-      const prepareNext=()=>{
-        try{
-          if(gl.isContextLost?.())throw new Error('車両準備中にWebGLコンテキストが失われました');
-          getCarBuffer(pending[index++]);
-          if(index<pending.length)requestAnimationFrame(prepareNext);
-          else resolve(true);
-        }catch(error){reject(error);}
-      };
-      requestAnimationFrame(prepareNext);
-    });
+    if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
+    return true;
   }
   const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
   function clearGlErrors(){
@@ -4439,28 +4426,12 @@
     const baseY=y+extraHeight;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const imported=getImportedVehicleMesh(car);
-    if(imported){
-      drawImportedVehicleBody(imported,car,[x,baseY,z],yaw);
-      drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
-      return;
-    }
-    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
-    const mesh=getCarBuffer(car);
-    // Render the sculpted painted body volume first, then its undistorted image panels,
-    // then the separate glazing, lighting and aero support geometry.
-    if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
-      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));
-      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
-    }
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    drawCarLiveryDecals(car,[x,baseY,z],yaw);
-    if(detailed)drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
-    drawVehicleWheels(car,x,baseY,z,yaw,spin,steer,detailed);
-    if(detailed){drawBrakeCalipers(car,[x,baseY,z],yaw);drawHeadlightGlow(car,[x,baseY,z],yaw);}
+    if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
+    drawImportedVehicleBody(imported,car,[x,baseY,z],yaw);
+    // The chassis shell is 100% the supplied GLB. Only independently animated tyre
+    // assemblies are generated by the renderer.
+    drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
   }
-
   function applyLiveryTextureAnisotropy(texture){
     if(!gl||!texture||gl.isContextLost?.())return;
     const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
@@ -4524,6 +4495,7 @@
     return state.texture;
   }
   function uploadLiveryVertices(vertices,count){
+    if(!gl||!liveryBuffer||!liveryLoc||liveryLoc.position===undefined||liveryLoc.uv===undefined)return false;
     gl.bindBuffer(gl.ARRAY_BUFFER,liveryBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STREAM_DRAW);
     gl.enableVertexAttribArray(liveryLoc.position);
@@ -4554,7 +4526,8 @@
   }
   function drawCarLiveryDecals(car,position,yaw){
     const texture=ensureLiveryTexture(car);
-    if(!texture||!liveryProgram||!liveryBuffer)return;
+    if(!texture||!liveryProgram||!liveryBuffer||!liveryLoc
+      ||liveryLoc.position===undefined||liveryLoc.uv===undefined)return;
     gl.useProgram(liveryProgram);
     gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
     gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
@@ -4668,29 +4641,15 @@
     gl.useProgram(program);
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true){
+    if(!s||!s.pos||!s.tangent)throw new Error('車両の走行位置データが不正です');
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const imported=getImportedVehicleMesh(car);
-    if(imported){
-      drawImportedVehicleBody(imported,car,p,yaw);
-      drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
-      return;
-    }
-    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
-    const mesh=getCarBuffer(car);
-    if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
-      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));
-      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
-    }
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    drawCarLiveryDecals(car,p,yaw);
-    if(detail)drawSupraInteriorAndGlass(mesh,p,yaw);
-    drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer,detail);
-    if(detail){drawBrakeCalipers(car,p,yaw);drawHeadlightGlow(car,p,yaw);}
+    if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
+    drawImportedVehicleBody(imported,car,p,yaw);
+    drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
     drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
@@ -4865,6 +4824,10 @@
       smokeVertexCount=offset/9;smokeUploadAt=uploadNow;
     }
     if(!smokeVertexCount)return;
+    if(!particleProgram||!particleBuffer||!particleLoc
+      ||particleLoc.position===undefined||particleLoc.uv===undefined||particleLoc.color===undefined){
+      smokeVertexCount=0;return;
+    }
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.useProgram(particleProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER,particleBuffer);
@@ -5362,20 +5325,7 @@
         drawImportedVehicleBody(imported,car,position,yaw);
         drawImportedVehicleWheels(car,position,yaw,0,0,true);
       }else{
-        const mesh=getCarBuffer(car);
-        if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
-          bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
-          gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
-          gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
-        }
-        bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-        gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
-        gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-        drawCarLiveryDecals(car,[0,baseY,0],yaw);
-        drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
-        drawVehicleWheels(car,0,baseY,0,yaw,0,0);
-        drawBrakeCalipers(car,[0,baseY,0],yaw);
-        drawHeadlightGlow(car,[0,baseY,0],yaw);
+        // No simplified replacement body: the setup panel shows which native GLBs remain to be imported.
       }
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);

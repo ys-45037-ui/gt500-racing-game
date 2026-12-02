@@ -112,7 +112,7 @@
         *smoothstep(0.92,1.08,vLocalPosition.y)
         *(1.0-smoothstep(1.36,1.52,vLocalPosition.y))
         *smoothstep(0.42,0.72,abs(localNormal.y));
-      float carbonMask=importedDetail*clamp(max(max(frontSplitterMask,rearDiffuserMask),
+      float aeroCarbonMask=importedDetail*clamp(max(max(frontSplitterMask,rearDiffuserMask),
         max(sideSkirtMask,rearWingMask)),0.0,1.0);
       float headCenterX=uVehicleLiveryType<1.5?0.70:0.73;
       float headCenterY=uVehicleLiveryType<1.5?0.77:(uVehicleLiveryType<2.5?0.74:0.72);
@@ -146,7 +146,7 @@
       paintColor.rgb=mix(paintColor.rgb,uGlbBaseColor.rgb,uGlbPaint*paintColor.a);
       // Glass and exposed composite aero are separate surface finishes, not body paint.
       paintColor.rgb=mix(paintColor.rgb,vec3(0.012,0.038,0.052),importedGlassMask*0.94);
-      paintColor.rgb=mix(paintColor.rgb,vec3(0.018,0.023,0.029),carbonMask*0.97);
+      paintColor.rgb=mix(paintColor.rgb,vec3(0.018,0.023,0.029),aeroCarbonMask*0.97);
       paintColor.a=mix(paintColor.a,1.0,uGlbPaint);
       if(uVehicleLiveryEnabled>0.5&&uGlbPaint>0.5&&vColor.a>0.5){
         vec2 decalUv=vec2(0.0); float decalWeight=0.0;
@@ -192,7 +192,7 @@
         // Keep the team wrap on painted panels only: glass, carbon aero and lamp lenses
         // retain their own materials instead of receiving a stretched strip of team artwork.
         decalWeight*=1.0-importedGlassMask;
-        decalWeight*=1.0-carbonMask*0.98;
+        decalWeight*=1.0-aeroCarbonMask*0.98;
         decalWeight*=1.0-headlampSurface*0.96;
         decalWeight*=1.0-taillampSurface*0.96;
         vec4 decal=texture2D(uVehicleLivery,decalUv);
@@ -233,13 +233,14 @@
       float metalSurface=neutralSurface*smoothstep(0.42,0.62,luminance)*(1.0-smoothstep(0.92,0.98,luminance));
       roughness=mix(roughness,0.13,glassLike*0.72);
       roughness=mix(roughness,0.105,importedGlassMask*0.96);
-      roughness=mix(roughness,0.48,carbonMask*0.82);
+      roughness=mix(roughness,0.48,aeroCarbonMask*0.82);
       roughness=mix(roughness,0.91,rubberMask);
       roughness=mix(roughness,0.34,metalSurface*0.70);
       roughness=mix(roughness,0.93,foliageMask*0.88);
       // Subtle directional carbon weave on low-gloss composite trim and aero surfaces.
       float carbonMask=neutralSurface*smoothstep(0.11,0.15,luminance)
         *(1.0-smoothstep(0.235,0.285,luminance))*(1.0-foliageMask)*(1.0-asphaltMask);
+      carbonMask=max(carbonMask,aeroCarbonMask*0.82);
       float carbonWeave=0.5;
       if(carbonMask>0.001){
         float weaveA=mod(floor(vWorldPosition.x*42.0)+floor(vWorldPosition.y*42.0),2.0);
@@ -2592,40 +2593,57 @@
   function importedLiveryConfig(car){
     const no=String(car?.no||''),maker=vehicleMakerKey(car);
     const zero=[0,0,0,0];let type=0,lower=zero,upper=zero,hood=zero,roof=zero,deck=zero,front=zero,rear=zero;
-    if(maker==='toyota'){
-      type=3;lower=rectFromSvg(12,24,1012,216,1024,1200);upper=lower;
+    if(maker==='toyota'&&SUPRA_LIVERY_NUMBERS.has(no)){
+      // Each Supra team has its own complete SVG, so the same panel layout is
+      // deliberately reused while the texture itself is selected by entry number.
+      type=3;
+      lower=rectFromSvg(12,24,1012,216,1024,1200);upper=lower;
       hood=rectFromSvg(20,270,660,568,1024,1200);
       roof=rectFromSvg(730,270,1004,568,1024,1200);
       deck=rectFromSvg(18,1016,1006,1192,1024,1200);
       front=rectFromSvg(20,630,480,984,1024,1200);
       rear=rectFromSvg(530,630,1004,984,1024,1200);
+    }else if(maker==='nissan'){
+      // The NISSAN atlas stores the side-band UVs in a single left-hand column.
+      // The bonnet/roof/deck/front/rear panels are in a separate 2x2 team grid.
+      const team={
+        '3': {panelX:0,panelY:0,upperY:1216,lowerY:1856},
+        '12':{panelX:600,panelY:0,upperY:1376,lowerY:2016},
+        '23':{panelX:0,panelY:448,upperY:1536,lowerY:2176},
+        '24':{panelX:600,panelY:448,upperY:1696,lowerY:2336}
+      }[no];
+      if(team){
+        type=1;
+        const sideX=0,panelX=team.panelX,panelY=team.panelY;
+        lower=rectFromSvg(sideX,team.lowerY,sideX+600,team.lowerY+160,1200,2496);
+        upper=rectFromSvg(sideX,team.upperY,sideX+600,team.upperY+160,1200,2496);
+        hood=rectFromSvg(panelX+15,panelY+232,panelX+245,panelY+375,1200,2496);
+        roof=rectFromSvg(panelX+270,panelY+232,panelX+424,panelY+375,1200,2496);
+        deck=rectFromSvg(panelX+436,panelY+232,panelX+586,panelY+375,1200,2496);
+        front=rectFromSvg(panelX+15,panelY+393,panelX+245,panelY+425,1200,2496);
+        rear=rectFromSvg(panelX+263,panelY+378,panelX+585,panelY+440,1200,2496);
+      }
+    }else if(maker==='honda'){
+      // All five Civic teams occupy explicit, non-overlapping 600x448 atlas cells.
+      const team={
+        '8': {x:0,y:0},
+        '16':{x:0,y:896},
+        '17':{x:600,y:0},
+        '64':{x:0,y:448},
+        '100':{x:600,y:448}
+      }[no];
+      if(team){
+        type=2;
+        const {x:teamX,y:teamY}=team;
+        lower=rectFromSvg(teamX,teamY,teamX+600,teamY+160,1200,1344);upper=lower;
+        hood=rectFromSvg(teamX+15,teamY+214,teamX+245,teamY+372,1200,1344);
+        roof=rectFromSvg(teamX+265,teamY+214,teamX+420,teamY+372,1200,1344);
+        deck=rectFromSvg(teamX+435,teamY+214,teamX+585,teamY+372,1200,1344);
+        front=rectFromSvg(teamX+15,teamY+382,teamX+245,teamY+432,1200,1344);
+        rear=rectFromSvg(teamX+263,teamY+382,teamX+585,teamY+432,1200,1344);
+      }
     }
-    if(maker==='nissan'){
-      type=1;
-      const teamX=(no==='12'||no==='24')?600:0;
-      const upperY=({'3':1216,'12':1376,'23':1536,'24':1696})[no]??1216;
-      const lowerY=({'3':1856,'12':2016,'23':2176,'24':2336})[no]??1856;
-      lower=rectFromSvg(teamX,lowerY,teamX+600,lowerY+160,1200,2496);
-      upper=rectFromSvg(teamX,upperY,teamX+600,upperY+160,1200,2496);
-      const teamY=(no==='23'||no==='24')?448:0;
-      hood=rectFromSvg(teamX+15,teamY+232,teamX+245,teamY+375,1200,2496);
-      roof=rectFromSvg(teamX+270,teamY+232,teamX+424,teamY+375,1200,2496);
-      deck=rectFromSvg(teamX+436,teamY+232,teamX+586,teamY+375,1200,2496);
-      front=rectFromSvg(teamX+15,teamY+393,teamX+245,teamY+425,1200,2496);
-      rear=rectFromSvg(teamX+263,teamY+378,teamX+585,teamY+440,1200,2496);
-    }
-    if(maker==='honda'){
-      type=2;
-      const teamX=(no==='17'||no==='100')?600:0;
-      const teamY=no==='16'?896:(no==='64'||no==='100')?448:0;
-      lower=rectFromSvg(teamX,teamY,teamX+600,teamY+160,1200,1344);upper=lower;
-      hood=rectFromSvg(teamX+15,teamY+214,teamX+245,teamY+372,1200,1344);
-      roof=rectFromSvg(teamX+265,teamY+214,teamX+420,teamY+372,1200,1344);
-      deck=rectFromSvg(teamX+435,teamY+214,teamX+585,teamY+372,1200,1344);
-      front=rectFromSvg(teamX+15,teamY+382,teamX+245,teamY+432,1200,1344);
-      rear=rectFromSvg(teamX+263,teamY+382,teamX+585,teamY+432,1200,1344);
-    }
-    return {type,lower,upper,hood,roof,deck,front,rear};
+    return {type,lower,upper,hood,roof,deck,front,rear,teamNo:no};
   }
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
@@ -4446,19 +4464,17 @@
     gl.bindTexture(gl.TEXTURE_2D,previous);
   }
   function ensureLiveryTexture(car){
-    const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
-      model=String(car?.model||'').toLowerCase();
-    const isSupra=SUPRA_LIVERY_NUMBERS.has(no)&&(maker==='toyota'||model.includes('supra'));
-    const isNissan=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
-    const isHonda=HONDA_CIVIC_LIVERY_NUMBERS.has(no)&&(maker==='honda'||model.includes('civic'));
+    const no=String(car?.no||''),maker=vehicleMakerKey(car);
+    const isSupra=maker==='toyota'&&SUPRA_LIVERY_NUMBERS.has(no);
+    const isNissan=maker==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(no);
+    const isHonda=maker==='honda'&&HONDA_CIVIC_LIVERY_NUMBERS.has(no);
     if((!isSupra&&!isNissan&&!isHonda)||!gl||gl.isContextLost?.())return null;
+    // Resolve every entry from its canonical 2025 team artwork. This prevents a
+    // missing per-entry liveryAsset field from silently leaving a car unwrapped.
     const cacheKey=isNissan?'nissan-z-2025-atlas':isHonda?'honda-civic-2025-atlas':'supra-'+no;
-    const assetPath=car.liveryAsset||(isNissan?'/assets/liveries/nissan-z-2025-atlas.svg'
-      :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`);
-    // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
-    const asset=isNissan?assetPath+'?v=nissan-sponsor-detail-20261202'
-      :isHonda?assetPath+'?v=honda-sponsor-detail-20261202'
-      :assetPath+'?v=supra-rear-deck-wrap-front-cleanup-20261202';
+    const assetPath=isNissan?'/assets/liveries/nissan-z-2025-atlas.svg'
+      :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`;
+    const asset=assetPath+'?v=team-curved-glb-wrap-20261202';
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
@@ -4469,12 +4485,10 @@
         if(!gl||gl.isContextLost?.())return;
         try{
           const texture=gl.createTexture();
+          if(!texture)throw new Error('チームラッピング用テクスチャを確保できません');
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          // WebGL 1 requires power-of-two dimensions for mipmapped textures.
-          // The Nissan and Honda artwork atlases are 1200 x 896 (NPOT); generating mipmaps
-          // makes it incomplete and causes the whole vehicle wrap to sample black.
           const imageWidth=state.image.naturalWidth||state.image.width;
           const imageHeight=state.image.naturalHeight||state.image.height;
           const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;

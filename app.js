@@ -943,20 +943,26 @@ function updateAI(dt){
         };
         const leftBlocked=laneBlocked(passLeft),rightBlocked=laneBlocked(passRight);
         let preferred=currentLane;
-        if(leftBlocked&&!rightBlocked)preferred=passRight;
+        // Keep the originally selected passing side while it remains clear.
+        // Re-scoring left/right on every physics tick can otherwise make the AI weave.
+        const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
+          ?clampLane(a.overtakeTargetLane):null;
+        if(committedLane!==null&&!laneBlocked(committedLane))preferred=committedLane;
+        else if(leftBlocked&&!rightBlocked)preferred=passRight;
         else if(!leftBlocked&&rightBlocked)preferred=passLeft;
         else if(!leftBlocked&&!rightBlocked){
           const leftScore=Math.abs(passLeft-currentLane),rightScore=Math.abs(passRight-currentLane);
           preferred=leftScore<=rightScore?passLeft:passRight;
         }
         a.overtakeTarget=nearest;
-        a.overtakeTargetLane=preferred;
-        a.laneTarget=preferred;
         if(!leftBlocked||!rightBlocked){
+          a.overtakeTargetLane=preferred;
+          a.laneTarget=preferred;
           passTarget=nearest;
           passInProgress=true;
         }else{
-          // Both passing corridors are occupied: hold a safe line until one opens.
+          // Both passing corridors are occupied: hold the current line until one opens.
+          a.laneTarget=currentLane;
           passTarget=null;
           passInProgress=false;
         }
@@ -980,8 +986,16 @@ function updateAI(dt){
         a.laneTarget=0;
       }
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
-      // Commit to a prompt, smooth lateral move as soon as an overtake is planned.
-      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(passInProgress?7.0:.72));
+      // Exponential lane easing is frame-rate independent; committed passes move briskly,
+      // while returning to the racing line is deliberately calmer.
+      const laneBefore=Number.isFinite(a.lane)?a.lane:0;
+      const laneResponse=passInProgress?4.0:1.75;
+      const laneAlpha=1-Math.exp(-laneResponse*dt);
+      a.lane=laneBefore+(a.laneTarget-laneBefore)*laneAlpha;
+      const laneRate=(a.lane-laneBefore)/Math.max(.001,dt);
+      const laneVelocityAlpha=1-Math.exp(-dt*9.0);
+      const previousLaneVelocity=Number.isFinite(a.laneVelocity)?a.laneVelocity:0;
+      a.laneVelocity=previousLaneVelocity+(laneRate-previousLaneVelocity)*laneVelocityAlpha;
       target=Math.max(26,Math.min(93,target));
       // Only wait behind a car while lateral clearance is insufficient.
       // Once 2.48 m of centre separation is reached, continue past instead of braking to a stop.
@@ -990,8 +1004,19 @@ function updateAI(dt){
         const passReady=passTarget===nearest&&Math.abs(a.lane-otherLane)>=2.48;
         if(!passReady)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
       }
-      a.braking=target<a.speed-1.2;
-      a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?4.0:1.35));
+      // Match the player's longitudinal acceleration and braking model. AI pace/difficulty
+      // changes the requested speed, never grants an artificial acceleration multiplier.
+      const speedBefore=Math.max(0,Number(a.speed)||0);
+      const referencePower=Math.max(.94,Math.min(1.06,Number(player?.car?.speed)||1));
+      const speedRatio=Math.min(1,speedBefore/93);
+      const engineAcceleration=11.2*referencePower*(1-.38*speedRatio);
+      const rollingDrag=.42+speedBefore*.0028;
+      a.braking=target<speedBefore-1.2;
+      const nextSpeed=target<speedBefore
+        ?Math.max(target,speedBefore-19.5*dt)
+        :Math.min(target,speedBefore+Math.max(0,engineAcceleration-rollingDrag)*dt);
+      a.speed=nextSpeed;
+      a.longitudinalAccel=dt>0?(nextSpeed-speedBefore)/dt:0;
       const old=a.progress;
       a.progress=(a.progress+a.speed*dt/length)%1;
       if(old>.90&&a.progress<.10)a.lap++;
@@ -1159,13 +1184,9 @@ function loop(now){
         if(!game.player.finish)updatePlayer(fixedDt);
         else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
         if(!game.finished){
-          // Keep the player's vehicle at 120 Hz; update the 14-car AI field at 60 Hz
-          // to cut repeated traffic/curvature work without reducing scene detail.
-          game.aiAccumulator=(game.aiAccumulator||0)+fixedDt;
-          if(game.aiAccumulator+1e-9>=1/60){
-            updateAI(1/60);
-            game.aiAccumulator=Math.max(0,game.aiAccumulator-1/60);
-          }
+          // Advance player and AI on the same 120 Hz fixed step. This removes the
+          // every-other-frame AI position hold that could look uneven on high-refresh displays.
+          updateAI(fixedDt);
         }
         game.physicsAccumulator-=fixedDt;
         steps++;

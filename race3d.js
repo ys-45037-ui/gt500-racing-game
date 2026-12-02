@@ -685,29 +685,39 @@
       bitmapText(data,[face[0],face[1]-.02,face[2]],p.forward,label,scale,fg,side);
     };
     const addSuzukaRaceOverpass=()=>{
-      const ranges=Array.isArray(course.bridgeRanges)?course.bridgeRanges:[];
-      if(ranges.length<2)return;
-      const ordered=ranges.slice().sort((a,b)=>(Number(a.meanY)||0)-(Number(b.meanY)||0));
-      const lowerRange=ordered[0],upperRange=ordered[ordered.length-1];
-      let crossing=null,best=Infinity;
-      for(let lowD=Number(lowerRange.start);lowD<=Number(lowerRange.end);lowD+=4){
-        const low=at(lowD,1,0);
-        for(let highD=Number(upperRange.start);highD<=Number(upperRange.end);highD+=4){
-          const high=at(highD,1,0),dx=high.road[0]-low.road[0],dz=high.road[2]-low.road[2],dist=dx*dx+dz*dz;
-          if(dist<best){best=dist;crossing={highD,low,high};}
-        }
-      }
-      if(!crossing||best>16)return;
-      const upperStart=Number(upperRange.start),upperEnd=Number(upperRange.end);
-      const upperForward=crossing.high.forward,lowerForward=crossing.low.forward;
+      const crossings=Array.isArray(course.gradeSeparatedCrossings)?course.gradeSeparatedCrossings:[];
+      if(!crossings.length)return;
+      // The source centreline intersects at the Degner exit and 130R approach.
+      // GSI elevations identify the West Straight/130R approach as the upper road.
+      const gradeCrossing=crossings.reduce((best,item)=>
+        !best||Number(item.verticalGap)>Number(best.verticalGap)?item:best,null);
+      const upperD=Number(gradeCrossing.upperDistance),lowerD=Number(gradeCrossing.lowerDistance);
+      if(!Number.isFinite(upperD)||!Number.isFinite(lowerD))return;
+      const upper=at(upperD,1,0),lower=at(lowerD,1,0);
+      const bridgeFlagRanges=Array.isArray(course.bridgeFlagRanges)?course.bridgeFlagRanges:[];
+      const upperRange=bridgeFlagRanges.find(range=>
+        upperD>=Number(range.start)-18&&upperD<=Number(range.end)+18
+      );
+      const upperStart=upperRange?Number(upperRange.start):upperD-70;
+      const upperEnd=upperRange?Number(upperRange.end):upperD+70;
+      if(!(upperEnd>upperStart))return;
+      const upperForward=upper.forward,lowerForward=lower.forward;
       const lowerRight=[lowerForward[1],-lowerForward[0]];
       const sinCross=Math.abs(upperForward[0]*lowerForward[1]-upperForward[1]*lowerForward[0]);
-      const lowerClearance=half+2.6,supportAlong=lowerClearance/Math.max(.45,sinCross),deckLift=.06;
+      const lowerClearance=half+4.0;
+      const supportAlong=lowerClearance/Math.max(.45,sinCross);
+      const deckLift=.06;
+      // Continuous reinforced deck follows the actual upper West Straight bridge span.
       for(let distance=upperStart;distance<upperEnd;distance+=8){
         const a=at(distance,1,0),b=at(Math.min(upperEnd,distance+8),1,0);
         const vx=b.road[0]-a.road[0],vz=b.road[2]-a.road[2],segLen=Math.hypot(vx,vz)||8;
         const forward=[vx/segLen,vz/segLen],right=[forward[1],-forward[0]];
-        const center=[(a.road[0]+b.road[0])*.5,(a.y+b.y)*.5+deckLift-.42,(a.road[2]+b.road[2])*.5];
+        const center=[
+          (a.road[0]+b.road[0])*.5,
+          (a.y+b.y)*.5+deckLift-.42,
+          (a.road[2]+b.road[2])*.5
+        ];
+        // Deck top stays just below the asphalt ribbon; rails and girders frame the span.
         orientedBox(data,center,[course.width+2.0,.78,segLen+.55],forward,'#68777d');
         for(const side of [-1,1]){
           const rail=[center[0]+right[0]*side*(half+.35),center[1]+.94,center[2]+right[1]*side*(half+.35)];
@@ -716,14 +726,21 @@
           orientedBox(data,girder,[.62,.64,segLen+.4],forward,'#48585f');
         }
       }
-      for(const sign of [-1,1]){
-        const pillar=at(crossing.highD+sign*supportAlong,1,0);
-        const lateral=Math.abs((pillar.road[0]-crossing.low.road[0])*lowerRight[0]+(pillar.road[2]-crossing.low.road[2])*lowerRight[1]);
-        if(lateral<lowerClearance-.5)continue;
-        const bottom=crossing.low.y-.72,top=pillar.y+deckLift-.81,height=top-bottom;
+      // Two piers are offset along the upper road until their full columns clear
+      // the lower Degner-exit racing corridor and its run-off.
+      for(const side of [-1,1]){
+        const pillar=at(upperD+side*supportAlong,1,0);
+        const lowerLateral=Math.abs(
+          (pillar.road[0]-lower.road[0])*lowerRight[0]+
+          (pillar.road[2]-lower.road[2])*lowerRight[1]
+        );
+        if(lowerLateral<lowerClearance-.25)continue;
+        const bottom=lower.y-.72,top=pillar.y+deckLift-.81,height=top-bottom;
         if(height<2)continue;
-        orientedBox(data,[pillar.road[0],(top+bottom)*.5,pillar.road[2]],[2.25,height,2.25],upperForward,'#6a777d');
-        orientedBox(data,[pillar.road[0],top-.12,pillar.road[2]],[course.width+2.8,.42,2.8],upperForward,'#aab3b5');
+        orientedBox(data,[pillar.road[0],(top+bottom)*.5,pillar.road[2]],
+          [2.25,height,2.25],upperForward,'#6a777d');
+        orientedBox(data,[pillar.road[0],top-.12,pillar.road[2]],
+          [course.width+2.8,.42,2.8],upperForward,'#aab3b5');
       }
     };
     const grandstand=(distance,side,scale=1)=>{
@@ -3493,7 +3510,8 @@
       id,meshBytes,vertexCount:meshBytes?meshBytes.byteLength/28:0,path,
       width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],
       roadCross:Array.isArray(metadata.crossSlope)?metadata.crossSlope:null,
-      bridgeRanges:Array.isArray(metadata.bridgeRanges)?metadata.bridgeRanges:[],
+      bridgeFlagRanges:Array.isArray(metadata.bridgeFlagRanges)?metadata.bridgeFlagRanges:[],
+      gradeSeparatedCrossings:Array.isArray(metadata.gradeSeparatedCrossings)?metadata.gradeSeparatedCrossings:[],
       sectionRanges:Array.isArray(metadata.sections)?metadata.sections:[],
       spatialIndex:buildCourseSpatialIndex(path)
     };

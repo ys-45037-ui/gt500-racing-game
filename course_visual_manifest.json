@@ -79,8 +79,8 @@
       "centerline_source": "OpenStreetMap relation 284570 centreline, expanded from 1,449 approximately 4 m samples and rescaled to the published 5,807 m four-wheel full-course length",
       "visual_only": true,
       "limitations": [
-        "The racing line and centreline elevation follow public OpenStreetMap and GSI-derived samples; track width, kerbs, runoff and off-track terrain are simulator approximations.",
-        "The grade-separated crossover is generated from the two source-tagged bridge spans and their elevation difference; piers and deck details remain procedural approximations.",
+        "The racing line and centreline elevation follow public OpenStreetMap and GSI-derived samples; track width, kerbs, run-off and off-track terrain are simulator approximations.",
+        "The grade-separated crossover is generated from an actual centreline intersection, its GSI elevation separation and OSM bridge-span flags; deck, railings and piers are procedural approximations.",
         "Pit buildings, grandstands, barriers, vegetation and signage are procedural visual assets rather than official 3D facility models."
       ],
       "web_mesh_file": "assets/courses/suzuka_mesh.bin",
@@ -102,7 +102,8 @@
         0
       ],
       "camera_span": 2250,
-      "elevation_source": "Geospatial Information Authority of Japan (GSI) elevation tiles; per-sample vertical profile, cross-slope and bridge flags retained"
+      "elevation_source": "Geospatial Information Authority of Japan (GSI) elevation tiles; 1,449 per-sample vertical elevations and cross-slope retained",
+      "bridge_structure": "The upper West Straight and lower Degner-exit crossing is identified by centreline segment intersection and a 9.42 m GSI elevation separation; upper bridge extent follows OSM bridge flags"
     }
   ]
 }

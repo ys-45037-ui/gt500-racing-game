@@ -7,6 +7,8 @@
   const cache = new Map();
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
   const MAX_RENDER_PIXELS = 2097152;
+  const VEHICLE_DETAIL_RADIUS = { low: 58, medium: 76, high: 98, ultra: 116 };
+  const TEXTURE_ANISOTROPY = { low: 2, medium: 4, high: 8, ultra: 12 };
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
@@ -1388,32 +1390,38 @@
       boxData(data,[side*.186*lateral,stud[1],stud[2]],[.018*lateral,.028,.028],'#d6dadd');
     }
   }
-  function getWheelBuffer(car,front=false){
+  function getWheelBuffer(car,front=false,detailed=true){
     // 2025 GT500 nominal slick sizes: front 300/680 R18, rear 330/710 R18.
-    // Keep the axle-specific diameter and section width true to the published car specification.
+    // Keep axle-specific tyre diameter in both LODs; distant wheels omit tiny rotor/spoke geometry.
     const rimColor=car?.wheelColor||'#c5cdd0';
     const radius=front?.340:.355,width=front?.300:.330,lateral=width/.34,radial=radius/.405;
     const tireCode=String(car?.tireCode||'BS').toUpperCase();
-    const key='gt500-wheel-'+String(rimColor).toLowerCase()+'-'+tireCode+(front?'-front680':'-rear710');
+    const key='gt500-wheel-'+String(rimColor).toLowerCase()+'-'+tireCode+(front?'-front680':'-rear710')+(detailed?'-detailed':'-distance');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
     cylinderX(d,0,0,0,radius,width,'#080c10');
     cylinderX(d,0,0,0,radius*.926,width*1.018,'#151b20');
-    cylinderX(d,0,0,0,.295*radial,.355*lateral,'#252e35');
-    cylinderX(d,0,0,0,.245,.37*lateral,'#59666e');
-    cylinderX(d,0,0,0,.218,.365*lateral,'#7b858a');
-    cylinderX(d,0,0,0,.195,.372*lateral,'#30383d');
-    // Cross-drilled rotor holes follow the rotating disc, while the caliper stays fixed to the chassis.
-    for(const side of [-1,1])for(let hole=0;hole<18;hole++){
-      const angle=hole*Math.PI*2/18;
-      const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
-      cylinderX(d,side*.187*lateral,hy,hz,.010,.012,'#20292e');
+    if(detailed){
+      cylinderX(d,0,0,0,.295*radial,.355*lateral,'#252e35');
+      cylinderX(d,0,0,0,.245,.37*lateral,'#59666e');
+      cylinderX(d,0,0,0,.218,.365*lateral,'#7b858a');
+      cylinderX(d,0,0,0,.195,.372*lateral,'#30383d');
+      // Cross-drilled rotor holes follow the rotating disc, while the caliper stays fixed to the chassis.
+      for(const side of [-1,1])for(let hole=0;hole<18;hole++){
+        const angle=hole*Math.PI*2/18;
+        const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
+        cylinderX(d,side*.187*lateral,hy,hz,.010,.012,'#20292e');
+      }
+      cylinderX(d,0,0,0,.195,.37*lateral,rimColor);
+      cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
+      wheelSidewall(d,-1,radius,width);wheelSidewall(d,1,radius,width);
+      addTireSidewallMark(d,-1,radius,width,tireCode);addTireSidewallMark(d,1,radius,width,tireCode);
+      wheelSpokes(d,0,0,0,rimColor,width);
+    }else{
+      // The tyre silhouette and a clean rim disc remain visible at distance, without micro-geometry.
+      cylinderX(d,0,0,0,.245,.37*lateral,rimColor);
+      cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
     }
-    cylinderX(d,0,0,0,.195,.37*lateral,rimColor);
-    cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
-    wheelSidewall(d,-1,radius,width);wheelSidewall(d,1,radius,width);
-    addTireSidewallMark(d,-1,radius,width,tireCode);addTireSidewallMark(d,1,radius,width,tireCode);
-    wheelSpokes(d,0,0,0,rimColor,width);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;
@@ -1426,10 +1434,10 @@
     m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
     return m;
   }
-  function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0){
+  function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0,detailed=true){
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
-      const front=wz>0,mesh=getWheelBuffer(car,front),turn=front?steer:0;
+      const front=wz>0,mesh=getWheelBuffer(car,front,detailed),turn=front?steer:0;
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
         x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw
@@ -3914,9 +3922,9 @@
     }
   }
 
-  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0) {
+  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
     const baseY=y+extraHeight;
-    drawVehicleShadow(x,baseY,z,yaw);
+    if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const mesh=getCarBuffer(car);
     // Render the sculpted painted body volume first, then its undistorted image panels,
     // then the separate glazing, lighting and aero support geometry.
@@ -3927,12 +3935,13 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Paint and sponsor artwork must be the outermost visible layer on the Nissan Z.
-    drawCarLiveryDecals(car,[x,baseY,z],yaw);
-    drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
-    drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
-    drawBrakeCalipers(car,[x,baseY,z],yaw);
-    drawHeadlightGlow(car,[x,baseY,z],yaw);
+    // Paint, glazing and small aero details are reserved for cars inside the visual detail radius.
+    if(detailed){
+      drawCarLiveryDecals(car,[x,baseY,z],yaw);
+      drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
+    }
+    drawVehicleWheels(car,x,baseY,z,yaw,spin,steer,detailed);
+    if(detailed){drawBrakeCalipers(car,[x,baseY,z],yaw);drawHeadlightGlow(car,[x,baseY,z],yaw);}
   }
 
   function ensureLiveryTexture(car){
@@ -3980,7 +3989,7 @@
             ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
           if(aniso){
             const maxAniso=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
-            gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,maxAniso));
+            gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,maxAniso));
           }
           state.texture=texture;
         }catch(error){console.warn('Vehicle livery texture failed:',cacheKey,error);liveryTextures.delete(cacheKey);}
@@ -4142,7 +4151,7 @@
       drawCarLiveryDecals(car,p,yaw);
       drawSupraInteriorAndGlass(mesh,p,yaw);
     }
-    drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
+    drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer,detail);
     if(detail){
       drawBrakeCalipers(car,p,yaw);
       drawHeadlightGlow(car,p,yaw);
@@ -4535,6 +4544,10 @@
     // AI cars
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
     wheelFrameTime=frameNow;
+    // Keep sponsor, glass, rotor and spoke detail close to the camera; lower-resolution
+    // frames automatically use a tighter detail radius to protect Chromebook frame pacing.
+    const detailRadius=(VEHICLE_DETAIL_RADIUS[graphicsQuality]||98)*Math.max(.78,Math.sqrt(adaptiveRenderScale));
+    const detailRadiusSq=detailRadius*detailRadius;
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
@@ -4557,7 +4570,7 @@
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
-      const detailed=aiDistanceSq<110*110;
+      const detailed=aiDistanceSq<detailRadiusSq;
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
       if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
@@ -4596,8 +4609,10 @@
         ?(previous&&Number.isFinite(previous.headingWorld)
           ?mixAngle(previous.headingWorld,peer.headingWorld,remoteAlpha):peer.headingWorld)
         :peerSample.yaw+(Number(peer.heading)||0);
-      if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0);
-      else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0);
+      const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
+      const peerDetailed=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz<detailRadiusSq;
+      if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
+      else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
       if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }

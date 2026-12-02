@@ -1151,12 +1151,13 @@ let adaptiveLastAdjustment=0;
 function tuneAdaptiveRenderScale(now,frameMilliseconds){
   if(!game?.is3d)return;
   const sample=Math.min(80,Math.max(0,frameMilliseconds));
-  adaptiveFrameAverage=adaptiveFrameAverage*.92+sample*.08;
+  adaptiveFrameAverage=adaptiveFrameAverage*.88+sample*.12;
   adaptiveFrameSamples++;
-  if(adaptiveFrameSamples<36||now-adaptiveLastAdjustment<1400)return;
+  // Respond sooner to sustained frame drops, but recover slowly to avoid resolution flicker.
+  if(adaptiveFrameSamples<24||now-adaptiveLastAdjustment<900)return;
   let next=adaptiveRenderScale;
-  if(adaptiveFrameAverage>21.5)next=Math.max(.64,adaptiveRenderScale-.07);
-  else if(adaptiveFrameAverage<16.5)next=Math.min(1,adaptiveRenderScale+.02);
+  if(adaptiveFrameAverage>19.5)next=Math.max(.64,adaptiveRenderScale-.09);
+  else if(adaptiveFrameAverage<15.6)next=Math.min(1,adaptiveRenderScale+.025);
   if(Math.abs(next-adaptiveRenderScale)<.009)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;

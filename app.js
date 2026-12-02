@@ -905,21 +905,71 @@ function updateAI(dt){
         const gap=((player.progress-a.progress+1)%1)*length;
         if(gap>2.5&&gap<nearestGap){nearest=player;nearestGap=gap;}
       }
+      if(!Number.isFinite(a.lane))a.lane=0;
+      const currentLane=a.lane;
+      const trackWidth=Math.max(8,Number(window.GT500Race3D.width)||13);
+      const laneLimit=Math.max(0,trackWidth*.5-1.18-.32);
+      const passOffset=Math.min(2.70,laneLimit);
+      const clampLane=value=>Math.max(-laneLimit,Math.min(laneLimit,value));
+      let passTarget=null,passInProgress=false;
       if(nearest&&nearestGap<58){
         const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
-        const currentLane=Number.isFinite(a.lane)?a.lane:0;
-        const preferred=otherLane>=0?-4.25:4.25;
-        a.laneTarget=nearestGap<34?preferred:(a.laneTarget??currentLane);
+        // Move only far enough to clear the 2.36 m combined collision width.
+        // The old 4.25 m avoidance offset was unnecessarily wide and slow to reach.
+        const passLeft=clampLane(otherLane-passOffset);
+        const passRight=clampLane(otherLane+passOffset);
+        const laneBlocked=candidate=>{
+          for(const other of game.ai){
+            if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
+            const gap=((other.progress-a.progress+1)%1)*length;
+            const closeLongitudinal=gap<24||gap>length-10;
+            if(closeLongitudinal&&Math.abs((Number(other.lane)||0)-candidate)<2.48)return true;
+          }
+          if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress)){
+            const gap=((player.progress-a.progress+1)%1)*length;
+            const closeLongitudinal=gap<24||gap>length-10;
+            if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
+          }
+          return false;
+        };
+        const leftScore=Math.abs(passLeft-currentLane)+(laneBlocked(passLeft)?8:0);
+        const rightScore=Math.abs(passRight-currentLane)+(laneBlocked(passRight)?8:0);
+        const preferred=leftScore<=rightScore?passLeft:passRight;
+        a.overtakeTarget=nearest;
+        a.overtakeTargetLane=preferred;
+        a.laneTarget=preferred;
+        passTarget=nearest;
+        passInProgress=true;
         if(nearestGap<22)target=Math.min(91,target+5.5);
+      }else if(a.overtakeTarget&&Number.isFinite(a.overtakeTarget.progress)){
+        // Keep the passing line until the whole car has cleared the passed vehicle.
+        const targetAhead=((a.overtakeTarget.progress-a.progress+1)%1)*length;
+        const targetBehind=((a.progress-a.overtakeTarget.progress+1)%1)*length;
+        if(targetBehind<9&&targetBehind<targetAhead){
+          a.laneTarget=clampLane(Number(a.overtakeTargetLane)||0);
+          passTarget=a.overtakeTarget;
+          passInProgress=true;
+        }else{
+          a.overtakeTarget=null;
+          a.overtakeTargetLane=0;
+          a.laneTarget=0;
+        }
       }else{
+        a.overtakeTarget=null;
+        a.overtakeTargetLane=0;
         a.laneTarget=0;
       }
-      if(!Number.isFinite(a.lane))a.lane=0;
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
-      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(nearest&&nearestGap<40?1.5:.65));
+      // Commit to a prompt, smooth lateral move as soon as an overtake is planned.
+      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(passInProgress?6.5:.72));
       target=Math.max(26,Math.min(93,target));
-      // Keep the staggered starting grid compact and avoid launching into the car ahead.
-      if(nearest&&nearestGap<14)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
+      // Only wait behind a car while lateral clearance is insufficient.
+      // Once 2.48 m of centre separation is reached, continue past instead of braking to a stop.
+      if(nearest&&nearestGap<14){
+        const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
+        const passReady=passTarget===nearest&&Math.abs(a.lane-otherLane)>=2.48;
+        if(!passReady)target=Math.min(target,Math.max(0,(nearest.speed||0)-4));
+      }
       a.braking=target<a.speed-1.2;
       a.speed+=(target-a.speed)*Math.min(1,dt*(target<a.speed?4.0:1.35));
       const old=a.progress;

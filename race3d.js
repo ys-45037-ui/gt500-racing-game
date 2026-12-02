@@ -4094,10 +4094,11 @@
     const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
     const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
     const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
+    const here=sampleAt(playerProgress);
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
       ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
-      :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:0);
-    const here=sampleAt(playerProgress),aspect=canvas.width/Math.max(1,canvas.height);
+      :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
+    const aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));

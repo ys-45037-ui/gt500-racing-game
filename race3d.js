@@ -1282,7 +1282,7 @@
   function wheelSidewall(data,side,radius,width){
     const radial=radius/.405,lateral=width/.34,x=side*.174*lateral,segments=64;
     const point=(r,angle)=>[x,Math.sin(angle)*r*radial,Math.cos(angle)*r*radial];
-    // Fine sidewall moulding follows the axle-specific 680/710 mm tyre diameter.
+    // Fine sidewall moulding follows the 2025 regulation maximum tyre envelope.
     for(const [inner,outer,color] of [[.315,.323,'#333b40'],[.374,.383,'#30373c'],[.391,.397,'#242b30']]){
       for(let i=0;i<segments;i++){
         const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
@@ -1304,10 +1304,10 @@
     }
   }
   function getWheelBuffer(car,front=false){
-    // 2025 GT500 slicks: front 300/680 R18, rear 330/710 R18.
-    // Keep the brake/rim package shared, while matching tyre diameter and section width by axle.
+    // 2025 GT500 regulation envelope: front max 336 mm / 685 mm, rear max 356 mm / 712 mm.
+    // These are regulatory maxima, used here as the rendered tyre envelope.
     const rimColor=car?.wheelColor||'#c5cdd0';
-    const radius=front?.340:.355,width=front?.300:.330,lateral=width/.34,radial=radius/.405;
+    const radius=front?.3425:.356,width=front?.336:.356,lateral=width/.34,radial=radius/.405;
     const key='gt500-wheel-'+String(rimColor).toLowerCase()+(front?'-front680':'-rear710');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
@@ -1351,8 +1351,8 @@
     }
   }
   function advanceWheelSpin(key,speed,delta){
-    // Average of the 680 mm front and 710 mm rear rolling radii.
-    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.3475)%(Math.PI*2);
+    // Average rolling radius from the 2025 regulation maximum diameters.
+    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.34925)%(Math.PI*2);
     const normalized=(phase+Math.PI*2)%(Math.PI*2);
     wheelSpinPhases.set(key,normalized);
     return normalized;

@@ -92,6 +92,43 @@
     }
     void main(){
       vec3 localNormal=normalize(vLocalNormal);
+      float importedDetail=step(0.5,uGlbPaint);
+      float importedGlassMask=importedDetail*(1.0-smoothstep(0.04,0.78,vColor.a));
+      float frontSurface=smoothstep(0.30,0.68,localNormal.z);
+      float rearSurface=smoothstep(0.30,0.68,-localNormal.z);
+      float sideSurface=smoothstep(0.34,0.70,abs(localNormal.x));
+      // These masks follow the imported mesh itself: only existing front, side and rear
+      // surfaces receive the material layers, so no floating legacy body panels are added.
+      float frontSplitterMask=frontSurface*smoothstep(1.78,2.04,vLocalPosition.z)
+        *(1.0-smoothstep(0.20,0.36,vLocalPosition.y))
+        *(1.0-smoothstep(0.92,1.10,abs(vLocalPosition.x)));
+      float rearDiffuserMask=rearSurface*smoothstep(1.76,2.04,-vLocalPosition.z)
+        *(1.0-smoothstep(0.22,0.38,vLocalPosition.y))
+        *(1.0-smoothstep(0.86,1.08,abs(vLocalPosition.x)));
+      float sideSkirtMask=sideSurface*(1.0-smoothstep(0.18,0.34,vLocalPosition.y))
+        *smoothstep(0.67,0.82,abs(vLocalPosition.x))
+        *(1.0-smoothstep(1.88,2.13,abs(vLocalPosition.z)));
+      float rearWingMask=smoothstep(1.86,2.10,-vLocalPosition.z)
+        *smoothstep(0.92,1.08,vLocalPosition.y)
+        *(1.0-smoothstep(1.36,1.52,vLocalPosition.y))
+        *smoothstep(0.42,0.72,abs(localNormal.y));
+      float carbonMask=importedDetail*clamp(max(max(frontSplitterMask,rearDiffuserMask),
+        max(sideSkirtMask,rearWingMask)),0.0,1.0);
+      float headCenterX=uVehicleLiveryType<1.5?0.70:0.73;
+      float headCenterY=uVehicleLiveryType<1.5?0.77:(uVehicleLiveryType<2.5?0.74:0.72);
+      float headWidth=uVehicleLiveryType<1.5?0.31:0.36;
+      float headHeight=uVehicleLiveryType<1.5?0.105:0.085;
+      float headAngle=(abs(vLocalPosition.x)-headCenterX)*(uVehicleLiveryType<1.5?0.18:-0.08);
+      float headShape=1.0-smoothstep(0.78,1.02,length(vec2(
+        (abs(vLocalPosition.x)-headCenterX)/headWidth,
+        (vLocalPosition.y-(headCenterY+headAngle))/headHeight)));
+      float headlampSurface=importedDetail*frontSurface*smoothstep(1.62,1.92,vLocalPosition.z)
+        *headShape*(1.0-importedGlassMask);
+      float tailCenterY=uVehicleLiveryType<1.5?0.69:0.70;
+      float tailShape=1.0-smoothstep(0.78,1.02,length(vec2(
+        (abs(vLocalPosition.x)-0.72)/0.38,(vLocalPosition.y-tailCenterY)/0.09)));
+      float taillampSurface=importedDetail*rearSurface*smoothstep(1.68,1.96,-vLocalPosition.z)
+        *tailShape*(1.0-importedGlassMask);
       if(uGlbWheelMask>0.5){
         float wheelSide=step(0.62,abs(vLocalPosition.x))*(1.0-step(0.98,abs(vLocalPosition.x)));
         vec2 frontDelta=vec2(vLocalPosition.y-0.36,vLocalPosition.z-1.40);
@@ -107,6 +144,9 @@
       }
       vec4 paintColor=vColor;
       paintColor.rgb=mix(paintColor.rgb,uGlbBaseColor.rgb,uGlbPaint*paintColor.a);
+      // Glass and exposed composite aero are separate surface finishes, not body paint.
+      paintColor.rgb=mix(paintColor.rgb,vec3(0.012,0.038,0.052),importedGlassMask*0.94);
+      paintColor.rgb=mix(paintColor.rgb,vec3(0.018,0.023,0.029),carbonMask*0.97);
       paintColor.a=mix(paintColor.a,1.0,uGlbPaint);
       if(uVehicleLiveryEnabled>0.5&&uGlbPaint>0.5&&vColor.a>0.5){
         vec2 decalUv=vec2(0.0); float decalWeight=0.0;
@@ -149,6 +189,12 @@
           float rearWeight=smoothstep(0.52,0.80,-localNormal.z);
           if(rearWeight>decalWeight){decalUv=rearUv;decalWeight=rearWeight;}
         }
+        // Keep the team wrap on painted panels only: glass, carbon aero and lamp lenses
+        // retain their own materials instead of receiving a stretched strip of team artwork.
+        decalWeight*=1.0-importedGlassMask;
+        decalWeight*=1.0-carbonMask*0.98;
+        decalWeight*=1.0-headlampSurface*0.96;
+        decalWeight*=1.0-taillampSurface*0.96;
         vec4 decal=texture2D(uVehicleLivery,decalUv);
         paintColor.rgb=mix(paintColor.rgb,decal.rgb,decal.a*decalWeight*0.96);
       }
@@ -186,6 +232,8 @@
       float rubberMask=neutralSurface*(1.0-smoothstep(0.025,0.105,luminance));
       float metalSurface=neutralSurface*smoothstep(0.42,0.62,luminance)*(1.0-smoothstep(0.92,0.98,luminance));
       roughness=mix(roughness,0.13,glassLike*0.72);
+      roughness=mix(roughness,0.105,importedGlassMask*0.96);
+      roughness=mix(roughness,0.48,carbonMask*0.82);
       roughness=mix(roughness,0.91,rubberMask);
       roughness=mix(roughness,0.34,metalSurface*0.70);
       roughness=mix(roughness,0.93,foliageMask*0.88);
@@ -202,7 +250,8 @@
       roughness=mix(roughness,.42,carbonMask*.74);
       float metalness=0.16*(1.0-smoothstep(0.25,0.72,chroma));
       metalness=mix(metalness,0.76,metalSurface*0.68);
-      metalness=mix(metalness,.30,carbonMask*.48);
+      metalness=mix(metalness,0.24,carbonMask*.78);
+      metalness*=1.0-importedGlassMask*0.82;
       metalness*=1.0-foliageMask*0.92;
       vec3 h=normalize(l+v);
       float ndh=max(dot(n,h),0.0), vdh=max(dot(v,h),0.0);
@@ -239,6 +288,41 @@
       vec3 edgeReflection=environmentTint*mix(vec3(0.018),albedo*0.20,metalness)
         *viewFresnel*(0.22+0.38*(1.0-roughness));
       vec3 color=ambient+direct+environmentSpecular+edgeReflection+clearcoat;
+      // The imported windscreen, side glazing and rear screen receive a dark race-glass
+      // tint, soft sky reflection and a restrained moving highlight on their real surfaces.
+      float glassFresnel=pow(1.0-ndv,2.35);
+      vec3 glassSky=mix(vec3(0.012,0.026,0.036),vec3(0.30,0.43,0.53),
+        clamp(reflectedDirection.y*0.5+0.5,0.0,1.0));
+      color=mix(color,glassSky*(0.64+glassFresnel*0.58),importedGlassMask*0.74);
+      float glassStripe=exp(-pow((vLocalPosition.x*0.66+vLocalPosition.y*0.31
+        +vLocalPosition.z*0.12-0.36)*7.0,2.0));
+      color+=vec3(0.36,0.50,0.60)*glassStripe*importedGlassMask*(0.07+glassFresnel*0.15);
+      float glassSeal=smoothstep(0.40,0.78,vColor.a)*(1.0-smoothstep(0.78,0.98,vColor.a))*importedDetail;
+      color=mix(color,vec3(0.006,0.011,0.016),glassSeal*0.72);
+      // Directional micro-weave gives splitter, skirts, diffuser and rear wing a
+      // carbon-composite finish while following the source model's actual aero surfaces.
+      float carbonA=mod(floor(vLocalPosition.x*58.0)+floor(vLocalPosition.z*58.0),2.0);
+      float carbonB=mod(floor(vLocalPosition.y*58.0)+floor(vLocalPosition.z*58.0),2.0);
+      float carbonWeave=mix(carbonA,carbonB,0.42);
+      color*=1.0+(carbonWeave-0.5)*0.105*carbonMask;
+      color+=vec3(0.075,0.092,0.11)*pow(max(dot(reflect(-l,n),v),0.0),18.0)*carbonMask*0.16;
+      // Headlamp lenses and LED signatures are painted onto the imported front fascia surface.
+      float headLed=headlampSurface*(1.0-smoothstep(0.010,0.026,
+        abs(vLocalPosition.y-(headCenterY+headAngle+0.012))));
+      color=mix(color,vec3(0.49,0.62,0.73),headlampSurface*0.74);
+      color+=vec3(0.65,0.82,1.0)*headLed*0.52;
+      // Rear lamp lenses are red-tinted; a narrow illuminated band remains visible at speed.
+      float tailLed=taillampSurface*(1.0-smoothstep(0.012,0.030,
+        abs(vLocalPosition.y-tailCenterY)));
+      color=mix(color,vec3(0.24,0.018,0.025),taillampSurface*0.78);
+      color+=vec3(1.0,0.035,0.045)*tailLed*0.48;
+      // A recessed dark intake with fine horizontal ribs clarifies the front bumper.
+      float frontGrille=importedDetail*frontSurface*smoothstep(1.80,2.05,vLocalPosition.z)
+        *(1.0-smoothstep(0.34,0.52,vLocalPosition.y))
+        *(1.0-smoothstep(0.50,0.72,abs(vLocalPosition.x)));
+      float grilleRibs=step(0.52,fract(vLocalPosition.y*48.0));
+      color=mix(color,vec3(0.009,0.013,0.017),frontGrille*0.86);
+      color+=vec3(0.055,0.068,0.078)*frontGrille*grilleRibs*0.11;
       // Very fine metallic flakes catch the sun only at grazing specular angles.
       float flakeField=0.0;
       if(paintMask>0.001)flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
@@ -5270,21 +5354,29 @@
       const yaw=showroomYaw;
       const baseY=.097;
       drawVehicleShadow(0,.027,0,yaw);
-      const mesh=getCarBuffer(car);
-      if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
-        bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+      const imported=getImportedVehicleMesh(car);
+      if(imported){
+        // Garage preview must use the exact same imported shell and surface materials
+        // as the race renderer; do not fall back to the procedural legacy body.
+        const position=[0,baseY,0];
+        drawImportedVehicleBody(imported,car,position,yaw);
+        drawImportedVehicleWheels(car,position,yaw,0,0,true);
+      }else{
+        const mesh=getCarBuffer(car);
+        if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
+          bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+          gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
+          gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+        }
+        bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
         gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
-        gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+        gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+        drawCarLiveryDecals(car,[0,baseY,0],yaw);
+        drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
+        drawVehicleWheels(car,0,baseY,0,yaw,0,0);
+        drawBrakeCalipers(car,[0,baseY,0],yaw);
+        drawHeadlightGlow(car,[0,baseY,0],yaw);
       }
-      bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,modelMatrix([0,baseY,0],yaw));
-      gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-      // Show the livery on the outermost surface in the showroom too.
-      drawCarLiveryDecals(car,[0,baseY,0],yaw);
-      drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
-      drawVehicleWheels(car,0,baseY,0,yaw,0,0);
-      drawBrakeCalipers(car,[0,baseY,0],yaw);
-      drawHeadlightGlow(car,[0,baseY,0],yaw);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);
   }

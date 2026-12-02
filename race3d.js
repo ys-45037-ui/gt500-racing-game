@@ -68,6 +68,7 @@
     uniform sampler2D uVehicleLivery; uniform float uVehicleLiveryEnabled; uniform float uVehicleLiveryType;
     uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
     uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
+    uniform vec4 uVehicleFrontRect; uniform vec4 uVehicleRearRect;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     varying vec3 vLocalPosition; varying vec3 vLocalNormal;
     float hash21(vec2 p){
@@ -122,7 +123,7 @@
           decalUv=vec2(mix(sideRect.x,sideRect.z,along),mix(sideRect.y,sideRect.w,clamp(sideV,0.0,1.0)));
           decalWeight=sideFacing*(1.0-smoothstep(0.98,1.12,vLocalPosition.y));
         }
-        if(uVehicleLiveryType>0.5&&uVehicleLiveryType<2.5&&localNormal.y>0.55){
+        if(uVehicleLiveryType>0.5&&uVehicleLiveryType<3.5&&localNormal.y>0.55){
           vec4 topRect=uVehicleRoofRect;float zFlow=0.0;
           if(vLocalPosition.z>0.62){topRect=uVehicleHoodRect;zFlow=clamp((2.30-vLocalPosition.z)/1.66,0.0,1.0);}
           else if(vLocalPosition.z< -0.62){topRect=uVehicleDeckRect;zFlow=clamp((-0.62-vLocalPosition.z)/1.48,0.0,1.0);}
@@ -131,6 +132,22 @@
             mix(topRect.y,topRect.w,zFlow));
           float topFacing=smoothstep(0.55,0.80,localNormal.y);
           if(topFacing>decalWeight){decalUv=topUv;decalWeight=topFacing;}
+        }
+        if(localNormal.z>0.55&&vLocalPosition.z>1.80){
+          vec2 frontUv=vec2(
+            mix(uVehicleFrontRect.x,uVehicleFrontRect.z,clamp(vLocalPosition.x/2.10+0.5,0.0,1.0)),
+            mix(uVehicleFrontRect.y,uVehicleFrontRect.w,1.0-clamp((vLocalPosition.y-0.15)/0.72,0.0,1.0))
+          );
+          float frontWeight=smoothstep(0.52,0.80,localNormal.z);
+          if(frontWeight>decalWeight){decalUv=frontUv;decalWeight=frontWeight;}
+        }
+        if(localNormal.z< -0.55&&vLocalPosition.z< -1.80){
+          vec2 rearUv=vec2(
+            mix(uVehicleRearRect.x,uVehicleRearRect.z,clamp(vLocalPosition.x/2.10+0.5,0.0,1.0)),
+            mix(uVehicleRearRect.y,uVehicleRearRect.w,1.0-clamp((vLocalPosition.y-0.15)/0.72,0.0,1.0))
+          );
+          float rearWeight=smoothstep(0.52,0.80,-localNormal.z);
+          if(rearWeight>decalWeight){decalUv=rearUv;decalWeight=rearWeight;}
         }
         vec4 decal=texture2D(uVehicleLivery,decalUv);
         paintColor.rgb=mix(paintColor.rgb,decal.rgb,decal.a*decalWeight*0.96);
@@ -405,7 +422,8 @@
       vehicleLiveryEnabled:gl.getUniformLocation(program,'uVehicleLiveryEnabled'),vehicleLiveryType:gl.getUniformLocation(program,'uVehicleLiveryType'),
       vehicleSideLowerRect:gl.getUniformLocation(program,'uVehicleSideLowerRect'),vehicleSideUpperRect:gl.getUniformLocation(program,'uVehicleSideUpperRect'),
       vehicleHoodRect:gl.getUniformLocation(program,'uVehicleHoodRect'),vehicleRoofRect:gl.getUniformLocation(program,'uVehicleRoofRect'),
-      vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect')
+      vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect'),vehicleFrontRect:gl.getUniformLocation(program,'uVehicleFrontRect'),
+      vehicleRearRect:gl.getUniformLocation(program,'uVehicleRearRect')
     };
     gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
     restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
@@ -2487,8 +2505,15 @@
   function rectFromSvg(x0,y0,x1,y1,width,height){return [x0/width,1-y0/height,x1/width,1-y1/height];}
   function importedLiveryConfig(car){
     const no=String(car?.no||''),maker=vehicleMakerKey(car);
-    const zero=[0,0,0,0];let type=0,lower=zero,upper=zero,hood=zero,roof=zero,deck=zero;
-    if(maker==='toyota'){type=3;lower=[.012,.82,.988,.98];upper=lower;}
+    const zero=[0,0,0,0];let type=0,lower=zero,upper=zero,hood=zero,roof=zero,deck=zero,front=zero,rear=zero;
+    if(maker==='toyota'){
+      type=3;lower=rectFromSvg(12,24,1012,216,1024,1200);upper=lower;
+      hood=rectFromSvg(20,270,660,568,1024,1200);
+      roof=rectFromSvg(730,270,1004,568,1024,1200);
+      deck=rectFromSvg(18,1016,1006,1192,1024,1200);
+      front=rectFromSvg(20,630,480,984,1024,1200);
+      rear=rectFromSvg(530,630,1004,984,1024,1200);
+    }
     if(maker==='nissan'){
       type=1;
       const teamX=(no==='12'||no==='24')?600:0;
@@ -2500,6 +2525,8 @@
       hood=rectFromSvg(teamX+15,teamY+232,teamX+245,teamY+375,1200,2496);
       roof=rectFromSvg(teamX+270,teamY+232,teamX+424,teamY+375,1200,2496);
       deck=rectFromSvg(teamX+436,teamY+232,teamX+586,teamY+375,1200,2496);
+      front=rectFromSvg(teamX+15,teamY+393,teamX+245,teamY+425,1200,2496);
+      rear=rectFromSvg(teamX+263,teamY+378,teamX+585,teamY+440,1200,2496);
     }
     if(maker==='honda'){
       type=2;
@@ -2509,8 +2536,10 @@
       hood=rectFromSvg(teamX+15,teamY+214,teamX+245,teamY+372,1200,1344);
       roof=rectFromSvg(teamX+265,teamY+214,teamX+420,teamY+372,1200,1344);
       deck=rectFromSvg(teamX+435,teamY+214,teamX+585,teamY+372,1200,1344);
+      front=rectFromSvg(teamX+15,teamY+382,teamX+245,teamY+432,1200,1344);
+      rear=rectFromSvg(teamX+263,teamY+382,teamX+585,teamY+432,1200,1344);
     }
-    return {type,lower,upper,hood,roof,deck};
+    return {type,lower,upper,hood,roof,deck,front,rear};
   }
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
@@ -2531,6 +2560,8 @@
     setUniformRect(loc.vehicleHoodRect,livery.hood);
     setUniformRect(loc.vehicleRoofRect,livery.roof);
     setUniformRect(loc.vehicleDeckRect,livery.deck);
+    setUniformRect(loc.vehicleFrontRect,livery.front);
+    setUniformRect(loc.vehicleRearRect,livery.rear);
     if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);}
     gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_INT,0);
     gl.uniform1f(loc.glbWheelMask,0);

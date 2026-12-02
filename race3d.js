@@ -6,7 +6,7 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
-  const MAX_RENDER_PIXELS = 2621440;
+  const MAX_RENDER_PIXELS = 2097152;
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
@@ -39,7 +39,7 @@
   const SMOKE_CORNERS=[[-1,-1,0,0],[1,-1,1,0],[1,1,1,1],[-1,-1,0,0],[1,1,1,1],[-1,1,0,1]];
   const skidMarkSegments=[];
   let skidMarkLast=[null,null],skidMarkBuffer=null,skidMarkUploadAt=0,skidMarkVertexCount=0,skidMarkGpuAllocated=false;
-  const skidMarkUploadData=new Float32Array(1500*6*10);
+  const skidMarkUploadData=new Float32Array(1000*6*10);
   let cameraSmooth = null, lastCameraMode = '', cockpitSteerSmooth = 0, cameraFrameTime = 0;
 
   const VERT = `
@@ -103,12 +103,10 @@
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=vColor.g-max(vColor.r,vColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,vColor.g);
-      float turfFine=0.0,turfBroad=0.0;
-      if(foliageMask>0.001){
-        turfFine=noise21(vWorldPosition.xz*1.65)-0.5;
-        turfBroad=noise21(vWorldPosition.xz*0.085)-0.5;
-      }
-      albedo*=1.0+(turfFine*0.15+turfBroad*0.23)*foliageMask;
+      float turfGrain=0.0;
+      if(foliageMask>0.001)turfGrain=noise21(vWorldPosition.xz*1.25)-0.5;
+      // One stable noise octave retains natural variation with less fragment work.
+      albedo*=1.0+turfGrain*0.28*foliageMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
       // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
       float glassLike=(1.0-smoothstep(0.02,0.18,chroma))
@@ -213,7 +211,7 @@
     }
     float clouds(vec2 p){
       float v=0.0,a=0.54;
-      for(int i=0;i<4;i++){
+      for(int i=0;i<3;i++){
         v+=noise21(p)*a;
         p=p*2.03+vec2(7.1,3.7);
         a*=0.5;
@@ -4075,11 +4073,11 @@
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }
-  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){
+  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true){
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
-    drawVehicleShadow(p[0],p[1],p[2],yaw);
+    if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);
     if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
       bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
@@ -4088,15 +4086,19 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Keep team artwork above the dark structural parts.
-    drawCarLiveryDecals(car,p,yaw);
-    drawSupraInteriorAndGlass(mesh,p,yaw);
+    if(detail){
+      // Team artwork, glazing, calipers and lighting are reserved for nearby cars.
+      drawCarLiveryDecals(car,p,yaw);
+      drawSupraInteriorAndGlass(mesh,p,yaw);
+    }
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
-    drawBrakeCalipers(car,p,yaw);
-    drawHeadlightGlow(car,p,yaw);
+    if(detail){
+      drawBrakeCalipers(car,p,yaw);
+      drawHeadlightGlow(car,p,yaw);
+    }
   }
-  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
-    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer);
+  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
+    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
   }
   function updateAndDrawSkidMarks(player,baseY,yaw,dt){
     const speed=Math.max(0,Number(player.speed)||0);
@@ -4139,7 +4141,7 @@
       const mark=skidMarkSegments[i];mark.life+=dt;
       if(mark.life>=mark.maxLife)skidMarkSegments.splice(i,1);
     }
-    if(skidMarkSegments.length>1500)skidMarkSegments.splice(0,skidMarkSegments.length-1500);
+    if(skidMarkSegments.length>1000)skidMarkSegments.splice(0,skidMarkSegments.length-1000);
     const uploadNow=performance.now();
     if(!skidMarkSegments.length)skidMarkVertexCount=0;
     else if(uploadNow-skidMarkUploadAt>=33||!skidMarkVertexCount){
@@ -4502,8 +4504,10 @@
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI);
-      if(a.braking)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
+      const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
+      const detailed=aiDistanceSq<110*110;
+      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
+      if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
@@ -4663,7 +4667,7 @@
     return graphicsQuality;
   }
   function setAdaptiveScale(value=1){
-    adaptiveRenderScale=Math.max(.78,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
+    adaptiveRenderScale=Math.max(.64,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
     if(resizeCanvas)resizeCanvas();
     return adaptiveRenderScale;
   }

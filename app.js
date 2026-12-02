@@ -929,97 +929,108 @@ function updateAI(dt){
       const aiTireWearGrip=Math.max(.78,1-a.tireWear*.38);
       a.tireGrip=aiTireTempGrip*aiTireWearGrip*aiCarGrip;
       let target=Math.max(29,Math.min(91,a.aiCornerSpeed*Math.sqrt(aiTireTempGrip*aiTireWearGrip*aiCarGrip)))*a.aiSkill*aiCarSpeed;
-      let nearest=null,nearestGap=Infinity;
-      // Scan the existing grid in place to avoid allocating a filtered rivals array per AI car per frame.
-      for(const other of game.ai){
-        if(other===a||other.finish||!Number.isFinite(other.progress))continue;
-        const gap=((other.progress-a.progress+1)%1)*length;
-        if(gap>.25&&gap<nearestGap){nearest=other;nearestGap=gap;}
-      }
-      if(player&&!player.finish&&Number.isFinite(player.progress)){
-        const gap=((player.progress-a.progress+1)%1)*length;
-        if(gap>.25&&gap<nearestGap){nearest=player;nearestGap=gap;}
-      }
-      if(!Number.isFinite(a.lane))a.lane=0;
-      const currentLane=a.lane;
-      const trackWidth=Math.max(8,Number(window.GT500Race3D.width)||13);
-      const laneLimit=Math.max(0,trackWidth*.5-1.18-.32);
-      const passOffset=Math.min(2.70,laneLimit);
-      const clampLane=value=>Math.max(-laneLimit,Math.min(laneLimit,value));
-      let passTarget=null,passInProgress=false;
-      if(nearest&&nearestGap<70){
-        const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
-        // Move only far enough to clear the 2.36 m combined collision width.
-        // The old 4.25 m avoidance offset was unnecessarily wide and slow to reach.
-        const passLeft=clampLane(otherLane-passOffset);
-        const passRight=clampLane(otherLane+passOffset);
-        const laneBlocked=candidate=>{
-          for(const other of game.ai){
-            if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
-            const gap=((other.progress-a.progress+1)%1)*length;
-            const closeLongitudinal=gap<24||gap>length-10;
-            if(closeLongitudinal&&Math.abs((Number(other.lane)||0)-candidate)<2.48)return true;
-          }
-          if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress)){
-            const gap=((player.progress-a.progress+1)%1)*length;
-            const closeLongitudinal=gap<24||gap>length-10;
-            if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
-          }
-          if(peerStates&&typeof peerStates.values==='function'){
-            const now=performance.now();
-            for(const peer of peerStates.values()){
-              if(now-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
-              const gap=((peer.progress-a.progress+1)%1)*length;
+      a.aiTrafficTimer=(Number(a.aiTrafficTimer)||0)+dt;
+      const refreshTraffic=!a.aiTrafficReady||a.aiTrafficTimer>=.05;
+      if(refreshTraffic)a.aiTrafficTimer=0;
+      let nearest=a.aiNearestCar;
+      if(!nearest||nearest.finish||!Number.isFinite(nearest.progress))nearest=null;
+      let nearestGap=nearest?((nearest.progress-a.progress+1)%1)*length:Infinity;
+      if(refreshTraffic){
+        nearest=null;nearestGap=Infinity;
+        // Tactical traffic searches run at 20 Hz; the 120 Hz physics step still
+        // updates speed, tyre state, lane easing and vehicle positions continuously.
+        for(const other of game.ai){
+          if(other===a||other.finish||!Number.isFinite(other.progress))continue;
+          const gap=((other.progress-a.progress+1)%1)*length;
+          if(gap>.25&&gap<nearestGap){nearest=other;nearestGap=gap;}
+        }
+        if(player&&!player.finish&&Number.isFinite(player.progress)){
+          const gap=((player.progress-a.progress+1)%1)*length;
+          if(gap>.25&&gap<nearestGap){nearest=player;nearestGap=gap;}
+        }
+        a.aiNearestCar=nearest;
+        if(!Number.isFinite(a.lane))a.lane=0;
+        const currentLane=a.lane;
+        const trackWidth=Math.max(8,Number(window.GT500Race3D.width)||13);
+        const laneLimit=Math.max(0,trackWidth*.5-1.18-.32);
+        const passOffset=Math.min(2.70,laneLimit);
+        const clampLane=value=>Math.max(-laneLimit,Math.min(laneLimit,value));
+        let passTarget=null,passInProgress=false;
+        if(nearest&&nearestGap<70){
+          const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
+          const passLeft=clampLane(otherLane-passOffset);
+          const passRight=clampLane(otherLane+passOffset);
+          const trafficNow=performance.now();
+          const laneBlocked=candidate=>{
+            for(const other of game.ai){
+              if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
+              const gap=((other.progress-a.progress+1)%1)*length;
               const closeLongitudinal=gap<24||gap>length-10;
-              if(closeLongitudinal&&Math.abs((Number(peer.lane)||0)-candidate)<2.48)return true;
+              if(closeLongitudinal&&Math.abs((Number(other.lane)||0)-candidate)<2.48)return true;
             }
+            if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress)){
+              const gap=((player.progress-a.progress+1)%1)*length;
+              const closeLongitudinal=gap<24||gap>length-10;
+              if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
+            }
+            if(peerStates&&typeof peerStates.values==='function'){
+              for(const peer of peerStates.values()){
+                if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
+                const gap=((peer.progress-a.progress+1)%1)*length;
+                const closeLongitudinal=gap<24||gap>length-10;
+                if(closeLongitudinal&&Math.abs((Number(peer.lane)||0)-candidate)<2.48)return true;
+              }
+            }
+            return false;
+          };
+          const leftBlocked=laneBlocked(passLeft),rightBlocked=laneBlocked(passRight);
+          let preferred=currentLane;
+          const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
+            ?clampLane(a.overtakeTargetLane):null;
+          if(committedLane!==null&&!laneBlocked(committedLane))preferred=committedLane;
+          else if(leftBlocked&&!rightBlocked)preferred=passRight;
+          else if(!leftBlocked&&rightBlocked)preferred=passLeft;
+          else if(!leftBlocked&&!rightBlocked){
+            const leftScore=Math.abs(passLeft-currentLane),rightScore=Math.abs(passRight-currentLane);
+            preferred=leftScore<=rightScore?passLeft:passRight;
           }
-          return false;
-        };
-        const leftBlocked=laneBlocked(passLeft),rightBlocked=laneBlocked(passRight);
-        let preferred=currentLane;
-        // Keep the originally selected passing side while it remains clear.
-        // Re-scoring left/right on every physics tick can otherwise make the AI weave.
-        const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
-          ?clampLane(a.overtakeTargetLane):null;
-        if(committedLane!==null&&!laneBlocked(committedLane))preferred=committedLane;
-        else if(leftBlocked&&!rightBlocked)preferred=passRight;
-        else if(!leftBlocked&&rightBlocked)preferred=passLeft;
-        else if(!leftBlocked&&!rightBlocked){
-          const leftScore=Math.abs(passLeft-currentLane),rightScore=Math.abs(passRight-currentLane);
-          preferred=leftScore<=rightScore?passLeft:passRight;
-        }
-        a.overtakeTarget=nearest;
-        if(!leftBlocked||!rightBlocked){
-          a.overtakeTargetLane=preferred;
-          a.laneTarget=preferred;
-          passTarget=nearest;
-          passInProgress=true;
-        }else{
-          // Both passing corridors are occupied: hold the current line until one opens.
-          a.laneTarget=currentLane;
-          passTarget=null;
-          passInProgress=false;
-        }
-        if(nearestGap<22)target=Math.min(91,target+5.5);
-      }else if(a.overtakeTarget&&Number.isFinite(a.overtakeTarget.progress)){
-        // Keep the passing line until the whole car has cleared the passed vehicle.
-        const targetAhead=((a.overtakeTarget.progress-a.progress+1)%1)*length;
-        const targetBehind=((a.progress-a.overtakeTarget.progress+1)%1)*length;
-        if(targetBehind<9&&targetBehind<targetAhead){
-          a.laneTarget=clampLane(Number(a.overtakeTargetLane)||0);
-          passTarget=a.overtakeTarget;
-          passInProgress=true;
+          a.overtakeTarget=nearest;
+          if(!leftBlocked||!rightBlocked){
+            a.overtakeTargetLane=preferred;
+            a.laneTarget=preferred;
+            passTarget=nearest;
+            passInProgress=true;
+          }else{
+            a.laneTarget=currentLane;
+          }
+          if(nearestGap<22)target=Math.min(91,target+5.5);
+        }else if(a.overtakeTarget&&Number.isFinite(a.overtakeTarget.progress)){
+          const targetAhead=((a.overtakeTarget.progress-a.progress+1)%1)*length;
+          const targetBehind=((a.progress-a.overtakeTarget.progress+1)%1)*length;
+          if(targetBehind<9&&targetBehind<targetAhead){
+            a.laneTarget=clampLane(Number(a.overtakeTargetLane)||0);
+            passTarget=a.overtakeTarget;
+            passInProgress=true;
+          }else{
+            a.overtakeTarget=null;
+            a.overtakeTargetLane=0;
+            a.laneTarget=0;
+          }
         }else{
           a.overtakeTarget=null;
           a.overtakeTargetLane=0;
           a.laneTarget=0;
         }
-      }else{
-        a.overtakeTarget=null;
-        a.overtakeTargetLane=0;
-        a.laneTarget=0;
+        a.aiPassTarget=passTarget;
+        a.aiPassInProgress=passInProgress;
+        a.aiTrafficReady=true;
       }
+      nearest=a.aiNearestCar;
+      if(!nearest||nearest.finish||!Number.isFinite(nearest.progress)){
+        nearest=null;nearestGap=Infinity;
+      }else nearestGap=((nearest.progress-a.progress+1)%1)*length;
+      const passTarget=a.aiPassTarget===nearest?nearest:null;
+      const passInProgress=!!a.aiPassInProgress;
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
       // Exponential lane easing is frame-rate independent; committed passes move briskly,
       // while returning to the racing line is deliberately calmer.
@@ -1194,10 +1205,10 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
   const sample=Math.min(80,Math.max(0,frameMilliseconds));
   adaptiveFrameAverage=adaptiveFrameAverage*.92+sample*.08;
   adaptiveFrameSamples++;
-  if(adaptiveFrameSamples<45||now-adaptiveLastAdjustment<1800)return;
+  if(adaptiveFrameSamples<36||now-adaptiveLastAdjustment<1400)return;
   let next=adaptiveRenderScale;
-  if(adaptiveFrameAverage>23.5)next=Math.max(.78,adaptiveRenderScale-.06);
-  else if(adaptiveFrameAverage<17.2)next=Math.min(1,adaptiveRenderScale+.025);
+  if(adaptiveFrameAverage>21.5)next=Math.max(.64,adaptiveRenderScale-.07);
+  else if(adaptiveFrameAverage<16.5)next=Math.min(1,adaptiveRenderScale+.02);
   if(Math.abs(next-adaptiveRenderScale)<.009)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;

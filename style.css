@@ -206,3 +206,8 @@
 .lobby-car-details small{overflow:hidden;color:#8ea3b2;font-size:8px;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){.lobby-member-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.lobby-players{padding:10px}.lobby-member-grid{grid-template-columns:1fr}.lobby-member-card{padding:10px}.lobby-room-track{width:100%;margin-left:0}.lobby-info{gap:8px}}
+
+
+/* Camera-projected nameplates for remote online drivers. */
+.game-frame{position:relative;overflow:hidden}
+.game-frame canvas.online-name-tags{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;pointer-events:none;z-index:3}

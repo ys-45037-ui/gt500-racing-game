@@ -4351,6 +4351,97 @@
     gl.drawArrays(gl.TRIANGLES,0,smokeVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(program);
   }
+  function drawOnlineNameTags(entries,projection,view){
+    const layer=document.getElementById('online-name-tags');
+    if(!layer||!canvas)return;
+    if(layer.width!==canvas.width||layer.height!==canvas.height){
+      layer.width=canvas.width;
+      layer.height=canvas.height;
+    }
+    const ctx=layer.getContext('2d');
+    if(!ctx)return;
+    const width=layer.width,height=layer.height;
+    ctx.clearRect(0,0,width,height);
+    if(!entries?.length)return;
+    const pixelScale=Math.max(.75,Math.min(2.5,width/Math.max(1,canvas.clientWidth||width)));
+    const projected=[];
+    for(const entry of entries){
+      const x=entry.x,y=entry.y,z=entry.z;
+      const vx=view[0]*x+view[4]*y+view[8]*z+view[12];
+      const vy=view[1]*x+view[5]*y+view[9]*z+view[13];
+      const vz=view[2]*x+view[6]*y+view[10]*z+view[14];
+      const vw=view[3]*x+view[7]*y+view[11]*z+view[15];
+      const cx=projection[0]*vx+projection[4]*vy+projection[8]*vz+projection[12]*vw;
+      const cy=projection[1]*vx+projection[5]*vy+projection[9]*vz+projection[13]*vw;
+      const cz=projection[2]*vx+projection[6]*vy+projection[10]*vz+projection[14]*vw;
+      const cw=projection[3]*vx+projection[7]*vy+projection[11]*vz+projection[15]*vw;
+      if(!Number.isFinite(cw)||cw<=.15)continue;
+      const nx=cx/cw,ny=cy/cw,nz=cz/cw;
+      if(nz< -1||nz>1||nx< -1.12||nx>1.12||ny< -1.12||ny>1.12)continue;
+      const distance=Math.sqrt(Math.max(0,entry.distanceSq||0));
+      if(distance>270)continue;
+      const fade=Math.max(.25,Math.min(1,(270-distance)/95));
+      projected.push({
+        x:(nx*.5+.5)*width,
+        y:(.5-ny*.5)*height,
+        name:String(entry.name||'ONLINE DRIVER').slice(0,18),
+        carNo:String(entry.carNo||'').slice(0,4),
+        color:entry.color||'#63d5cb',
+        distance,fade
+      });
+    }
+    projected.sort((a,b)=>b.distance-a.distance);
+    ctx.save();
+    for(const item of projected){
+      const scale=pixelScale*Math.max(.78,Math.min(1.04,1-item.distance/820));
+      const nameSize=12*scale,numberSize=9*scale,padX=9*scale;
+      ctx.font=`700 ${nameSize}px "Noto Sans JP",sans-serif`;
+      const nameWidth=ctx.measureText(item.name).width;
+      ctx.font=`800 ${numberSize}px "Barlow Condensed",sans-serif`;
+      const numberWidth=item.carNo?ctx.measureText('No.'+item.carNo).width:0;
+      const gap=item.carNo?9*scale:0;
+      const boxWidth=Math.max(64*scale,nameWidth+numberWidth+padX*2+gap+7*scale);
+      const boxHeight=25*scale;
+      const left=Math.max(4*scale,Math.min(width-boxWidth-4*scale,item.x-boxWidth*.5));
+      const top=item.y-boxHeight-10*scale;
+      if(top<2*scale||top+boxHeight>height-2*scale)continue;
+      ctx.globalAlpha=item.fade;
+      ctx.fillStyle='rgba(5,13,20,.72)';
+      ctx.strokeStyle='rgba(190,224,231,.52)';
+      ctx.lineWidth=Math.max(1,pixelScale*.65);
+      const radius=5*scale;
+      ctx.beginPath();
+      ctx.moveTo(left+radius,top);
+      ctx.lineTo(left+boxWidth-radius,top);
+      ctx.quadraticCurveTo(left+boxWidth,top,left+boxWidth,top+radius);
+      ctx.lineTo(left+boxWidth,top+boxHeight-radius);
+      ctx.quadraticCurveTo(left+boxWidth,top+boxHeight,left+boxWidth-radius,top+boxHeight);
+      ctx.lineTo(left+radius,top+boxHeight);
+      ctx.quadraticCurveTo(left,top+boxHeight,left,top+boxHeight-radius);
+      ctx.lineTo(left,top+radius);
+      ctx.quadraticCurveTo(left,top,left+radius,top);
+      ctx.closePath();
+      ctx.fill();ctx.stroke();
+      ctx.fillStyle=item.color;
+      ctx.fillRect(left+1*scale,top+4*scale,2.5*scale,boxHeight-8*scale);
+      ctx.fillStyle='#f2f7f8';
+      ctx.textAlign='left';ctx.textBaseline='middle';
+      ctx.font=`700 ${nameSize}px "Noto Sans JP",sans-serif`;
+      ctx.fillText(item.name,left+padX+2*scale,top+boxHeight*.49);
+      if(item.carNo){
+        ctx.textAlign='right';ctx.fillStyle='#a9c0c9';
+        ctx.font=`800 ${numberSize}px "Barlow Condensed",sans-serif`;
+        ctx.fillText('No.'+item.carNo,left+boxWidth-padX,top+boxHeight*.51);
+      }
+      ctx.fillStyle='rgba(5,13,20,.72)';
+      ctx.beginPath();
+      ctx.moveTo(item.x-4*scale,top+boxHeight-1*scale);
+      ctx.lineTo(item.x+4*scale,top+boxHeight-1*scale);
+      ctx.lineTo(item.x,top+boxHeight+4*scale);
+      ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+  }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
     const livePlayer=game.player;
@@ -4583,6 +4674,7 @@
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
+    const onlineNameTags=[];
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
       const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
@@ -4617,7 +4709,12 @@
           ?mixAngle(previous.headingWorld,peer.headingWorld,remoteAlpha):peer.headingWorld)
         :peerSample.yaw+(Number(peer.heading)||0);
       const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
-      const peerDetailed=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz<detailRadiusSq;
+      const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
+      if(peerDistanceSq<270*270)onlineNameTags.push({
+        x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
+        name:peer.name,carNo:car.no,color:car.color
+      });
+      const peerDetailed=peerDistanceSq<detailRadiusSq;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
@@ -4656,6 +4753,7 @@
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
+    drawOnlineNameTags(onlineNameTags,projection,view);
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;

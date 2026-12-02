@@ -274,7 +274,7 @@ async function startRace(fromOnline){
       offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
-    $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。';
+    $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速しますが、コースアウトによるタイムペナルティはありません。';
     requestAnimationFrame(loop);
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
@@ -368,7 +368,8 @@ function raceDistanceUnits(entry){
 }
 function officialFinishTime(entry){
   if(!Number.isFinite(entry.finishTime))return Infinity;
-  return entry.finishTime+(entry.isPlayer?(game?.penaltySeconds||0)*1000:0);
+  // Track limits never add time: off-track excursions do not affect classification.
+  return entry.finishTime;
 }
 function getRaceStandings(){
   if(!game)return [];
@@ -410,13 +411,9 @@ function updateRaceHud(){
   if(player)previousRacePosition=player.position;
 }
 function updateTrackLimitPenalty(player){
-  if(!game||!player)return;
-  const off=Number(player.offTrack)||0;
-  if(off>.42&&!player.trackLimitsActive){
-    player.trackLimitsActive=true;game.offTrackEvents=(game.offTrackEvents||0)+1;
-    game.penaltySeconds=(game.penaltySeconds||0)+1;
-    notifyRaceEvent(`TRACK LIMITS  ·  +1.0s PENALTY  ·  ${game.offTrackEvents} INCIDENT`,'penalty');
-  }else if(off<.06)player.trackLimitsActive=false;
+  // Deliberately disabled: leaving the racing surface must never add a time penalty.
+  if(player)player.trackLimitsActive=false;
+  if(game){game.offTrackEvents=0;game.penaltySeconds=0;}
 }
 function recordPlayerSector(progressBefore,progressAfter){
   if(!game||progressAfter<=progressBefore)return;
@@ -540,7 +537,7 @@ function renderRaceResults(results){
     item.append(rank,identity,time);list.append(item);
   }
   const player=results.find(entry=>entry.isPlayer),penalty=game.penaltySeconds||0,record=game.bestLap?formatTime(game.bestLap):'未計測';
-  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}${penalty?'  ·  ペナルティ +'+penalty.toFixed(1)+'秒':'  ·  ペナルティなし'}`;
+  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}  ·  ペナルティなし（コースアウト減点なし）`;
   const lapHistory=game.lapTimes?.length?`LAP TIMES  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
   const sectorHistory=(game.bestSectors||[]).map((time,index)=>`S${index+1} ${Number.isFinite(time)?formatTime(time):'--:--.---'}`).join('   ·   ');
   $('results-best-lap').textContent=lapHistory+`   |   BEST SECTORS  ${sectorHistory}`;

@@ -1453,97 +1453,135 @@
     return normalized;
   }
   function getCockpitBuffer(car){
-    const key=String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
+    const key='gt500-driver-cockpit-v2|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
     if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
-    const d=[],dark='#10161c',carbon='#202a32',screen='#07121b',metal='#aeb9be',accent=car.accent||'#d6dce0';
-    // Driver-facing dash fascia, instrument binnacle and center console.
-    boxData(d,[0,.78,.78],[1.48,.18,.78],dark);
-    boxData(d,[0,.875,.66],[1.24,.045,.48],carbon);
-    boxData(d,[0,.91,.54],[.82,.018,.26],screen);
-    boxData(d,[0,.925,.54],[.62,.012,.13],'#173847');
-    boxData(d,[0,.70,.34],[.56,.10,.55],dark);
-    // Steering-column mounting block; the wheel itself is a separate animated assembly.
-    boxData(d,[0,1.015,.18],[.14,.13,.18],metal);
-    // Paddle shifters, stalks and switch panels.
+    const d=[],dark='#10171e',carbon='#202b34',soft='#303a42',screen='#050b10';
+    const metal='#aebbc1',accent=car.accent||'#d6dce0';
+    const beam=(start,end,width,depth,color)=>{
+      const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+      const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+      const norm=v=>{const m=Math.hypot(...v)||1;return v.map(n=>n/m);};
+      const dir=norm(sub(end,start));
+      let side=cross(dir,[0,1,0]);
+      if(Math.hypot(...side)<.001)side=cross(dir,[0,0,1]);
+      side=norm(side);
+      const up=norm(cross(side,dir));
+      const point=(p,s,u)=>[p[0]+side[0]*s+up[0]*u,p[1]+side[1]*s+up[1]*u,p[2]+side[2]*s+up[2]*u];
+      const p0=[point(start,-width/2,-depth/2),point(start,width/2,-depth/2),point(start,width/2,depth/2),point(start,-width/2,depth/2)];
+      const p1=[point(end,-width/2,-depth/2),point(end,width/2,-depth/2),point(end,width/2,depth/2),point(end,-width/2,depth/2)];
+      pushQuad(d,p0[0],p0[1],p0[2],p0[3],color);
+      pushQuad(d,p1[3],p1[2],p1[1],p1[0],color);
+      for(let i=0;i<4;i++){const j=(i+1)%4;pushQuad(d,p0[i],p0[j],p1[j],p1[i],color);}
+    };
+    // Deep, low GT500 dash shell with a soft upper pad and layered carbon fascia.
+    boxData(d,[0,.735,.88],[1.94,.245,1.04],dark);
+    boxData(d,[0,.865,.70],[1.86,.075,.60],carbon);
+    boxData(d,[0,.895,.92],[1.78,.045,.46],soft);
+    boxData(d,[0,.805,.405],[1.74,.105,.055],carbon);
+    // The instrument binnacle is angled toward the driver's seat and separated from the dash.
+    boxData(d,[0,1.055,.685],[1.02,.305,.37],dark);
+    boxData(d,[0,1.052,.493],[.82,.205,.018],screen);
+    boxData(d,[0,1.052,.481],[.72,.157,.012],'#102b36');
+    boxData(d,[0,1.052,.472],[.62,.112,.008],'#16414d');
+    // Recessed digital display bezel, shift-light strip and warning indicators.
+    boxData(d,[0,1.164,.475],[.56,.022,.012],carbon);
+    for(let i=0;i<11;i++){
+      const x=-.245+i*.049;
+      boxData(d,[x,1.166,.466],[.028,.012,.008],i<3?'#3cc4b6':i<8?'#c7d96a':'#e45b48');
+    }
+    boxData(d,[-.29,1.045,.466],[.045,.075,.008],'#b7c6ca');
+    boxData(d,[.29,1.045,.466],[.045,.075,.008],'#b7c6ca');
     for(const side of [-1,1]){
-      boxData(d,[side*.36,1.08,.35],[.035,.27,.06],metal);
-      boxData(d,[side*.57,.88,.52],[.20,.12,.32],dark);
-      for(let k=0;k<3;k++)boxData(d,[side*(.52+k*.045),.95,.48],[.022,.018,.10],accent);
-      // A-pillars and inner door tops frame the forward view.
-      boxData(d,[side*.69,1.22,.06],[.10,.72,.12],carbon);
-      boxData(d,[side*.73,.74,-.28],[.16,.16,1.0],dark);
+      // Driver-selectable rotary dials and guarded toggles.
+      boxData(d,[side*.67,.84,.515],[.26,.13,.045],dark);
+      for(let i=0;i<4;i++)boxData(d,[side*(.59+i*.052),.86,.484],[.025,.07,.012],i===1?'#d94e43':metal);
+      cylinderZ(d,side*.70,.925,.49,.036,.026,'#151d23');
+      cylinderZ(d,side*.70,.925,.472,.018,.012,accent);
+      boxData(d,[side*.91,.79,.68],[.07,.17,.48],carbon);
     }
-    // Do not render the bucket seat, headrest or harness in first-person mode.
-    // These parts are behind the driver's eye point and must never intrude into the forward view.
-    // Keep the cockpit dash, A-pillars, steering wheel and roll-cage framing visible.
-    // Dashboard switchgear, rotary controls and a central timing display.
-    boxData(d,[0,.935,.52],[.34,.055,.18],'#0b141b');
-    boxData(d,[0,.949,.515],[.25,.018,.095],'#45b9c5');
-    for(let row=0;row<2;row++)for(let col=0;col<4;col++){
-      boxData(d,[-.39+col*.26,.944+row*.036,.54],[.095,.018,.035],row===0?'#b9c4c8':'#e4a83c');
+    // Switch panel along the lower fascia with grouped race controls.
+    boxData(d,[0,.70,.43],[.92,.13,.20],dark);
+    for(let row=0;row<2;row++)for(let col=0;col<6;col++){
+      const colors=['#d44e45','#d4a64c','#6a9eab','#c5d1d2'];
+      boxData(d,[-.36+col*.144,.735-row*.047,.315],[.088,.026,.035],colors[(row*3+col)%colors.length]);
     }
-    // Detailed GT500 instrument binnacle: recessed display, bezels and warning lamps.
-    boxData(d,[0,1.005,.70],[.72,.19,.18],dark);
-    boxData(d,[0,1.012,.795],[.57,.115,.018],'#050b10');
-    boxData(d,[0,1.014,.807],[.48,.075,.008],'#163d49');
-    for(let i=0;i<5;i++){
-      boxData(d,[-.19+i*.095,1.014,.814],[.035,.012,.006],i===2?'#e5c46a':'#8ca9ae');
-    }
-    // Air vents, rotary controls and illuminated status switches across the dash.
+    // Compact centre tunnel, selector, handbrake and physical switch bank.
+    boxData(d,[0,.405,-.02],[.42,.39,1.02],carbon);
+    boxData(d,[0,.62,.28],[.34,.14,.38],dark);
+    boxData(d,[0,.72,.35],[.12,.12,.15],metal);
+    boxData(d,[0,.80,.37],[.10,.09,.11],'#111920');
+    beam([-.12,.51,-.38],[-.12,.79,.08],.035,.045,metal);
+    boxData(d,[.13,.55,-.23],[.055,.19,.10],'#10171c');
+    for(let i=0;i<5;i++)boxData(d,[-.27+i*.135,.67,.48],[.075,.022,.05],i===2?'#d94a43':'#9eabb0');
+    // Driver knee panels, door cards, padded arm rests and deep sill structures.
     for(const side of [-1,1]){
-      boxData(d,[side*.53,.91,.79],[.19,.07,.025],'#080e13');
-      for(let k=0;k<4;k++)boxData(d,[side*.53,.91,.808],[.012,.052,.009],metal);
-      for(let k=0;k<3;k++){
-        boxData(d,[side*(.30+k*.075),.875,.82],[.035,.025,.018],k===1?'#d34b43':'#aeb9be');
-      }
+      boxData(d,[side*.83,.625,.02],[.16,.48,1.38],carbon);
+      boxData(d,[side*.82,.875,.25],[.17,.075,.88],dark);
+      boxData(d,[side*.81,.925,.30],[.07,.035,.25],metal);
+      boxData(d,[side*.81,.53,.40],[.18,.12,.55],dark);
+      boxData(d,[side*.88,.39,.02],[.10,.13,1.50],soft);
+      beam([side*.84,.72,-.62],[side*.84,.91,.78],.075,.075,dark);
     }
-    // Center tunnel, gear selector and handbrake/control switch panel.
-    boxData(d,[0,.49,-.03],[.34,.28,.88],carbon);
-    boxData(d,[0,.64,.28],[.28,.09,.32],dark);
-    boxData(d,[0,.72,.30],[.12,.13,.12],metal);
-    boxData(d,[0,.80,.31],[.10,.08,.10],'#151b20');
-    for(let k=0;k<4;k++)boxData(d,[-.09+k*.06,.69,.43],[.035,.018,.045],k===0?'#c84a43':'#b4c0c3');
-    // Interior door cards, padded armrests, latch handles and window sills.
+    // Real windscreen opening: visible upper header and swept A-pillars, with no opaque glass plane.
+    beam([-.91,.94,1.18],[-.70,1.80,.91],.092,.085,carbon);
+    beam([.91,.94,1.18],[.70,1.80,.91],.092,.085,carbon);
+    boxData(d,[0,1.815,.91],[1.48,.105,.115],dark);
+    boxData(d,[0,1.755,.925],[1.42,.018,.018],accent);
+    // Roof-side rails and rear roll-cage crossbar close the cabin without blocking the view.
     for(const side of [-1,1]){
-      boxData(d,[side*.78,.79,-.05],[.12,.32,1.05],carbon);
-      boxData(d,[side*.76,.91,.02],[.13,.055,.92],dark);
-      boxData(d,[side*.745,.96,.27],[.045,.035,.18],metal);
-      boxData(d,[side*.755,.68,-.20],[.10,.09,.42],dark);
-      boxData(d,[side*.72,1.01,.52],[.10,.035,.66],metal);
+      beam([side*.72,1.80,.91],[side*.79,1.47,-.66],.065,.065,metal);
+      beam([side*.79,1.47,-.66],[side*.79,1.30,-.86],.07,.07,carbon);
     }
-    // Rear-view mirror and its short mounting stem, placed high in the windscreen.
-    boxData(d,[0,1.43,.58],[.045,.12,.055],metal);
-    boxData(d,[0,1.405,.68],[.34,.095,.055],dark);
-    boxData(d,[0,1.405,.711],[.29,.065,.012],'#263f49');
-    // Upper windscreen frame and visible tubular roll cage surround.
-    boxData(d,[0,1.67,.48],[1.52,.075,.09],carbon);
-    boxData(d,[0,1.48,-.48],[1.35,.075,.08],metal);
-    boxData(d,[0,1.37,-.54],[1.18,.045,.045],dark);
+    beam([-.79,1.30,-.79],[.79,1.30,-.79],.065,.065,metal);
+    beam([-.78,1.53,-.52],[.78,1.53,-.52],.06,.06,carbon);
+    // Rear-view mirror and its compact mounting stay high in the windscreen aperture.
+    beam([0,1.48,.79],[0,1.62,.91],.026,.026,metal);
+    boxData(d,[0,1.625,.91],[.39,.105,.055],dark);
+    boxData(d,[0,1.625,.879],[.33,.068,.012],'#304c57');
+    // Low-profile windscreen demist ducts, dashboard stitching and carbon edge trim.
     for(const side of [-1,1]){
-      boxData(d,[side*.78,1.31,-.50],[.065,.07,1.05],metal);
-      boxData(d,[side*.78,1.53,.38],[.065,.36,.07],metal);
+      boxData(d,[side*.60,.91,.355],[.27,.018,.026],dark);
+      for(let i=0;i<5;i++)boxData(d,[side*(.52+i*.043),.912,.335],[.012,.012,.018],metal);
     }
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;
   }
   function getSteeringWheelBuffer(car){
-    const key=String(car.id)+'|'+String(car.accent||'#d6dce0');
+    const key='gt500-flat-bottom-wheel-v2|'+String(car.id)+'|'+String(car.accent||'#d6dce0');
     if(steeringWheelBuffers.has(key))return steeringWheelBuffers.get(key);
-    const d=[],dark='#10161c',carbon='#202a32',metal='#aeb9be',accent=car.accent||'#d6dce0';
-    cylinderZ(d,0,0,0,.255,.085,dark);
-    cylinderZ(d,0,0,0,.211,.092,carbon);
-    // Three spokes, a bright top-centre marker and a compact multifunction hub.
-    boxData(d,[0,-.115,.055],[.072,.19,.048],dark);
-    boxData(d,[-.125,.035,.055],[.19,.065,.048],dark);
-    boxData(d,[.125,.035,.055],[.19,.065,.048],dark);
-    boxData(d,[0,.215,.060],[.055,.045,.045],accent);
-    cylinderZ(d,0,0,.066,.062,.025,metal);
-    boxData(d,[0,0,.083],[.10,.075,.018],accent);
-    // Finger-grip inserts and visible thumb switches.
+    const d=[],dark='#10161c',carbon='#252f37',metal='#abb7bd',accent=car.accent||'#d6dce0';
+    // Hollow, thick racing-wheel rim: the centre stays open like a real GT wheel.
+    const segments=40,outer=.298,inner=.242,zFront=.046,zBack=-.046;
+    for(let i=0;i<segments;i++){
+      const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
+      const point=(radius,angle,z)=>[Math.cos(angle)*radius,Math.sin(angle)*radius,z];
+      const oa=point(outer,a,zFront),ob=point(outer,b,zFront),ia=point(inner,a,zFront),ib=point(inner,b,zFront);
+      const oab=point(outer,a,zBack),obb=point(outer,b,zBack),iab=point(inner,a,zBack),ibb=point(inner,b,zBack);
+      pushQuad(d,oa,ob,ib,ia,carbon);
+      pushQuad(d,obb,oab,iab,ibb,dark);
+      pushQuad(d,oa,oab,obb,ob,dark);
+      pushQuad(d,iab,ia,ib,ibb,soft);
+    }
+    // Flat-bottom hub, broad three-spoke structure and an engraved centre cap.
+    boxData(d,[0,-.142,0],[.078,.245,.075],dark);
+    boxData(d,[-.126,.025,0],[.195,.062,.075],dark);
+    boxData(d,[.126,.025,0],[.195,.062,.075],dark);
+    cylinderZ(d,0,0,.012,.078,.088,carbon);
+    cylinderZ(d,0,0,.062,.061,.018,metal);
+    boxData(d,[0,0,.075],[.105,.075,.018],accent);
+    boxData(d,[0,.276,.047],[.065,.034,.035],accent);
+    // Multifunction thumb buttons and rotary switches on the two grips.
     for(const side of [-1,1]){
-      boxData(d,[side*.205,-.015,.045],[.065,.13,.045],carbon);
-      boxData(d,[side*.145,.035,.087],[.045,.035,.018],side<0?'#e2b04c':'#c94b4d');
+      boxData(d,[side*.195,-.012,.018],[.075,.135,.066],carbon);
+      boxData(d,[side*.151,.052,.072],[.045,.032,.016],side<0?'#d9a64b':'#cc4849');
+      boxData(d,[side*.205,-.060,.071],[.038,.027,.014],metal);
+      for(let i=0;i<3;i++)boxData(d,[side*(.18+i*.025),.105,.045],[.014,.025,.022],i===1?accent:metal);
+    }
+    // Rear-mounted paddle shifters move with the wheel and remain distinct from the rim.
+    for(const side of [-1,1]){
+      boxData(d,[side*.385,.025,-.11],[.045,.36,.035],metal);
+      boxData(d,[side*.385,.025,-.133],[.055,.27,.018],carbon);
     }
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
@@ -1551,8 +1589,8 @@
   }
   function steeringWheelMatrix(base,yaw,angle){
     const c=Math.cos(yaw),s=Math.sin(yaw),ca=Math.cos(angle),sa=Math.sin(angle),m=steeringMatrixScratch;
-    const x=base[0]+s*.34,y=base[1]+1.12,z=base[2]+c*.34;
-    // Vehicle heading multiplied by local Z-axis steering rotation.
+    const x=base[0]+s*.25,y=base[1]+1.095,z=base[2]+c*.24;
+    // Vehicle heading multiplied by the driver's actual wheel rotation about its face.
     m[0]=c*ca;m[1]=sa;m[2]=-s*ca;m[3]=0;
     m[4]=-c*sa;m[5]=ca;m[6]=s*sa;m[7]=0;
     m[8]=s;m[9]=0;m[10]=c;m[11]=0;
@@ -4483,14 +4521,13 @@
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(playerX)?playerX:here.pos[0],pz=Number.isFinite(playerZ)?playerZ:here.pos[2];
       if(cameraMode==='driver'){
-        // Fixed eye point just behind the steering wheel; no seat geometry is drawn
-        // in the forward-facing cockpit view, preventing the seat from entering the image.
+        // GT500 helmet-eye position: low behind the wheel, centred in the windscreen aperture.
         const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
-        const driverEyeLongitudinal=-.15;
-        const driverEyeHeight=1.62;
+        const driverEyeLongitudinal=-.34;
+        const driverEyeHeight=1.58;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
-        target=[px+fx*54,playerY+roadLift+1.62,pz+fz*54];
-        fogNear=55;fogFar=760;fov=74;
+        target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
+        fogNear=32;fogFar=1050;fov=68;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
         eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
@@ -4502,7 +4539,22 @@
     const cameraNow=performance.now();
     const cameraDelta=cameraFrameTime?Math.min(.08,Math.max(0,(cameraNow-cameraFrameTime)/1000)):1/60;
     cameraFrameTime=cameraNow;
-    if(cameraMode!=='overview'&&cameraMode!=='driver'){
+    if(cameraMode==='driver'){
+      // Subtle helmet/suspension response preserves a stable horizon without a dead, locked camera.
+      const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
+      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=limit(-accel/18,0,1);
+      const powerSquat=limit(accel/12,0,1);
+      const vibration=(.0012+speedRatio*.0032+limit(Number(p.offTrack)||0,0,1)*.008)
+        *(Math.sin(cameraNow*.041)+Math.sin(cameraNow*.073)*.22);
+      const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
+      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/48),-.55,.55);
+      const lateralShift=-lateralLoad*.035;
+      eye[0]+=rightX*lateralShift;
+      eye[2]+=rightZ*lateralShift;
+      eye[1]+=vibration-brakeDive*.038+powerSquat*.016;
+      target[1]+=vibration*.45-brakeDive*.022+powerSquat*.008;
+    }else if(cameraMode!=='overview'){
       const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
       const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
       const brakeDive=limit(-accel/18,0,1);
@@ -4542,7 +4594,7 @@
     }else{
       // Critically damped camera spring: tracks chassis motion smoothly without the
       // soft, constant lag of simple linear easing or visible overshoot after steering.
-      const followTime=cameraMode==='driver'?.095:.14;
+      const followTime=cameraMode==='driver'?.075:.14;
       const omega=2/followTime;
       const decay=Math.exp(-omega*cameraDelta);
       const springVector=(position,velocity,destination)=>{
@@ -4730,24 +4782,20 @@
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
     }
     else if(p.car){
-      // Render the actual cockpit in driver view. The bucket seat/headrest were removed
-      // from getCockpitBuffer, but dashboard, A-pillars and controls must remain visible.
-      // Anchor every cockpit part to the *smoothed camera*, not the unsmoothed car body.
-      // At high speed the camera's follow filter trails the chassis by a larger world-space
-      // distance; using playerX/playerZ here made the dash, pillars and wheel slide relative to the view.
-      // Reconstruct the chassis origin from the camera eye using the same local eye offset
-      // (-0.15 m longitudinal, +1.62 m vertical) used when the driver camera is created.
+      // Reconstruct the cockpit origin from the same helmet-eye offsets used by the
+      // first-person camera. This keeps wheel, dash and pillars locked to the camera
+      // through braking pitch and suspension movement without using the exterior chassis pose.
       const driverYaw=Math.atan2(camForwardX,camForwardZ);
       const driverBase=[
-        cameraSmooth.eye[0]+camForwardX*.15,
-        cameraSmooth.eye[1]-1.59,
-        cameraSmooth.eye[2]+camForwardZ*.15
+        cameraSmooth.eye[0]+camForwardX*.34,
+        cameraSmooth.eye[1]-1.52,
+        cameraSmooth.eye[2]+camForwardZ*.34
       ];
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,driverYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
-      const wheelSteer=Math.max(-.58,Math.min(.58,(Number(p.controls?.steer)||0)*.72));
+      const wheelSteer=Math.max(-.62,Math.min(.62,(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;

@@ -284,7 +284,6 @@ async function startRace(fromOnline){
     game=null;
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');
-    $('race-fallback-canvas')?.classList.add('hidden');
     $('race-canvas')?.classList.remove('hidden');
     window.GT500Race3D?.startShowroom(selectedCar);
     const reason=e?.message||String(e);
@@ -298,7 +297,6 @@ function endRace(message='レースを終了しました。'){
   window.GT500Sound?.stop?.();
   game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
-  $('race-fallback-canvas')?.classList.add('hidden');
   raceCanvas?.classList.remove('hidden');
   if(raceCanvas&&previewStage&&raceCanvas.parentElement!==previewStage)previewStage.appendChild(raceCanvas);
   adaptiveRenderScale=1;

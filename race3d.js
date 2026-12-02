@@ -107,7 +107,28 @@
         if(fastAsphaltMask>.01){
           float fastFine=noise21(vWorldPosition.xz*5.2)-.5;
           float fastBroad=noise21(vWorldPosition.xz*.19)-.5;
-          fastAlbedo*=1.0+(fastFine*.045+fastBroad*.06)*fastAsphaltMask;
+          float rubberLine=noise21(vec2(vWorldPosition.x*.10+vWorldPosition.z*.018,vWorldPosition.z*.42));
+          fastAlbedo*=1.0+(fastFine*.055+fastBroad*.065)*fastAsphaltMask;
+          fastAlbedo*=1.0-(1.0-smoothstep(.18,.72,rubberLine))*.035*fastAsphaltMask;
+        }
+        // Procedural ground detail: fine grass variation, sparse soil and gravel
+        // mottling are generated in world space, so they remain stable while driving.
+        float greenMask=smoothstep(.025,.105,vColor.g-vColor.r*.92)
+          *smoothstep(.018,.09,vColor.g-vColor.b*.96)*(1.0-fastAsphaltMask);
+        if(greenMask>.01){
+          float grassFine=noise21(vWorldPosition.xz*1.65)-.5;
+          float grassPatch=noise21(vWorldPosition.xz*.105)-.5;
+          float grassTuft=noise21(vWorldPosition.xz*4.8)-.5;
+          fastAlbedo*=1.0+(grassFine*.105+grassPatch*.16+grassTuft*.035)*greenMask;
+        }
+        float neutralGround=1.0-smoothstep(.045,.15,length(vColor.rgb-vec3(dot(vColor.rgb,vec3(.333)))));
+        float gravelMask=neutralGround*(1.0-fastAsphaltMask)
+          *smoothstep(.27,.39,dot(vColor.rgb,vec3(.333)))
+          *(1.0-smoothstep(.72,.84,dot(vColor.rgb,vec3(.333))));
+        if(gravelMask>.01){
+          float gravelFine=noise21(vWorldPosition.xz*3.7)-.5;
+          float gravelCoarse=noise21(vWorldPosition.xz*.72)-.5;
+          fastAlbedo*=1.0+(gravelFine*.13+gravelCoarse*.10)*gravelMask;
         }
         vec3 fastColor=fastAlbedo*(.59+.22*fastHemi+.37*fastDiffuse);
         float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),24.0);

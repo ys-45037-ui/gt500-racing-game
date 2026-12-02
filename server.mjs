@@ -155,19 +155,31 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'race:finish') {
-      broadcastRoom(room, { type: 'race:finish', playerId: ws.playerId, result: msg.result || {} });
+      const result = msg.result || {};
+      const time = Number(result.time);
+      const lap = Number(result.lap);
+      broadcastRoom(room, {
+        type: 'race:finish',
+        playerId: ws.playerId,
+        player: { name: player.name, carId: player.carId },
+        result: {
+          time: Number.isFinite(time) ? Math.max(0, Math.min(3600000, time)) : null,
+          lap: Number.isFinite(lap) ? Math.max(0, Math.min(1000, Math.floor(lap))) : null
+        }
+      }, ws.playerId);
       return;
     }
     if (msg.type === 'player:state') {
       const state = msg.state || {};
       // Preserve the full world pose sent by clients so remote cars are not
       // snapped back to the centerline when lateral motion or heading changes.
-      const numberFields = ['x', 'y', 'z', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld'];
+      const numberFields = ['x', 'y', 'z', 'vx', 'vz', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld', 'finishTime'];
       const clean = {};
       for (const key of numberFields) {
         const value = Number(state[key]);
         if (Number.isFinite(value)) clean[key] = Math.max(-100000, Math.min(100000, value));
       }
+      clean.finished = state.finished === true;
       clean.timestamp = Date.now();
       clean.id = ws.playerId;
       clean.name = player.name;

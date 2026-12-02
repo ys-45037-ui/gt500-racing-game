@@ -659,6 +659,11 @@ function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
     if(p.finish)return;
+    // Preserve the previous fixed-step pose for smooth render interpolation at any display refresh rate.
+    p.renderPrevX=p.x;p.renderPrevZ=p.z;
+    p.renderPrevYaw=Number.isFinite(p.headingWorld)?p.headingWorld:0;
+    p.renderPrevProgress=Number.isFinite(p.progress)?p.progress:0;
+    p.renderPrevRoadY=Number.isFinite(p.roadY)?p.roadY:0;
     p.collisionFxCooldown=Math.max(0,(Number(p.collisionFxCooldown)||0)-dt);
     p.collisionPulse=Math.max(0,(Number(p.collisionPulse)||0)-dt*3.8);
     const steer=(inp.left?1:0)-(inp.right?1:0);
@@ -669,7 +674,12 @@ function updatePlayer(dt){
     }
     const speedNow=Math.hypot(p.vx,p.vz);
     const previousSpeed=speedNow;
-    p.controls={throttle:inp.gas?1:0,brake:inp.brake?1:0,steer,handbrake:inp.hand?1:0};
+    // Keyboard and touch are binary inputs; ease the pedal commands over a short,
+    // frame-rate-independent ramp so launch, lift-off and braking are not abrupt.
+    const smoothCommand=(current,target,rate)=>current+(target-current)*(1-Math.exp(-dt*rate));
+    p.throttleCommand=smoothCommand(Number(p.throttleCommand)||0,inp.gas?1:0,inp.gas?13.5:11.0);
+    p.brakeCommand=smoothCommand(Number(p.brakeCommand)||0,inp.brake?1:0,inp.brake?20.0:13.0);
+    p.handbrakeCommand=smoothCommand(Number(p.handbrakeCommand)||0,inp.hand?1:0,inp.hand?18.0:14.0);
     // Drafting is strongest in the wake of a car directly ahead and fades with
     // distance or lateral offset. Include fresh online cars as well as AI traffic.
     let draftFactor=0;
@@ -704,12 +714,16 @@ function updatePlayer(dt){
     // Steering and yaw build-up are filtered instead of changing instantaneously.
     // This adds a small, speed-consistent response delay and lets the car settle
     // naturally when the driver unwinds the steering, without changing the grip ceiling.
-    const steerResponse=1-Math.exp(-dt*8.5);
+    const steerResponse=1-Math.exp(-dt*12.5);
     p.steerCommand=Number.isFinite(p.steerCommand)
       ?p.steerCommand+(steer-p.steerCommand)*steerResponse
       :steer;
-    const targetYawRate=p.steerCommand*yawLimit*(inp.hand?1.18:1);
-    const yawResponse=1-Math.exp(-dt*7.0);
+    p.controls={throttle:p.throttleCommand,brake:p.brakeCommand,
+      steer:p.steerCommand,handbrake:p.handbrakeCommand};
+    const targetYawRate=p.steerCommand*yawLimit*(1+p.handbrakeCommand*.18);
+    // Slightly slower yaw response at high speed prevents nervous snap rotation,
+    // while the quicker steering command keeps low-speed direction changes responsive.
+    const yawResponse=1-Math.exp(-dt*(9.0-2.0*speedRatio));
     p.yawRate=Number.isFinite(p.yawRate)
       ?p.yawRate+(targetYawRate-p.yawRate)*yawResponse
       :targetYawRate;
@@ -721,9 +735,9 @@ function updatePlayer(dt){
     let forward=p.vx*sn+p.vz*cs;
     let lateral=p.vx*cs-p.vz*sn;
     const speedRatio=Math.min(1,speedNow/93);
-    const engine=inp.gas?11.2*p.car.speed*(1-.38*speedRatio)*(1+draftFactor):0;
-    const braking=inp.brake?19.5:0;
-    const handBrake=inp.hand?15:0;
+    const engine=11.2*p.car.speed*(1-.38*speedRatio)*(1+draftFactor)*p.throttleCommand;
+    const braking=19.5*p.brakeCommand;
+    const handBrake=15*p.handbrakeCommand;
     const rollingDrag=(.42+speedNow*.0028)*(1-draftFactor*.42);
     forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
 
@@ -734,14 +748,14 @@ function updatePlayer(dt){
     const slipAngle=Math.atan2(Math.abs(lateral),Math.max(8,Math.abs(forward)));
     const targetTireTemp=Math.max(42,Math.min(118,
       64+Math.min(24,speedNow*.23)+Math.min(24,slipAngle*105)
-      +(inp.brake?4:0)+(inp.hand?6:0)-(offBefore>0?14:0)
+      +(p.brakeCommand*4)+(p.handbrakeCommand*6)-(offBefore>0?14:0)
     ));
     p.tireTemp=tireTemp+(targetTireTemp-tireTemp)*Math.min(1,dt*.055);
     const wearRate=dt*(.000022+slipAngle*.00042+(offBefore>0?.00035:0)
-      +(inp.hand?.00060:0)+(inp.brake&&speedNow>60?.00012:0));
+      +(p.handbrakeCommand*.00060)+(p.brakeCommand*(speedNow>60?.00012:0)));
     p.tireWear=Math.min(1,tireWear+wearRate);
     // Asphalt grips strongly; gravel lets the rear slide and needs more steering correction.
-    const lateralGrip=(offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2)*(inp.hand?.48:1)*tireGrip;
+    const lateralGrip=(offBefore>0?Math.max(1.35,7.8-roughness*6.0):8.2)*(1-p.handbrakeCommand*.52)*tireGrip;
     lateral*=Math.exp(-lateralGrip*dt);
     p.vx=sn*forward+cs*lateral;
     p.vz=cs*forward-sn*lateral;
@@ -866,6 +880,9 @@ function updateAI(dt){
     const length=window.GT500Race3D.length;
     const player=game.player;
     for(const a of game.ai){
+      // Keep the last fixed-step position so 60/90/120/144 Hz screens all see smooth motion.
+      a.renderPrevProgress=Number.isFinite(a.progress)?a.progress:0;
+      a.renderPrevLane=Number.isFinite(a.lane)?a.lane:0;
       a.collisionFxCooldown=Math.max(0,(Number(a.collisionFxCooldown)||0)-dt);
       if(a.finish){updateFinishPresentation(a,dt);continue;}
       // Refresh exact three-point curvature only 20 times per second; physics still advances at 120 Hz.

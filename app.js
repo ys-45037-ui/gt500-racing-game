@@ -639,8 +639,19 @@ function updatePlayer(dt){
     // Limit cornering yaw by tire grip instead of rotating the car at an arbitrary rate.
     const lowSpeedAssist=1+.08*Math.max(0,1-speedNow/38);
     const yawLimit=Math.min(.97,(3.575*9.81)/Math.max(12,speedNow))*lowSpeedAssist*tireGrip;
-    const yawRate=steer*yawLimit*(inp.hand?1.35:1);
-    p.yawRate=yawRate;
+    // Steering and yaw build-up are filtered instead of changing instantaneously.
+    // This adds a small, speed-consistent response delay and lets the car settle
+    // naturally when the driver unwinds the steering, without changing the grip ceiling.
+    const steerResponse=1-Math.exp(-dt*8.5);
+    p.steerCommand=Number.isFinite(p.steerCommand)
+      ?p.steerCommand+(steer-p.steerCommand)*steerResponse
+      :steer;
+    const targetYawRate=p.steerCommand*yawLimit*(inp.hand?1.18:1);
+    const yawResponse=1-Math.exp(-dt*7.0);
+    p.yawRate=Number.isFinite(p.yawRate)
+      ?p.yawRate+(targetYawRate-p.yawRate)*yawResponse
+      :targetYawRate;
+    const yawRate=p.yawRate;
     p.headingWorld+=yawRate*dt;
 
     // Resolve world velocity into forward and lateral components in the new car direction.

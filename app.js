@@ -835,6 +835,21 @@ function resolveAICarContacts(){
         a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
         b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
       }
+      if(relative< -1.5){
+        const energy=Math.min(1,Math.abs(relative)/24);
+        if((Number(a.collisionFxCooldown)||0)<=0){
+          const centerA=window.GT500Race3D.sampleAt(a.progress);
+          a.collisionFxPending=true;a.collisionFxX=centerA.pos[0]+centerA.tangent[1]*(Number(a.lane)||0);
+          a.collisionFxZ=centerA.pos[2]-centerA.tangent[0]*(Number(a.lane)||0);
+          a.collisionFxNX=-nx;a.collisionFxNZ=-nz;a.collisionFxStrength=energy;a.collisionFxCooldown=.14;
+        }
+        if((Number(b.collisionFxCooldown)||0)<=0){
+          const centerB=window.GT500Race3D.sampleAt(b.progress);
+          b.collisionFxPending=true;b.collisionFxX=centerB.pos[0]+centerB.tangent[1]*(Number(b.lane)||0);
+          b.collisionFxZ=centerB.pos[2]-centerB.tangent[0]*(Number(b.lane)||0);
+          b.collisionFxNX=nx;b.collisionFxNZ=nz;b.collisionFxStrength=energy;b.collisionFxCooldown=.14;
+        }
+      }
       sa=window.GT500Race3D.sampleAt(a.progress);
       afx=sa.tangent[0];afz=sa.tangent[1];arx=sa.tangent[1];arz=-sa.tangent[0];
     }
@@ -845,6 +860,7 @@ function updateAI(dt){
     const length=window.GT500Race3D.length;
     const player=game.player;
     for(const a of game.ai){
+      a.collisionFxCooldown=Math.max(0,(Number(a.collisionFxCooldown)||0)-dt);
       if(a.finish){updateFinishPresentation(a,dt);continue;}
       // Refresh exact three-point curvature only 20 times per second; physics still advances at 120 Hz.
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;

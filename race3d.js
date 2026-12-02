@@ -1815,9 +1815,9 @@
     const sideUV=[.012,1-.211,.988,1-.023],
       hoodUV=[.02,1-.264,.645,1-.555],
       roofUV=[.713,1-.264,.98,1-.555],
-      // Fascia quads are authored top-edge first, so keep the source artwork upright.
-      frontUV=[.02,1-.615,.469,1-.961],
-      rearUV=[.518,1-.615,.98,1-.961];
+      // Fascia quads map their lower edge first and upper edge second.
+      frontUV=[.02,1-.961,.469,1-.615],
+      rearUV=[.518,1-.961,.98,1-.615];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -1848,7 +1848,7 @@
     for(const side of [-1,1]){
       emitGrid(17,81,(v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
-        const y=.275+Math.max(.18,p.top-.015-.275)*v;
+        const y=.16+Math.max(.18,p.top-.015-.16)*v;
         return sampleShellSidePoint(bodyRings,side,z,y);
       },(v,u)=>{
         // Mirror the side artwork on the opposite flank so lettering is readable from both sides.
@@ -1857,13 +1857,13 @@
       },
       (v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
-        const y=.275+Math.max(.18,p.top-.015-.275)*v;
+        const y=.16+Math.max(.18,p.top-.015-.16)*v;
         return z>-.91&&z<.99&&y>.77&&y<1.18;
       });
     }
     // Hood and roof artwork follow the actual crown curvature of the body/canopy.
     emitGrid(17,49,(v,u)=>{
-      const p=sampleShellTopPoint(bodyRings,2.43-.633*v,1-(.035+.93*u));p[1]+=.009;return p;
+      const p=sampleShellTopPoint(bodyRings,2.43-.95*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[hoodUV[0]+(hoodUV[2]-hoodUV[0])*u,hoodUV[1]+(hoodUV[3]-hoodUV[1])*v]);
     emitGrid(21,49,(v,u)=>{
       const p=sampleShellTopPoint(canopyRings,.76-1.325*v,1-(.035+.93*u));p[1]+=.009;return p;
@@ -1873,7 +1873,7 @@
       addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
       addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
     };
-    quad([-.487,.30,2.455],[.487,.30,2.455],[.487,1.05,2.455],[-.487,1.05,2.455],frontUV);
+    quad([-.375,.16,2.455],[.375,.16,2.455],[.23,.73,2.455],[-.23,.73,2.455],frontUV);
     quad([.381,.30,-2.455],[-.381,.30,-2.455],[-.381,.869,-2.455],[.381,.869,-2.455],rearUV);
     return new Float32Array(out);
   }
@@ -2084,15 +2084,14 @@
     // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
     // into the wider wheel arches. The livery artwork itself remains flat and undistorted.
     for(const side of [-1,1]){
-      pushQuad(data,[side*.487,.30,2.455],[side*.75,.30,2.455],
-        [side*.75,.98,2.455],[side*.487,1.05,2.455],body);
+      // The front atlas now follows the tapered nose; the former oversized shoulder fillers are removed.
       pushQuad(data,[side*.381,.30,-2.455],[side*.74,.30,-2.455],
         [side*.74,.869,-2.455],[side*.381,.869,-2.455],body);
       // Front corner intake, brake duct and two-stage dive plane.
-      pushQuad(data,[side*.53,.43,2.465],[side*.72,.43,2.465],
-        [side*.72,.68,2.465],[side*.53,.68,2.465],dark);
-      pushQuad(data,[side*.55,.46,2.472],[side*.69,.46,2.472],
-        [side*.69,.51,2.472],[side*.55,.51,2.472],trim);
+      pushQuad(data,[side*.23,.37,2.465],[side*.35,.37,2.465],
+        [side*.35,.55,2.465],[side*.23,.55,2.465],dark);
+      pushQuad(data,[side*.25,.40,2.472],[side*.33,.40,2.472],
+        [side*.33,.45,2.472],[side*.25,.45,2.472],trim);
       pushQuad(data,[side*.78,.39,2.20],[side*1.04,.35,2.08],
         [side*.99,.43,1.93],[side*.76,.49,2.04],accent);
       // Rear bumper vent and lower diffuser shoulder.
@@ -4133,8 +4132,8 @@
             middleAtlasX/1200,1-(middleAtlasY+160)/2496,
             (middleAtlasX+600)/1200,1-middleAtlasY/2496
           ];
-          drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,true);
-          drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,false);
+          drawLiverySide(mesh.nissanMiddleSideLivery[0],middleSideUV,false);
+          drawLiverySide(mesh.nissanMiddleSideLivery[1],middleSideUV,true);
         }
         // Dedicated lower-side wrap covers the body beside the full tire height.
         if(mesh.nissanLowerSideLivery){
@@ -4144,8 +4143,8 @@
             lowerAtlasX/1200,1-(lowerAtlasY+160)/2496,
             (lowerAtlasX+600)/1200,1-lowerAtlasY/2496
           ];
-          drawLiverySide(mesh.nissanLowerSideLivery[0],lowerSideUV,true);
-          drawLiverySide(mesh.nissanLowerSideLivery[1],lowerSideUV,false);
+          drawLiverySide(mesh.nissanLowerSideLivery[0],lowerSideUV,false);
+          drawLiverySide(mesh.nissanLowerSideLivery[1],lowerSideUV,true);
         }
         // Fill the remaining upper-side gap with a separate team-matched graphic band.
         if(mesh.nissanUpperSideLivery){
@@ -4155,13 +4154,13 @@
             upperAtlasX/1200,1-(upperAtlasY+160)/2496,
             (upperAtlasX+600)/1200,1-upperAtlasY/2496
           ];
-          drawLiverySide(mesh.nissanUpperSideLivery[0],upperSideUV,true);
-          drawLiverySide(mesh.nissanUpperSideLivery[1],upperSideUV,false);
+          drawLiverySide(mesh.nissanUpperSideLivery[0],upperSideUV,false);
+          drawLiverySide(mesh.nissanUpperSideLivery[1],upperSideUV,true);
         }
         // Add a separate upper-nose team identity band directly above the lower fascia strip.
-        drawLiveryPanel([[-.78,.555,2.715],[.78,.555,2.715],[.78,.315,2.715],[-.78,.315,2.715]],crop(15,393,245,425));
+        drawLiveryPanel([[-.48,.555,2.545],[.48,.555,2.545],[.48,.315,2.545],[-.48,.315,2.545]],crop(15,393,245,425));
         // Preserve the existing custom lower front bumper strip.
-        drawLiveryPanel([[-.92,.315,2.715],[.92,.315,2.715],[.92,.215,2.715],[-.92,.215,2.715]],crop(15,378,245,393));
+        drawLiveryPanel([[-.54,.315,2.545],[.54,.315,2.545],[.54,.215,2.545],[-.54,.215,2.545]],crop(15,378,245,393));
         // Restore the previous rear-end team panel as part of the full-body wrap.
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else if(isHondaAtlas){
@@ -4176,8 +4175,8 @@
           (teamX+x1)/1200,1-(teamY+y1)/1344
         ];
         const sideUV=[teamX/1200,1-(teamY+160)/1344,(teamX+600)/1200,1-teamY/1344];
-        drawLiverySide(mesh.sideLivery[0],sideUV,true);
-        drawLiverySide(mesh.sideLivery[1],sideUV,false);
+        drawLiverySide(mesh.sideLivery[0],sideUV,false);
+        drawLiverySide(mesh.sideLivery[1],sideUV,true);
         drawLiverySide(mesh.hoodLivery,cropTop(15,214,245,372),false,17,49);
         drawLiverySide(mesh.roofLivery,cropTop(265,214,420,372),false,17,49);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,cropTop(435,214,585,372),false,17,49);
@@ -4187,8 +4186,8 @@
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],
           roofUV=[.71,.435,.985,.755],frontUV=[.02,.02,.465,.385],rearUV=[.51,.02,.985,.385];
-        drawLiverySide(mesh.sideLivery[0],sideUV,true);
-        drawLiverySide(mesh.sideLivery[1],sideUV,false);
+        drawLiverySide(mesh.sideLivery[0],sideUV,false);
+        drawLiverySide(mesh.sideLivery[1],sideUV,true);
         drawLiverySide(mesh.hoodLivery,hoodUV,false,17,49);
         drawLiverySide(mesh.roofLivery,roofUV,false,17,49);
         if(!mesh.atlasBuffer){

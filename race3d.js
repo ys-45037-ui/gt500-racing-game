@@ -2389,8 +2389,8 @@
       const dataView=new DataView(binBytes.buffer,binBytes.byteOffset,binBytes.byteLength);
       for(let i=0;i<accessor.count;i++)for(let c=0;c<components;c++){
         const offset=base+i*stride+c*componentBytes;
-        if(offset+componentBytes>binBytes.byteOffset+binBytes.byteLength)throw new Error('GLB頂点データがファイル範囲外です');
-        const at=offset-binBytes.byteOffset;
+        if(offset<0||offset+componentBytes>binBytes.byteLength)throw new Error('GLB頂点データがファイル範囲外です');
+        const at=offset;
         values[i*components+c]=accessor.componentType===5126?dataView.getFloat32(at,true)
           :accessor.componentType===5125?dataView.getUint32(at,true)
           :accessor.componentType===5123?dataView.getUint16(at,true):dataView.getUint8(at);

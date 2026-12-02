@@ -88,7 +88,7 @@
         <div id="lobby-info" class="lobby-info">ルームを作成するか、友達から受け取ったコードを入力してください。</div>
         <div id="lobby-notice" class="lobby-notice" role="status" aria-live="polite"></div>
         <div id="lobby-players" class="lobby-players" role="status" aria-live="polite" aria-relevant="additions removals text"></div>
-        <div class="lobby-footer"><button class="btn btn-ghost" id="leave-room" disabled>退出</button><button class="btn btn-primary" id="start-online" disabled>ホストとしてレース開始</button></div>
+        <div class="lobby-footer"><div class="lobby-footer-actions"><button class="btn btn-ghost" id="leave-room" disabled>退出</button><button class="btn btn-ready" id="ready-online" disabled aria-pressed="false">準備完了</button></div><button class="btn btn-primary" id="start-online" disabled>準備待ち</button></div>
       </div>
 
       <div class="race-options">
@@ -112,6 +112,6 @@
   <script src="gt500_2025_grid.js?v=20261202-selection-fix"></script>
   <script src="telemetry.js"></script>
   <script src="sound.js"></script>
-  <script src="app.js?v=online-finish-collision-v2-20261202"></script>
+  <script src="app.js?v=online-ready-button-20261202"></script>
 </body>
 </html>

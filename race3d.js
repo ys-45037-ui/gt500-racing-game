@@ -4161,15 +4161,29 @@
     // on both 60 Hz integrated GPUs and high-refresh displays.
     const cameraUp=[0,1,0];
     if(!cameraSmooth || lastCameraMode!==cameraMode){
-      cameraSmooth={eye:eye.slice(),target:target.slice()};
+      cameraSmooth={
+        eye:eye.slice(),target:target.slice(),
+        eyeVelocity:[0,0,0],targetVelocity:[0,0,0]
+      };
       lastCameraMode=cameraMode;
     }else{
-      const followTime=cameraMode==='driver'?.085:.125;
-      const follow=1-Math.exp(-cameraDelta/followTime);
-      for(let i=0;i<3;i++){
-        cameraSmooth.eye[i]+=(eye[i]-cameraSmooth.eye[i])*follow;
-        cameraSmooth.target[i]+=(target[i]-cameraSmooth.target[i])*follow;
-      }
+      // Critically damped camera spring: tracks chassis motion smoothly without the
+      // soft, constant lag of simple linear easing or visible overshoot after steering.
+      const followTime=cameraMode==='driver'?.095:.14;
+      const omega=2/followTime;
+      const decay=Math.exp(-omega*cameraDelta);
+      const springVector=(position,velocity,destination)=>{
+        for(let i=0;i<3;i++){
+          const error=position[i]-destination[i];
+          const impulse=velocity[i]+omega*error;
+          position[i]=destination[i]+(error+impulse*cameraDelta)*decay;
+          velocity[i]=(velocity[i]-omega*impulse*cameraDelta)*decay;
+        }
+      };
+      if(!Array.isArray(cameraSmooth.eyeVelocity))cameraSmooth.eyeVelocity=[0,0,0];
+      if(!Array.isArray(cameraSmooth.targetVelocity))cameraSmooth.targetVelocity=[0,0,0];
+      springVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye);
+      springVector(cameraSmooth.target,cameraSmooth.targetVelocity,target);
     }
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     activeProjection=projection;activeView=view;
@@ -4257,34 +4271,57 @@
       const hereAI=sampleAt(aiProgress);
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
-      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,hereAI.yaw);
-      const lookAI=sampleAt(aiProgress+.0035);
-      const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
-      // Turn the rendered body slightly into lateral lane motion instead of visually
-      // sliding sideways while the AI moves to an overtaking line.
+      // A passing car's body heading follows its actual lateral velocity. Keep this
+      // angular correction in the yaw argument (not the vertical ride-height argument).
       const laneRate=Math.max(-8,Math.min(8,Number(a.laneVelocity)||0));
       const laneHeading=Math.max(-.14,Math.min(.14,
         Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
+      const renderedYaw=hereAI.yaw+laneHeading;
+      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,renderedYaw);
+      const lookAI=sampleAt(aiProgress+.0035);
+      const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,aiProgress,lane,laneHeading,0,spin,steer,hereAI);
-      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,hereAI.yaw);
+      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI);
+      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,renderedYaw);
     }
-    // Remote online players use normalized lap progress + lateral offset.
+    // Remote online cars are rendered on a short interpolation buffer. The 55 ms
+    // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
       const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
-      const peerSample=sampleAt(peer.progress);
+      const previous=peer.renderPrev;
+      const previousTime=Number(peer.renderPrevReceived);
+      const currentTime=Number(peer.received)||frameNow;
+      const packetSpan=Math.max(1,currentTime-(Number.isFinite(previousTime)?previousTime:currentTime));
+      const renderTime=frameNow-55;
+      const remoteAlpha=previous
+        ?Math.max(0,Math.min(1,(renderTime-(Number.isFinite(previousTime)?previousTime:currentTime))/packetSpan))
+        :1;
+      const peerProgress=previous&&Number.isFinite(previous.progress)
+        ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
+      const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
+        ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
+      const peerSample=sampleAt(peerProgress);
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
-      const peerX=peerHasPosition?peer.x:peerSample.pos[0]+peerSample.tangent[1]*(Number(peer.lane)||0);
-      const peerZ=peerHasPosition?peer.z:peerSample.pos[2]-peerSample.tangent[0]*(Number(peer.lane)||0);
+      const peerX=peerHasPosition
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)
+        :peerSample.pos[0]+peerSample.tangent[1]*peerLane;
+      const peerZ=peerHasPosition
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.z,peer.z,remoteAlpha):peer.z)
+        :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
       if(!vehicleVisible(peerX,peerZ))continue;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
       const roadLift=currentCourse.id==='motegi'?.85:.48;
-      const peerY=peerHasPosition?projectPosition(peer.x,peer.z,peer.progress).y+roadLift+.03:peerSample.pos[1]+roadLift+.03;
-      const peerYaw=peerHasPosition&&Number.isFinite(peer.headingWorld)?peer.headingWorld:peerSample.yaw+(Number(peer.heading)||0);
-      if(peerHasPosition)drawVehicleWorld(car,peer.x,peerY,peer.z,peerYaw,0,spin,0);
-      else drawVehicleAtSample(car,peerSample,Number(peer.lane)||0,0,Number(peer.heading)||0,spin,0);
+      const peerY=peerHasPosition
+        ?projectPosition(peerX,peerZ,peerProgress).y+roadLift+.03
+        :peerSample.pos[1]+roadLift+.03;
+      const peerYaw=peerHasPosition&&Number.isFinite(peer.headingWorld)
+        ?(previous&&Number.isFinite(previous.headingWorld)
+          ?mixAngle(previous.headingWorld,peer.headingWorld,remoteAlpha):peer.headingWorld)
+        :peerSample.yaw+(Number(peer.heading)||0);
+      if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0);
+      else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0);
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
       if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }

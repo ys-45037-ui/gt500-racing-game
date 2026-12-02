@@ -1231,8 +1231,9 @@
     for(const side of [-1,1]){
       const edge=pts.map((p,i)=>{
         const prev=pts[(i+n-1)%n],next=pts[(i+1)%n],dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
-        const nx=-dz/len,nz=dx/len;
-        return {x:p[0]+nx*offset*side,y:p[1],z:p[2]+nz*offset*side,nx,nz};
+        const nx=-dz/len,nz=dx/len,bank=Number(course.roadCross?.[i])||0;
+        // Barrier offset uses the opposite normal to track-right; continue the road camber outward.
+        return {x:p[0]+nx*offset*side,y:p[1]-bank*offset*side,z:p[2]+nz*offset*side,nx,nz};
       });
       for(let i=0;i<n;i++){
         const a=edge[i],b=edge[(i+1)%n];
@@ -1267,10 +1268,11 @@
     const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
     const tx=dx/len,tz=dz/len,rx=tz,rz=-tx,data=[],white=parseHex('#f3f2e8'),black=parseHex('#20262a');
     const lift=(course.id==='motegi'?.85:course.id==='suzuka'?.06:.48)+.15,lineY=p0[1]+lift;
+    const startBank=Number(course.roadCross?.[0])||0;
     const half=course.width*.46,tiles=16,tileWidth=half*2/tiles;
     for(let i=0;i<tiles;i++){
       const lateral=-half+(i+.5)*tileWidth,cx=p0[0]+rx*lateral,cz=p0[2]+rz*lateral;
-      const c=[cx,lineY,cz],hw=tileWidth*.5,hl=.42,col=i%2?black:white,tileY=lineY-(i%2?.1:0);
+      const c=[cx,lineY+startBank*lateral,cz],hw=tileWidth*.5,hl=.42,col=i%2?black:white,tileY=lineY+startBank*lateral-(i%2?.1:0);
       pushQuad(data,[c[0]-rx*hw-tx*hl,tileY,c[2]-rz*hw-tz*hl],[c[0]+rx*hw-tx*hl,tileY,c[2]+rz*hw-tz*hl],[c[0]+rx*hw+tx*hl,tileY,c[2]+rz*hw+tz*hl],[c[0]-rx*hw+tx*hl,tileY,c[2]-rz*hw+tz*hl],col);
     }
     const addLine=(a,b,y,color,thickness=.11)=>{
@@ -1284,7 +1286,7 @@
     }
     for(const slot of slots){
       const progress=(.001-slot.gap/course.length+1)%1,n=pts.length,pos=sampleAt(progress),right=[pos.tangent[1],-pos.tangent[0]];
-      const center=[pos.pos[0]+right[0]*slot.lane,pos.pos[2]+right[1]*slot.lane],halfW=1.18,halfL=2.35,y=pos.pos[1]+lift+.015;
+      const center=[pos.pos[0]+right[0]*slot.lane,pos.pos[2]+right[1]*slot.lane],halfW=1.18,halfL=2.35,y=pos.pos[1]+lift+.015+(Number(pos.bank)||0)*slot.lane;
       const front=[center[0]+pos.tangent[0]*halfL,center[1]+pos.tangent[1]*halfL];
       const back=[center[0]-pos.tangent[0]*halfL,center[1]-pos.tangent[1]*halfL];
       const left=[center[0]-right[0]*halfW,center[1]-right[1]*halfW],rightPt=[center[0]+right[0]*halfW,center[1]+right[1]*halfW];
@@ -3610,8 +3612,9 @@
       // Gravel traps are placed on the outside of the bend, beyond the painted kerb.
       const outside=signed>=0?-1:1,rx=dz/len,rz=-dx/len;
       const inner=half+.92,outer=half+5.8;
-      const point=(p,offset)=>[p[0]+rx*outside*offset,p[1]+lift+.043,p[2]+rz*outside*offset];
-      const a1=point(a,inner),b1=point(b,inner),b2=point(b,outer),a2=point(a,outer);
+      const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
+      const point=(p,offset,bank)=>[p[0]+rx*outside*offset,p[1]+lift+.043+bank*outside*offset,p[2]+rz*outside*offset];
+      const a1=point(a,inner,bankA),b1=point(b,inner,bankB),b2=point(b,outer,bankB),a2=point(a,outer,bankA);
       const variation=Math.sin(i*12.9898+course.id.length*7.17)*.5+.5;
       const color=parseHex(variation>.68?'#918e82':variation>.36?'#817f76':'#73766f');
       pushQuad(data,a1,b1,b2,a2,color);
@@ -3670,11 +3673,12 @@
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
     const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
-    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz)};
+    const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
+    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz),bank:bankA+(bankB-bankA)*t};
   }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
-    return [s.pos[0]+right[0]*lane,s.pos[1],s.pos[2]+right[1]*lane];
+    return [s.pos[0]+right[0]*lane,s.pos[1]+(Number(s.bank)||0)*lane,s.pos[2]+right[1]*lane];
   }
   function buildCourseSpatialIndex(path,cellSize=32){
     const cells=new Map(),n=path.length;
@@ -3721,7 +3725,10 @@
         const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
         bestScore=score;bestDistanceSq=distanceSq;
         bestProgress=candidateProgress>=1?0:candidateProgress;
-        bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
+        bestLane=ex*rightX+ez*rightZ;
+        const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
+        bestY=a[1]+(b[1]-a[1])*t+bestLane*(bankA+(bankB-bankA)*t);
+        bestX=px;bestZ=pz;
       }
     };
     if(index){
@@ -4023,7 +4030,7 @@
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
-    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
+    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);
@@ -4442,13 +4449,14 @@
       const laneHeading=Math.max(-.14,Math.min(.14,
         Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
       const renderedYaw=hereAI.yaw+laneHeading;
-      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03,renderedYaw);
+      const aiRoadY=hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+(Number(hereAI.bank)||0)*lane;
+      if(a.collisionFxPending)emitCollisionSparks(a,aiRoadY,renderedYaw);
       const lookAI=sampleAt(aiProgress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI);
-      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:currentCourse.id==='suzuka'?.09:.51),aiZ,renderedYaw);
+      if(a.braking)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.

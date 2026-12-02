@@ -912,7 +912,7 @@ function updateAI(dt){
       const passOffset=Math.min(2.70,laneLimit);
       const clampLane=value=>Math.max(-laneLimit,Math.min(laneLimit,value));
       let passTarget=null,passInProgress=false;
-      if(nearest&&nearestGap<58){
+      if(nearest&&nearestGap<70){
         const otherLane=Number.isFinite(nearest.lane)?nearest.lane:0;
         // Move only far enough to clear the 2.36 m combined collision width.
         // The old 4.25 m avoidance offset was unnecessarily wide and slow to reach.
@@ -961,7 +961,7 @@ function updateAI(dt){
       }
       if(!Number.isFinite(a.laneTarget))a.laneTarget=a.lane;
       // Commit to a prompt, smooth lateral move as soon as an overtake is planned.
-      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(passInProgress?6.5:.72));
+      a.lane+=(a.laneTarget-a.lane)*Math.min(1,dt*(passInProgress?7.0:.72));
       target=Math.max(26,Math.min(93,target));
       // Only wait behind a car while lateral clearance is insufficient.
       // Once 2.48 m of centre separation is reached, continue past instead of braking to a stop.

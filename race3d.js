@@ -1351,7 +1351,8 @@
     }
   }
   function advanceWheelSpin(key,speed,delta){
-    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.405)%(Math.PI*2);
+    // Average of the 680 mm front and 710 mm rear rolling radii.
+    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.3475)%(Math.PI*2);
     const normalized=(phase+Math.PI*2)%(Math.PI*2);
     wheelSpinPhases.set(key,normalized);
     return normalized;

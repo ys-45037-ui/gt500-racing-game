@@ -1027,21 +1027,40 @@ function updateAI(dt){
       a.renderPrevLane=Number.isFinite(a.lane)?a.lane:0;
       a.collisionFxCooldown=Math.max(0,(Number(a.collisionFxCooldown)||0)-dt);
       if(a.finish){updateFinishPresentation(a,dt);continue;}
-      // Refresh exact three-point curvature only 20 times per second; physics still advances at 120 Hz.
+      // Read the road curvature in short distance-based slices up to 180 m ahead.
+      // This catches the tightest part of an approaching corner instead of averaging
+      // one long bend into a falsely generous speed limit.
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
-      if(!Number.isFinite(a.aiCornerSpeed)||a.aiCurveTimer>=.05){
+      if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
         a.aiCurveTimer=0;
-        const here=window.GT500Race3D.sampleAt(a.progress);
-        const mid=window.GT500Race3D.sampleAt(a.progress+.007);
-        const far=window.GT500Race3D.sampleAt(a.progress+.022);
-        const heading=s=>Math.atan2(s.tangent[0],s.tangent[1]);
-        const turn1=Math.abs(Math.atan2(Math.sin(heading(mid)-heading(here)),Math.cos(heading(mid)-heading(here))));
-        const turn2=Math.abs(Math.atan2(Math.sin(heading(far)-heading(mid)),Math.cos(heading(far)-heading(mid))));
-        const d1=Math.hypot(mid.pos[0]-here.pos[0],mid.pos[2]-here.pos[2]);
-        const d2=Math.hypot(far.pos[0]-mid.pos[0],far.pos[2]-mid.pos[2]);
-        const curvature=(turn1+turn2)/Math.max(12,d1+d2);
-        a.aiCurvature=curvature;
-        a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+        const lookAheadStep=18,lookAheadCount=10;
+        const roadSamples=[];
+        for(let step=0;step<=lookAheadCount;step++){
+          roadSamples.push(window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length));
+        }
+        const heading=sample=>Math.atan2(sample.tangent[0],sample.tangent[1]);
+        let localCurvature=.00018,brakeSafeSpeed=91;
+        for(let step=0;step<lookAheadCount;step++){
+          const before=roadSamples[step],after=roadSamples[step+1];
+          const headingDelta=Math.atan2(
+            Math.sin(heading(after)-heading(before)),
+            Math.cos(heading(after)-heading(before))
+          );
+          const segmentDistance=Math.max(8,Math.hypot(
+            after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
+          ));
+          const curvature=Math.abs(headingDelta)/segmentDistance;
+          if(step<2)localCurvature=Math.max(localCurvature,curvature);
+          const cornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+          // Use the same 19.5 m/s² braking strength as the player's brake model.
+          // The 6 m margin accounts for the sampled segment and vehicle length.
+          const brakingDistance=Math.max(0,step*lookAheadStep-6);
+          const approachSpeed=Math.sqrt(cornerSpeed*cornerSpeed+2*19.5*brakingDistance);
+          brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
+        }
+        a.aiCurvature=localCurvature;
+        a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,localCurvature));
+        a.aiBrakeSpeed=brakeSafeSpeed;
       }
       const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
       const aiCarGrip=Math.max(.94,Math.min(1.06,Number(a.car?.grip)||1));
@@ -1052,7 +1071,13 @@ function updateAI(dt){
       const aiTireTempGrip=Math.max(.82,1-Math.max(0,Math.abs(a.tireTemp-88)-7)*.0032);
       const aiTireWearGrip=Math.max(.78,1-a.tireWear*.38);
       a.tireGrip=aiTireTempGrip*aiTireWearGrip*aiCarGrip;
-      let target=Math.max(29,Math.min(91,a.aiCornerSpeed*Math.sqrt(aiTireTempGrip*aiTireWearGrip*aiCarGrip)))*a.aiSkill*aiCarSpeed;
+      // Corner speed is a tyre/grip limit, not an AI difficulty bonus.
+      // Skill changes straight-line pace only; it cannot cancel the physical braking limit.
+      const cornerTarget=Math.max(12,Math.min(91,
+        a.aiBrakeSpeed*Math.sqrt(aiTireTempGrip*aiTireWearGrip*aiCarGrip)
+      ));
+      const paceTarget=Math.max(12,Math.min(91,91*a.aiSkill*aiCarSpeed));
+      let target=Math.min(cornerTarget,paceTarget);
       a.aiTrafficTimer=(Number(a.aiTrafficTimer)||0)+dt;
       const refreshTraffic=!a.aiTrafficReady||a.aiTrafficTimer>=.05;
       if(refreshTraffic)a.aiTrafficTimer=0;
@@ -1127,7 +1152,7 @@ function updateAI(dt){
           }else{
             a.laneTarget=currentLane;
           }
-          if(nearestGap<22)target=Math.min(91,target+5.5);
+          if(nearestGap<22)target=Math.min(cornerTarget,target+5.5);
         }else if(a.overtakeTarget&&Number.isFinite(a.overtakeTarget.progress)){
           const targetAhead=((a.overtakeTarget.progress-a.progress+1)%1)*length;
           const targetBehind=((a.progress-a.overtakeTarget.progress+1)%1)*length;
@@ -1166,7 +1191,7 @@ function updateAI(dt){
       const laneVelocityAlpha=1-Math.exp(-dt*9.0);
       const previousLaneVelocity=Number.isFinite(a.laneVelocity)?a.laneVelocity:0;
       a.laneVelocity=previousLaneVelocity+(laneRate-previousLaneVelocity)*laneVelocityAlpha;
-      target=Math.max(26,Math.min(93,target));
+      target=Math.max(12,Math.min(93,target));
       // Only wait behind a car while lateral clearance is insufficient.
       // Once 2.48 m of centre separation is reached, continue past instead of braking to a stop.
       if(nearest&&nearestGap<14){

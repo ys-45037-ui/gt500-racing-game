@@ -100,6 +100,13 @@
         float fastDiffuse=max(dot(fastNormal,fastLight),0.0);
         float fastHemi=clamp(fastNormal.y*.5+.5,0.0,1.0);
         vec3 fastAlbedo=srgbToLinear(vColor.rgb);
+        // Keep the asphalt's fine-grain/rubbered racing-line feel in the cheaper path.
+        float fastAsphaltMask=1.0-smoothstep(.025,.14,length(vColor.rgb-vec3(.27,.29,.31)));
+        if(fastAsphaltMask>.01){
+          float fastFine=noise21(vWorldPosition.xz*5.2)-.5;
+          float fastBroad=noise21(vWorldPosition.xz*.19)-.5;
+          fastAlbedo*=1.0+(fastFine*.045+fastBroad*.06)*fastAsphaltMask;
+        }
         vec3 fastColor=fastAlbedo*(.59+.22*fastHemi+.37*fastDiffuse);
         float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),24.0);
         fastColor+=vec3(.10,.115,.13)*fastSpec;
@@ -5440,6 +5447,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
       gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
       gl.uniform1f(skyLoc.time,now*0.000035);
+      gl.uniform1f(skyLoc.trackStyle,0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);

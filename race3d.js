@@ -1273,6 +1273,7 @@
   const cockpitBuffers=new Map();
   const steeringWheelBuffers=new Map();
   const brakeLightBuffers=new Map();
+  const headlightGlowBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   const IDENTITY_MATRIX=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -1463,6 +1464,61 @@
     m[8]=s;m[9]=0;m[10]=c;m[11]=0;
     m[12]=x;m[13]=y;m[14]=z;m[15]=1;
     return m;
+  }
+  function getHeadlightGlowBuffer(car){
+    const maker=String(car?.manufacturer||'').toLowerCase();
+    const model=String(car?.model||'').toLowerCase();
+    const family=(maker==='nissan'||model.includes('z nismo'))?'nissan-z'
+      :(maker==='honda'||model.includes('civic'))?'civic-type-r':'gr-supra';
+    if(headlightGlowBuffers.has(family))return headlightGlowBuffers.get(family);
+    const data=[],color=family==='nissan-z'?[.58,.82,1,.30]:[.76,.90,1,.25];
+    const addQuad=(cx,cy,cz,halfW,halfH)=>{
+      const points=[
+        [cx-halfW,cy-halfH,cz],[cx+halfW,cy-halfH,cz],
+        [cx+halfW,cy+halfH,cz],[cx-halfW,cy+halfH,cz]
+      ];
+      const uv=[[0,0],[1,0],[1,1],[0,1]],order=[0,1,2,0,2,3];
+      for(const index of order)data.push(...points[index],...uv[index],...color);
+    };
+    // Headlamp bloom follows each 2025 GT500 silhouette and is rendered additively.
+    if(family==='nissan-z'){
+      for(const side of [-1,1])addQuad(side*.73,.705,2.685,.17,.095);
+    }else if(family==='civic-type-r'){
+      for(const side of [-1,1])addQuad(side*.70,.695,2.655,.285,.052);
+    }else{
+      for(const side of [-1,1])addQuad(side*.70,.705,2.635,.255,.046);
+    }
+    const buffer=gl.createBuffer();
+    if(!buffer)return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    const result={buffer,count:data.length/9};
+    headlightGlowBuffers.set(family,result);
+    return result;
+  }
+  function drawHeadlightGlow(car,position,yaw){
+    const mesh=getHeadlightGlowBuffer(car);
+    if(!mesh||!particleProgram||!particleLoc)return;
+    gl.useProgram(particleProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
+    const stride=36;
+    gl.enableVertexAttribArray(particleLoc.position);
+    gl.vertexAttribPointer(particleLoc.position,3,gl.FLOAT,false,stride,0);
+    gl.enableVertexAttribArray(particleLoc.uv);
+    gl.vertexAttribPointer(particleLoc.uv,2,gl.FLOAT,false,stride,12);
+    gl.enableVertexAttribArray(particleLoc.color);
+    gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
+    gl.uniformMatrix4fv(particleLoc.projection,false,activeProjection);
+    gl.uniformMatrix4fv(particleLoc.view,false,activeView);
+    gl.uniform1f(particleLoc.time,performance.now()*.001);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+    gl.depthMask(false);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.useProgram(program);
   }
   function getBrakeLightBuffer(car){
     const maker=String(car?.manufacturer||'').toLowerCase();
@@ -3517,6 +3573,7 @@
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
     drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
+    drawHeadlightGlow(car,[x,baseY,z],yaw);
   }
 
   function ensureLiveryTexture(car){
@@ -3725,6 +3782,7 @@
     drawCarLiveryDecals(car,p,yaw);
     drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
+    drawHeadlightGlow(car,p,yaw);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
     drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer);
@@ -4196,6 +4254,7 @@
       drawCarLiveryDecals(car,[0,baseY,0],yaw);
       drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
+      drawHeadlightGlow(car,[0,baseY,0],yaw);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);
   }

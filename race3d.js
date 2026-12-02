@@ -992,6 +992,7 @@
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48,data=[];
     const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
+    const kerbRib=parseHex('#858985'),seamColor=parseHex('#373b3b');
     let travelled=0;
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
@@ -1001,7 +1002,9 @@
       const curvature=turn/Math.max(1,(len+Math.hypot(a[0]-prev[0],a[2]-prev[2]))*.5);
       const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
       const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
-      const offset=(p,bank,side,distance,height)=>[p[0]+rx*side*distance,p[1]+lift+height+bank*side*distance,p[2]+rz*side*distance];
+      const offset=(p,bank,side,distance,height)=>[
+        p[0]+rx*side*distance,p[1]+lift+height+bank*side*distance,p[2]+rz*side*distance
+      ];
       for(const side of [-1,1]){
         if(curvature>.004){
           const ia=offset(a,bankA,side,half-.14,.045),ib=offset(b,bankB,side,half-.14,.045);
@@ -1010,15 +1013,59 @@
           const ba=offset(a,bankA,side,half+.72,.018),bb=offset(b,bankB,side,half+.72,.018);
           pushQuad(data,ia,ib,cb,ca,color);pushQuad(data,ca,cb,ob,oa,color);
           pushQuad(data,ba,bb,ob,oa,parseHex('#737a78'));
+          // Fine transverse ribs break up the perfectly smooth kerb top.
+          if(i%2===0){
+            const t=.5,along=len*.026,centerX=a[0]+dx*t,centerZ=a[2]+dz*t;
+            const centerY=a[1]+(b[1]-a[1])*t+lift+.094;
+            const p0=[centerX-rx*(half+.66)*side-(dx/len*along),centerY,centerZ-rz*(half+.66)*side];
+            const p1=[centerX-rx*(half-.18)*side-(dx/len*along),centerY,centerZ-rz*(half-.18)*side];
+            const p2=[centerX+rx*(half-.18)*side+(dx/len*along),centerY,centerZ+rz*(half-.18)*side];
+            const p3=[centerX+rx*(half+.66)*side+(dx/len*along),centerY,centerZ+rz*(half+.66)*side];
+            pushQuad(data,p0,p1,p2,p3,kerbRib);
+          }
         }
         pushQuad(data,offset(a,bankA,side,half-.28,.035),offset(b,bankB,side,half-.28,.035),
           offset(b,bankB,side,half-.17,.035),offset(a,bankA,side,half-.17,.035),line);
       }
-      if(Math.floor(travelled/13)%3!==0)for(const lane of [-.48,.48]){
-        const ra=[a[0]+rx*lane,a[1]+lift+bankA*lane+.04,a[2]+rz*lane];
-        const rb=[b[0]+rx*lane,b[1]+lift+bankB*lane+.04,b[2]+rz*lane];
-        pushQuad(data,[ra[0]-.075*rx,ra[1]+.006,ra[2]-.075*rz],[ra[0]+.075*rx,ra[1]+.006,ra[2]+.075*rz],
-          [rb[0]+.075*rx,rb[1]+.006,rb[2]+.075*rz],[rb[0]-.075*rx,rb[1]+.006,rb[2]-.075*rz],parseHex('#34383a'));
+      // Rubbered-in tyre lanes follow the racing line around the full lap.
+      // Small gaps and curvature-dependent darkening keep them from looking painted on.
+      const rubberStrength=Math.max(0,Math.min(1,(curvature-.0011)/.010));
+      const rubberColor=[
+        .222-rubberStrength*.040,
+        .232-rubberStrength*.043,
+        .238-rubberStrength*.045,1
+      ];
+      if((Math.floor(travelled/23)+(i%2))%13!==0){
+        for(const lane of [-.74,.74]){
+          const width=.105+(rubberStrength*.025);
+          const a0=[a[0]+rx*(lane-width),a[1]+lift+.052+bankA*(lane-width),a[2]+rz*(lane-width)];
+          const a1=[a[0]+rx*(lane+width),a[1]+lift+.052+bankA*(lane+width),a[2]+rz*(lane+width)];
+          const b0=[b[0]+rx*(lane-width),b[1]+lift+.052+bankB*(lane-width),b[2]+rz*(lane-width)];
+          const b1=[b[0]+rx*(lane+width),b[1]+lift+.052+bankB*(lane+width),b[2]+rz*(lane+width)];
+          pushQuad(data,a0,b0,b1,a1,rubberColor);
+        }
+      }
+      // Darker, wider scuffing accumulates just before high-load braking corners.
+      if(curvature>.0065&&i%4===0){
+        const t=.38,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.057;
+        for(const lane of [-.74,.74]){
+          const w=.18,along=len*.20;
+          const q0=[px+rx*(lane-w)-dx/len*along,py,pz+rz*(lane-w)-dz/len*along];
+          const q1=[px+rx*(lane+w)-dx/len*along,py,pz+rz*(lane+w)-dz/len*along];
+          const q2=[px+rx*(lane+w)+dx/len*along,py,pz+rz*(lane+w)+dz/len*along];
+          const q3=[px+rx*(lane-w)+dx/len*along,py,pz+rz*(lane-w)+dz/len*along];
+          pushQuad(data,q0,q1,q2,q3,seamColor);
+        }
+      }
+      // Fine transverse maintenance joints are sparse and intentionally low contrast.
+      if(i%37===0){
+        const yA=a[1]+lift+.049,yB=b[1]+lift+.049;
+        const halfSpan=half*.94,thickness=.012;
+        const p0=[a[0]-rx*halfSpan-dx/len*thickness,yA,a[2]-rz*halfSpan-dz/len*thickness];
+        const p1=[a[0]+rx*halfSpan-dx/len*thickness,yA,a[2]+rz*halfSpan-dz/len*thickness];
+        const p2=[a[0]+rx*halfSpan+dx/len*thickness,yA,a[2]+rz*halfSpan+dz/len*thickness];
+        const p3=[a[0]-rx*halfSpan+dx/len*thickness,yA,a[2]-rz*halfSpan+dz/len*thickness];
+        pushQuad(data,p0,p1,p2,p3,parseHex('#3f4342'));
       }
       travelled+=len;
     }

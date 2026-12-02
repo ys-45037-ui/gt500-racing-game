@@ -130,9 +130,18 @@
           float gravelCoarse=noise21(vWorldPosition.xz*.72)-.5;
           fastAlbedo*=1.0+(gravelFine*.13+gravelCoarse*.10)*gravelMask;
         }
-        vec3 fastColor=fastAlbedo*(.59+.22*fastHemi+.37*fastDiffuse);
-        float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),24.0);
-        fastColor+=vec3(.10,.115,.13)*fastSpec;
+        // A slightly lower sky fill and broader direct-light response create more readable
+        // sun-facing and shaded surfaces without adding a shadow-map render pass.
+        float fastWrapDiffuse=max(0.0,(dot(fastNormal,fastLight)+.16)/1.16);
+        float fastAmbient=.48+.25*fastHemi;
+        float fastDirect=.49*fastWrapDiffuse;
+        vec3 fastColor=fastAlbedo*(fastAmbient+fastDirect);
+        // Keep asphalt matte, while painted metal, glass frames and concrete retain
+        // a restrained highlight instead of sharing one plastic-looking specular value.
+        float fastSurfaceGloss=mix(.16,.032,fastAsphaltMask);
+        fastSurfaceGloss=mix(fastSurfaceGloss,.045,greenMask);
+        float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),30.0);
+        fastColor+=vec3(.085,.10,.115)*fastSpec*fastSurfaceGloss*5.0;
         float fastFog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
         fastColor=mix(fastColor,srgbToLinear(uFogColor),fastFog);
         fastColor=acesToneMap(fastColor);

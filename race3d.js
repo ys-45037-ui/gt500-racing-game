@@ -21,6 +21,7 @@
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
   const liveryConfigCache=new Map();
+  let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -71,6 +72,7 @@
     uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
     uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
     uniform vec4 uVehicleFrontRect; uniform vec4 uVehicleRearRect;
+    uniform sampler2D uEnvironmentSharp; uniform sampler2D uEnvironmentSoft;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     varying vec3 vLocalPosition; varying vec3 vLocalNormal;
     float hash21(vec2 p){
@@ -323,20 +325,28 @@
       vec3 direct=(diffuseColor/3.14159265+specular)*vec3(4.0,3.82,3.55)*ndl;
       // Analytic environment reflection approximates broad sky reflections on polished GT bodywork.
       vec3 reflectedDirection=reflect(-v,n);
-      float reflectionHeight=clamp(reflectedDirection.y*0.5+0.5,0.0,1.0);
-      vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),reflectionHeight);
+      float envLongitude=atan(reflectedDirection.z,reflectedDirection.x);
+      float envLatitude=asin(clamp(reflectedDirection.y,-1.0,1.0));
+      vec2 environmentUv=vec2(envLongitude*0.159154943+0.5,envLatitude*0.318309886+0.5);
+      // A real panoramic lighting probe replaces the old flat blue reflection gradient.
+      // A separately blurred probe gives rough paint, carbon and glass distinct response.
+      vec3 environmentSharp=srgbToLinear(texture2D(uEnvironmentSharp,environmentUv).rgb);
+      vec3 environmentSoft=srgbToLinear(texture2D(uEnvironmentSoft,environmentUv).rgb);
+      float environmentBlur=clamp(roughness*1.72,0.0,1.0);
+      vec3 environmentTint=mix(environmentSharp,environmentSoft,environmentBlur);
       // Broad sky reflections and a restrained grazing-angle Fresnel response give the
       // painted bodywork more depth without adding another texture or render pass.
       float viewFresnel=pow(1.0-ndv,5.0);
-      vec3 environmentSpecular=environmentTint*F*(0.24+0.62*(1.0-roughness));
+      vec3 environmentSpecular=environmentTint*F*(0.30+0.92*(1.0-roughness));
       vec3 edgeReflection=environmentTint*mix(vec3(0.018),albedo*0.20,metalness)
         *viewFresnel*(0.22+0.38*(1.0-roughness));
       vec3 color=ambient+direct+environmentSpecular+edgeReflection+clearcoat;
       // The imported windscreen, side glazing and rear screen receive a dark race-glass
       // tint, soft sky reflection and a restrained moving highlight on their real surfaces.
       float glassFresnel=pow(1.0-ndv,2.35);
-      vec3 glassSky=mix(vec3(0.012,0.026,0.036),vec3(0.30,0.43,0.53),
+      vec3 analyticGlassSky=mix(vec3(0.012,0.026,0.036),vec3(0.30,0.43,0.53),
         clamp(reflectedDirection.y*0.5+0.5,0.0,1.0));
+      vec3 glassSky=mix(analyticGlassSky,environmentTint*1.12,0.72);
       color=mix(color,glassSky*(0.64+glassFresnel*0.58),importedGlassMask*0.74);
       float glassStripe=exp(-pow((vLocalPosition.x*0.66+vLocalPosition.y*0.31
         +vLocalPosition.z*0.12-0.36)*7.0,2.0));
@@ -513,6 +523,131 @@
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
     return sh;
   }
+  function buildRacingEnvironmentTextures(){
+    // A lightweight procedural 360-degree lighting probe: sky, sun, treeline,
+    // grandstand silhouettes, pit buildings and trackside ground all contribute
+    // to reflections without requiring external image downloads or another render pass.
+    const width=512,height=256;
+    const source=document.createElement('canvas');
+    source.width=width;source.height=height;
+    const ctx=source.getContext('2d');
+    if(!ctx)return null;
+
+    const sky=ctx.createLinearGradient(0,0,0,148);
+    sky.addColorStop(0,'#315a7c');
+    sky.addColorStop(.42,'#7595ad');
+    sky.addColorStop(.78,'#b8c7ca');
+    sky.addColorStop(1,'#e2d9c9');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,width,150);
+
+    // Layered soft cloud banks, with deterministic placement to keep the probe stable.
+    for(let i=0;i<42;i++){
+      const x=(i*137.5+31)%width;
+      const y=18+(i*29%78);
+      const rx=18+(i*17%39),ry=4+(i*7%10);
+      const cloud=ctx.createRadialGradient(x,y,1,x,y,rx);
+      cloud.addColorStop(0,'rgba(250,253,255,.46)');
+      cloud.addColorStop(.58,'rgba(231,241,246,.20)');
+      cloud.addColorStop(1,'rgba(222,235,242,0)');
+      ctx.fillStyle=cloud;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
+    }
+    const sunX=width*.90,sunY=height*.135;
+    const sunGlow=ctx.createRadialGradient(sunX,sunY,2,sunX,sunY,74);
+    sunGlow.addColorStop(0,'rgba(255,250,226,.96)');
+    sunGlow.addColorStop(.12,'rgba(255,238,204,.62)');
+    sunGlow.addColorStop(.42,'rgba(255,224,181,.19)');
+    sunGlow.addColorStop(1,'rgba(255,220,180,0)');
+    ctx.fillStyle=sunGlow;ctx.fillRect(sunX-76,sunY-76,152,152);
+
+    // Atmospheric distance layers and an irregular tree-line silhouette.
+    for(let layer=0;layer<3;layer++){
+      ctx.beginPath();ctx.moveTo(0,126+layer*3);
+      for(let x=0;x<=width;x+=8){
+        const y=119+layer*4+Math.sin(x*.031+layer*1.7)*3.2
+          +Math.sin(x*.087+layer*.6)*1.4;
+        ctx.lineTo(x,y);
+      }
+      ctx.lineTo(width,153+layer*3);ctx.lineTo(0,153+layer*3);ctx.closePath();
+      ctx.fillStyle=['#71817e','#53685f','#394f46'][layer];ctx.fill();
+    }
+    // Distant race-control / pit-building masses and glazed horizontal bands.
+    ctx.fillStyle='#68767a';
+    ctx.fillRect(42,121,108,15);
+    ctx.fillRect(188,124,82,11);
+    ctx.fillRect(344,120,116,16);
+    ctx.fillStyle='#354d58';
+    ctx.fillRect(42,119,108,4);
+    ctx.fillRect(188,122,82,3);
+    ctx.fillRect(344,118,116,4);
+    ctx.fillStyle='rgba(174,207,218,.72)';
+    for(let x=47;x<146;x+=12)ctx.fillRect(x,124,7,7);
+    for(let x=193;x<265;x+=11)ctx.fillRect(x,126,6,5);
+    for(let x=349;x<454;x+=12)ctx.fillRect(x,123,7,8);
+    // Grandstand roof lines and fine seat / support rhythm.
+    ctx.fillStyle='#303f47';
+    ctx.beginPath();ctx.moveTo(8,119);ctx.lineTo(166,116);ctx.lineTo(156,121);ctx.lineTo(17,124);ctx.closePath();ctx.fill();
+    ctx.fillRect(12,124,4,13);ctx.fillRect(158,122,4,15);
+    ctx.fillStyle='#9aadb0';
+    for(let x=22;x<155;x+=5)ctx.fillRect(x,128+(x%3),1,5);
+    ctx.fillStyle='#394951';
+    ctx.fillRect(277,123,57,3);
+    ctx.fillRect(283,126,3,11);ctx.fillRect(326,126,3,11);
+
+    const ground=ctx.createLinearGradient(0,132,0,height);
+    ground.addColorStop(0,'#5c6c58');
+    ground.addColorStop(.18,'#4b604b');
+    ground.addColorStop(.56,'#303e37');
+    ground.addColorStop(1,'#182128');
+    ctx.fillStyle=ground;ctx.fillRect(0,132,width,height);
+    // Receding runoff, pit-wall and asphalt strips add recognisable motorsport reflections.
+    ctx.fillStyle='#8e9892';ctx.fillRect(0,145,width,4);
+    ctx.fillStyle='#343d42';ctx.fillRect(0,151,width,7);
+    ctx.fillStyle='#bdc2bd';ctx.fillRect(0,151,width,1);
+    ctx.fillStyle='#4a5557';
+    for(let x=0;x<width;x+=24)ctx.fillRect(x,159,12,2);
+    ctx.fillStyle='rgba(133,157,129,.27)';
+    for(let y=169;y<height;y+=13){
+      ctx.fillRect(0,y,width,1);
+    }
+
+    // Blur the panorama horizontally with wraparound, avoiding a visible seam at 0/360°.
+    const expanded=document.createElement('canvas');
+    expanded.width=width*3;expanded.height=height;
+    const ex=expanded.getContext('2d');
+    const soft=document.createElement('canvas');
+    soft.width=width;soft.height=height;
+    const sx=soft.getContext('2d');
+    if(ex&&sx){
+      ex.filter='blur(8px)';
+      ex.drawImage(source,0,0);ex.drawImage(source,width,0);ex.drawImage(source,width*2,0);
+      sx.drawImage(expanded,width,0,width,height,0,0,width,height);
+    }else{
+      sx?.drawImage(source,0,0);
+    }
+
+    const upload=(image,withMips)=>{
+      const texture=gl.createTexture();
+      if(!texture)return null;
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,withMips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+      if(withMips)gl.generateMipmap(gl.TEXTURE_2D);
+      return texture;
+    };
+    try{
+      const sharp=upload(source,true),softTexture=upload(soft,true);
+      if(!sharp||!softTexture)throw new Error('environment texture allocation failed');
+      return {sharp,soft:softTexture};
+    }catch(error){
+      console.warn('Racing environment reflections unavailable:',error);
+      return null;
+    }
+  }
   function init() {
     rendererReady=false;
     // A previous init may have failed after the WebGL context was created but
@@ -584,8 +719,17 @@
       vehicleSideLowerRect:gl.getUniformLocation(program,'uVehicleSideLowerRect'),vehicleSideUpperRect:gl.getUniformLocation(program,'uVehicleSideUpperRect'),
       vehicleHoodRect:gl.getUniformLocation(program,'uVehicleHoodRect'),vehicleRoofRect:gl.getUniformLocation(program,'uVehicleRoofRect'),
       vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect'),vehicleFrontRect:gl.getUniformLocation(program,'uVehicleFrontRect'),
-      vehicleRearRect:gl.getUniformLocation(program,'uVehicleRearRect')
+      vehicleRearRect:gl.getUniformLocation(program,'uVehicleRearRect'),
+      environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft')
     };
+    const environmentTextures=buildRacingEnvironmentTextures();
+    environmentTextureSharp=environmentTextures?.sharp||null;
+    environmentTextureSoft=environmentTextures?.soft||null;
+    gl.useProgram(program);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSharp);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSoft);
+    gl.uniform1i(loc.environmentSharp,1);gl.uniform1i(loc.environmentSoft,2);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
     restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
@@ -634,6 +778,7 @@
   function resetFailedRendererInit(){
     rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
+    environmentTextureSharp=null;environmentTextureSoft=null;
     gl=null;resizeCanvas=null;
   }
   function perspective(fovy, aspect, near, far) {
@@ -4048,6 +4193,7 @@
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
+    environmentTextureSharp=null;environmentTextureSoft=null;
     courseBuffer=null;vertexCount=0;
     particleBuffer=null;skidMarkBuffer=null;
     smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;

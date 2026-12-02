@@ -241,12 +241,13 @@
     attribute vec4 aColor;
     uniform mat4 uProjection;
     uniform mat4 uView;
+    uniform mat4 uModel;
     varying vec2 vUv;
     varying vec4 vColor;
     void main(){
       vUv=aUv;
       vColor=aColor;
-      gl_Position=uProjection*uView*vec4(aPosition,1.0);
+      gl_Position=uProjection*uView*uModel*vec4(aPosition,1.0);
     }
   `;
   const PARTICLE_FRAG = `
@@ -321,6 +322,7 @@
       color:gl.getAttribLocation(particleProgram,'aColor'),
       projection:gl.getUniformLocation(particleProgram,'uProjection'),
       view:gl.getUniformLocation(particleProgram,'uView'),
+      model:gl.getUniformLocation(particleProgram,'uModel'),
       time:gl.getUniformLocation(particleProgram,'uTime')
     };
     particleBuffer=gl.createBuffer();smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
@@ -1510,11 +1512,11 @@
     gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
     gl.uniformMatrix4fv(particleLoc.projection,false,activeProjection);
     gl.uniformMatrix4fv(particleLoc.view,false,activeView);
+    gl.uniformMatrix4fv(particleLoc.model,false,modelMatrix(position,yaw));
     gl.uniform1f(particleLoc.time,performance.now()*.001);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
     gl.depthMask(false);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
@@ -3966,6 +3968,7 @@
     gl.enableVertexAttribArray(particleLoc.color);gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
     gl.uniformMatrix4fv(particleLoc.projection,false,projection);
     gl.uniformMatrix4fv(particleLoc.view,false,view);
+    gl.uniformMatrix4fv(particleLoc.model,false,IDENTITY_MATRIX);
     gl.uniform1f(particleLoc.time,uploadNow*.001);
     gl.drawArrays(gl.TRIANGLES,0,smokeVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(program);

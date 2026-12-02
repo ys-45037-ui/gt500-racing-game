@@ -3935,6 +3935,19 @@
       eye[1]+=vibration-brakeDive*.045+powerSquat*.022;
       target[1]+=vibration*.55-brakeDive*.018+powerSquat*.009;
     }
+    // A brief, restrained camera impulse makes body contact perceptible without
+    // rolling the horizon or disturbing the fixed driver-view framing.
+    if(cameraMode!=='overview'){
+      const impact=Math.max(0,Math.min(1,Number(p.collisionPulse)||0));
+      if(impact>.001){
+        const pulse=Math.sin(cameraNow*.19);
+        const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
+        eye[0]+=rightX*pulse*impact*.035;
+        eye[2]+=rightZ*pulse*impact*.035;
+        eye[1]+=Math.abs(pulse)*impact*.028;
+        target[1]+=Math.abs(pulse)*impact*.012;
+      }
+    }
     // Exponential smoothing is frame-rate independent, so camera response feels consistent
     // on both 60 Hz integrated GPUs and high-refresh displays.
     const cameraUp=[0,1,0];

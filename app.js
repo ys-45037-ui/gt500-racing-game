@@ -1364,7 +1364,7 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
   if(adaptiveFrameSamples<24||now-adaptiveLastAdjustment<900)return;
   let next=adaptiveRenderScale;
   if(adaptiveFrameAverage>19.5)next=Math.max(.64,adaptiveRenderScale-.09);
-  else if(adaptiveFrameAverage<15.6)next=Math.min(1,adaptiveRenderScale+.025);
+  else if(adaptiveFrameAverage<17.4)next=Math.min(1,adaptiveRenderScale+.018);
   if(Math.abs(next-adaptiveRenderScale)<.009)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;

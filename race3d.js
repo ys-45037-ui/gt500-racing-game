@@ -431,17 +431,23 @@
     }
     void main(){
       float h=clamp(vUv.y,0.0,1.0);
-      vec3 horizon=vec3(0.77,0.84,0.88);
-      vec3 zenith=vec3(0.19,0.36,0.55);
-      vec3 sky=mix(horizon,zenith,pow(h,0.72));
+      vec3 horizon=vec3(0.72,0.80,0.85);
+      vec3 zenith=vec3(0.115,0.245,0.405);
+      vec3 sky=mix(horizon,zenith,pow(h,0.76));
       vec2 cloudUv=vec2(vUv.x*3.8,vUv.y*2.0+uTime*0.002);
       float cloudField=clouds(cloudUv);
-      float cloudMask=smoothstep(0.53,0.76,cloudField)*smoothstep(0.22,0.64,h)*0.42;
-      sky=mix(sky,vec3(0.96,0.975,0.98),cloudMask);
+      float cloudMask=smoothstep(0.49,0.75,cloudField)*smoothstep(0.19,0.62,h)*0.48;
+      float cloudLight=smoothstep(0.54,0.82,cloudField);
+      vec3 cloudColor=mix(vec3(0.62,0.70,0.77),vec3(0.985,0.99,0.99),cloudLight);
+      sky=mix(sky,cloudColor,cloudMask);
+      float cirrusField=noise21(vec2(vUv.x*18.0,vUv.y*3.6+uTime*0.003));
+      float cirrus=smoothstep(0.66,0.84,cirrusField)*smoothstep(0.38,0.72,h)*0.095;
+      sky=mix(sky,vec3(0.91,0.95,0.98),cirrus);
       float sunDistance=length((vUv-vec2(0.79,0.78))*vec2(1.0,1.38));
-      float sunDisc=1.0-smoothstep(0.014,0.031,sunDistance);
-      float sunGlow=exp(-sunDistance*19.0)*0.13;
-      sky+=vec3(1.0,0.80,0.59)*(sunDisc*0.72+sunGlow);
+      float sunDisc=1.0-smoothstep(0.012,0.028,sunDistance);
+      float sunGlow=exp(-sunDistance*15.5)*0.17;
+      float sunAureole=exp(-sunDistance*5.2)*0.045;
+      sky+=vec3(1.0,0.84,0.68)*(sunDisc*0.66+sunGlow+sunAureole);
       float horizonDelta=(h-0.16)*8.0;
       float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
       sky+=vec3(0.95,0.83,0.70)*horizonGlow;

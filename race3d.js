@@ -3790,7 +3790,34 @@
     }
     if(smokeParticles.length>150)smokeParticles.splice(0,smokeParticles.length-150);
   }
+  function emitCollisionSparks(player,baseY,yaw){
+    if(!player?.collisionFxPending)return;
+    let nx=Number(player.collisionFxNX)||0,nz=Number(player.collisionFxNZ)||0;
+    const normalLength=Math.hypot(nx,nz)||1;nx/=normalLength;nz/=normalLength;
+    const tx=-nz,tz=nx,strength=Math.max(.18,Math.min(1,Number(player.collisionFxStrength)||.35));
+    const originX=player.x+nx*1.04,originZ=player.z+nz*1.04,originY=baseY+.34;
+    const count=8+Math.round(strength*10);
+    for(let i=0;i<count;i++){
+      const spread=(Math.random()-.5)*2.1,push=.72+Math.random()*1.75*strength;
+      const bright=i%4===0;
+      smokeParticles.push({
+        x:originX+(Math.random()-.5)*.12,
+        y:originY+Math.random()*.18,
+        z:originZ+(Math.random()-.5)*.12,
+        vx:-nx*push+tx*spread,
+        vy:.32+Math.random()*(.75+1.25*strength),
+        vz:-nz*push+tz*spread,
+        life:0,maxLife:.16+Math.random()*.17,
+        size:.035+Math.random()*.055,
+        color:bright?[1,.92,.66]:[1,.48+Math.random()*.24,.075],
+        alpha:.92
+      });
+    }
+    if(smokeParticles.length>150)smokeParticles.splice(0,smokeParticles.length-150);
+    player.collisionFxPending=false;
+  }
   function updateAndDrawSmoke(player,baseY,yaw,dt,view,projection){
+    emitCollisionSparks(player,baseY,yaw);
     const speed=Math.max(0,Number(player.speed)||0);
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const forward=(Number(player.vx)||0)*sn+(Number(player.vz)||0)*cs;

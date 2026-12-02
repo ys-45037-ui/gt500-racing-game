@@ -598,7 +598,7 @@ function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.
 function resolvePlayerCarContacts(player,dt){
   if(!game?.is3d||!player||!Array.isArray(game.ai)||!game.ai.length)return;
   const halfLength=2.34,halfWidth=1.18;
-  const px=player.x,pz=player.z,py=Number.isFinite(player.roadY)?player.roadY:0;
+  const py=Number.isFinite(player.roadY)?player.roadY:0;
   const ph=Number.isFinite(player.headingWorld)?player.headingWorld:0;
   const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
   for(const rival of game.ai){
@@ -607,7 +607,7 @@ function resolvePlayerCarContacts(player,dt){
     if(Math.abs(py-sample.pos[1])>1.35)continue;
     const rfx=sample.tangent[0],rfz=sample.tangent[1],rrx=sample.tangent[1],rrz=-sample.tangent[0];
     const rx=sample.pos[0]+rrx*(Number(rival.lane)||0),rz=sample.pos[2]+rrz*(Number(rival.lane)||0);
-    let dx=px-rx,dz=pz-rz,minOverlap=Infinity,nx=0,nz=0,separated=false;
+    let dx=player.x-rx,dz=player.z-rz,minOverlap=Infinity,nx=0,nz=0,separated=false;
     const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
     for(let i=0;i<4;i++){
       const ax=axes[i][0],az=axes[i][1];

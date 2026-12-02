@@ -1837,10 +1837,9 @@
       const p=z>bodySections[0].z?bodySections[0]:bodySections[bodySections.length-1];
       return {shoulder:p.shoulder,top:p.top};
     };
-    // Side artwork: 48 longitudinal x 9 vertical samples follow the rounded
-    // fender and rocker profile on each side. Source image aspect is untouched.
+    // Dense side artwork follows the rounded fender and rocker profile without flattening the original wrap.
     for(const side of [-1,1]){
-      emitGrid(9,49,(v,u)=>{
+      emitGrid(17,81,(v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
         const y=.29+Math.max(.18,p.top-.035-.29)*v;
         return sampleShellSidePoint(bodyRings,side,z,y);
@@ -1852,10 +1851,10 @@
       });
     }
     // Hood and roof artwork follow the actual crown curvature of the body/canopy.
-    emitGrid(13,25,(v,u)=>{
+    emitGrid(17,49,(v,u)=>{
       const p=sampleShellTopPoint(bodyRings,2.43-.633*v,.035+.93*u);p[1]+=.009;return p;
     },(v,u)=>[hoodUV[0]+(hoodUV[2]-hoodUV[0])*u,hoodUV[1]+(hoodUV[3]-hoodUV[1])*v]);
-    emitGrid(17,25,(v,u)=>{
+    emitGrid(21,49,(v,u)=>{
       const p=sampleShellTopPoint(canopyRings,.76-1.325*v,.035+.93*u);p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
     // Front and rear fascia artwork remains a separate panel, fitted to each cap.

@@ -19,6 +19,8 @@
   const LIVERY_SIDE_ROWS=17,LIVERY_SIDE_COLS=81;
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
+  const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
+  let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
   const HONDA_CIVIC_LIVERY_NUMBERS=new Set(['8','16','17','64','100']);
@@ -48,7 +50,8 @@
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
-    void main(){ vec4 world=uModel*vec4(aPosition,1.0);
+    varying vec3 vLocalPosition; varying vec3 vLocalNormal;
+    void main(){ vLocalPosition=aPosition; vLocalNormal=aNormal; vec4 world=uModel*vec4(aPosition,1.0);
       float asphaltMatch=1.0-smoothstep(0.025,0.14,length(aColor.rgb-vec3(0.27,0.29,0.31)));
       // Lift only the asphalt surface color used by the track mesh; keep showroom platforms,
       // concrete buildings and fence geometry at their authored heights.
@@ -61,7 +64,12 @@
     precision mediump float;
     uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
+    uniform vec4 uGlbBaseColor; uniform float uGlbPaint; uniform float uGlbWheelMask;
+    uniform sampler2D uVehicleLivery; uniform float uVehicleLiveryEnabled; uniform float uVehicleLiveryType;
+    uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
+    uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
+    varying vec3 vLocalPosition; varying vec3 vLocalNormal;
     float hash21(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=vec2(dot(p,p+vec2(45.32)));
@@ -82,13 +90,58 @@
       return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
     }
     void main(){
+      vec3 localNormal=normalize(vLocalNormal);
+      if(uGlbWheelMask>0.5){
+        float wheelSide=step(0.62,abs(vLocalPosition.x))*(1.0-step(0.98,abs(vLocalPosition.x)));
+        vec2 frontDelta=vec2(vLocalPosition.y-0.36,vLocalPosition.z-1.40);
+        vec2 rearDelta=vec2(vLocalPosition.y-0.36,vLocalPosition.z+1.40);
+        float frontRadius=length(frontDelta),rearRadius=length(rearDelta);
+        float frontRing=step(0.27,frontRadius)*(1.0-step(0.43,frontRadius));
+        float rearRing=step(0.27,rearRadius)*(1.0-step(0.43,rearRadius));
+        float frontFacing=dot(normalize(localNormal.yz+vec2(0.0001)),normalize(frontDelta+vec2(0.0001)));
+        float rearFacing=dot(normalize(localNormal.yz+vec2(0.0001)),normalize(rearDelta+vec2(0.0001)));
+        float sideWall=step(0.78,abs(localNormal.x));
+        if(wheelSide>0.5&&((frontRing>0.5&&(frontFacing>0.30||sideWall>0.5))
+          ||(rearRing>0.5&&(rearFacing>0.30||sideWall>0.5))))discard;
+      }
+      vec4 paintColor=vColor;
+      paintColor.rgb=mix(paintColor.rgb,uGlbBaseColor.rgb,uGlbPaint*paintColor.a);
+      paintColor.a=mix(paintColor.a,1.0,uGlbPaint);
+      if(uVehicleLiveryEnabled>0.5&&uGlbPaint>0.5&&paintColor.a>0.5){
+        vec2 decalUv=vec2(0.0); float decalWeight=0.0;
+        float sideFacing=smoothstep(0.40,0.72,abs(localNormal.x));
+        float sideHeight=clamp((vLocalPosition.y-0.20)/0.82,0.0,1.0);
+        float along=clamp((2.36-vLocalPosition.z)/4.72,0.0,1.0);
+        if(vLocalPosition.x<0.0)along=1.0-along;
+        if(sideFacing>0.01&&vLocalPosition.y>0.20&&vLocalPosition.y<1.12){
+          vec4 sideRect=uVehicleSideUpperRect; float sideV=sideHeight;
+          if(uVehicleLiveryType>0.5&&uVehicleLiveryType<1.5){
+            if(sideHeight<0.48){sideRect=uVehicleSideLowerRect;sideV=sideHeight/0.48;}
+            else{sideRect=uVehicleSideUpperRect;sideV=(sideHeight-0.48)/0.52;}
+          }
+          decalUv=vec2(mix(sideRect.x,sideRect.z,along),mix(sideRect.y,sideRect.w,clamp(sideV,0.0,1.0)));
+          decalWeight=sideFacing*(1.0-smoothstep(0.98,1.12,vLocalPosition.y));
+        }
+        if(uVehicleLiveryType>0.5&&uVehicleLiveryType<2.5&&localNormal.y>0.55){
+          vec4 topRect=uVehicleRoofRect;float zFlow=0.0;
+          if(vLocalPosition.z>0.62){topRect=uVehicleHoodRect;zFlow=clamp((2.30-vLocalPosition.z)/1.66,0.0,1.0);}
+          else if(vLocalPosition.z< -0.62){topRect=uVehicleDeckRect;zFlow=clamp((-0.62-vLocalPosition.z)/1.48,0.0,1.0);}
+          else{zFlow=clamp((0.62-vLocalPosition.z)/1.24,0.0,1.0);}
+          vec2 topUv=vec2(mix(topRect.x,topRect.z,clamp(vLocalPosition.x/2.0+0.5,0.0,1.0)),
+            mix(topRect.y,topRect.w,zFlow));
+          float topFacing=smoothstep(0.55,0.80,localNormal.y);
+          if(topFacing>decalWeight){decalUv=topUv;decalWeight=topFacing;}
+        }
+        vec4 decal=texture2D(uVehicleLivery,decalUv);
+        paintColor.rgb=mix(paintColor.rgb,decal.rgb,decal.a*decalWeight*0.96);
+      }
       vec3 n=normalize(vNormal), l=normalize(uLightDirection), v=normalize(-vViewPosition);
       float ndl=max(dot(n,l),0.0), ndv=max(dot(n,v),0.001);
-      vec3 albedo=srgbToLinear(vColor.rgb);
-      float hi=max(vColor.r,max(vColor.g,vColor.b));
-      float lo=min(vColor.r,min(vColor.g,vColor.b));
+      vec3 albedo=srgbToLinear(paintColor.rgb);
+      float hi=max(paintColor.r,max(paintColor.g,paintColor.b));
+      float lo=min(paintColor.r,min(paintColor.g,paintColor.b));
       float chroma=hi-lo;
-      float luminance=(vColor.r+vColor.g+vColor.b)/3.0;
+      float luminance=(paintColor.r+paintColor.g+paintColor.b)/3.0;
       // Spatially stable micro-grain gives asphalt a less synthetic, uniformly flat finish.
       float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
       float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)*(1.0-smoothstep(0.48,0.72,luminance));
@@ -103,8 +156,8 @@
       float rubberWear=smoothstep(0.06,0.24,broadGrain+fineGrain*0.22);
       albedo*=1.0-rubberWear*0.052*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
-      float greenDominance=vColor.g-max(vColor.r,vColor.b);
-      float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,vColor.g);
+      float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
+      float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,paintColor.g);
       float turfGrain=0.0;
       if(foliageMask>0.001)turfGrain=noise21(vWorldPosition.xz*1.25)-0.5;
       // One stable noise octave retains natural variation with less fragment work.
@@ -178,14 +231,14 @@
       // This adds depth to the team liveries without extra textures, passes or draw calls.
       float broadPaintGlint=pow(max(dot(reflect(-l,n),v),0.0),20.0);
       color+=vec3(0.72,0.82,0.94)*broadPaintGlint*paintMask*.052;
-      float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
+      float redLamp=smoothstep(0.42,0.78,paintColor.r)*smoothstep(0.10,0.36,paintColor.r-paintColor.g)*smoothstep(0.08,0.30,paintColor.r-paintColor.b);
       float whiteLamp=step(0.78,hi)*step(0.72,lo);
       color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;
       float fog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
       color=mix(color,srgbToLinear(uFogColor),fog);
       color=acesToneMap(color);
       color=pow(color,vec3(1.0/2.2));
-      gl_FragColor=vec4(color,vColor.a);
+      gl_FragColor=vec4(color,paintColor.a);
     }
   `;
   const SKY_VERT = `
@@ -294,6 +347,7 @@
     canvas = document.getElementById('race-canvas');
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    uintElementIndices=gl.getExtension('OES_element_index_uint');
     program = gl.createProgram();
     gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
     gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
@@ -345,8 +399,16 @@
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
       projection: gl.getUniformLocation(program, 'uProjection'), view: gl.getUniformLocation(program, 'uView'), model: gl.getUniformLocation(program, 'uModel'),
       light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
-      fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar')
+      fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
+      glbBaseColor:gl.getUniformLocation(program,'uGlbBaseColor'),glbPaint:gl.getUniformLocation(program,'uGlbPaint'),
+      glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),vehicleLivery:gl.getUniformLocation(program,'uVehicleLivery'),
+      vehicleLiveryEnabled:gl.getUniformLocation(program,'uVehicleLiveryEnabled'),vehicleLiveryType:gl.getUniformLocation(program,'uVehicleLiveryType'),
+      vehicleSideLowerRect:gl.getUniformLocation(program,'uVehicleSideLowerRect'),vehicleSideUpperRect:gl.getUniformLocation(program,'uVehicleSideUpperRect'),
+      vehicleHoodRect:gl.getUniformLocation(program,'uVehicleHoodRect'),vehicleRoofRect:gl.getUniformLocation(program,'uVehicleRoofRect'),
+      vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect')
     };
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
     courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
@@ -2256,6 +2318,237 @@
     carBuffers.set(key,result);
     return result;
   }
+
+  function vehicleMakerKey(value){
+    const maker=String(typeof value==='string'?value:(value?.manufacturer||'')).toLowerCase();
+    const model=String(typeof value==='string'?'':(value?.model||'')).toLowerCase();
+    if(maker.includes('honda')||model.includes('civic'))return 'honda';
+    if(maker.includes('nissan')||model.includes('nissan')||model.includes('z nismo'))return 'nissan';
+    if(maker.includes('toyota')||model.includes('supra'))return 'toyota';
+    return '';
+  }
+  function openVehicleModelDb(){
+    if(vehicleModelDbPromise)return vehicleModelDbPromise;
+    vehicleModelDbPromise=new Promise((resolve,reject)=>{
+      if(!window.indexedDB){reject(new Error('このブラウザでは車体モデルの端末保存に対応していません'));return;}
+      const request=window.indexedDB.open('gt500-vehicle-model-library',1);
+      request.onupgradeneeded=()=>{
+        const db=request.result;
+        if(!db.objectStoreNames.contains('models'))db.createObjectStore('models',{keyPath:'maker'});
+      };
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error||new Error('車体モデル保存領域を開けません'));
+    });
+    return vehicleModelDbPromise;
+  }
+  function readVehicleModelRecords(){
+    return openVehicleModelDb().then(db=>new Promise((resolve,reject)=>{
+      const tx=db.transaction('models','readonly'),request=tx.objectStore('models').getAll();
+      request.onsuccess=()=>resolve(request.result||[]);
+      request.onerror=()=>reject(request.error||new Error('保存済み車体モデルを読み込めません'));
+    }));
+  }
+  function writeVehicleModelRecord(record){
+    return openVehicleModelDb().then(db=>new Promise((resolve,reject)=>{
+      const tx=db.transaction('models','readwrite');
+      tx.objectStore('models').put(record);
+      tx.oncomplete=()=>resolve(true);
+      tx.onerror=()=>reject(tx.error||new Error('車体モデルを端末に保存できません'));
+      tx.onabort=()=>reject(tx.error||new Error('車体モデル保存が中断されました'));
+    }));
+  }
+  function parseGlbVehicle(arrayBuffer,maker,fileName='vehicle.glb'){
+    const view=new DataView(arrayBuffer);
+    if(view.byteLength<28||view.getUint32(0,true)!==0x46546c67)throw new Error('GLBファイルではありません');
+    if(view.getUint32(4,true)!==2)throw new Error('GLB 2.0形式のみ読み込めます');
+    const jsonLength=view.getUint32(12,true),jsonType=view.getUint32(16,true);
+    if(jsonType!==0x4e4f534a||20+jsonLength+8>view.byteLength)throw new Error('GLBのJSONチャンクが不正です');
+    const json=JSON.parse(new TextDecoder().decode(new Uint8Array(arrayBuffer,20,jsonLength)).trim());
+    let chunkOffset=20+jsonLength,binBytes=null;
+    while(chunkOffset+8<=view.byteLength){
+      const length=view.getUint32(chunkOffset,true),type=view.getUint32(chunkOffset+4,true);
+      chunkOffset+=8;
+      if(chunkOffset+length>view.byteLength)throw new Error('GLBバイナリチャンクの範囲が不正です');
+      if(type===0x004e4942){binBytes=new Uint8Array(arrayBuffer,chunkOffset,length);break;}
+      chunkOffset+=length;
+    }
+    if(!binBytes)throw new Error('GLB内に頂点データがありません');
+    const primitive=json.meshes?.[0]?.primitives?.[0];
+    if(!primitive?.attributes?.POSITION||!primitive?.attributes?.NORMAL||primitive.indices===undefined)
+      throw new Error('POSITION／NORMAL／indicesを持つ単一メッシュが必要です');
+    const readAccessor=(index,expectedType)=>{
+      const accessor=json.accessors?.[index],bufferView=json.bufferViews?.[accessor?.bufferView];
+      if(!accessor||!bufferView||accessor.type!==expectedType||bufferView.buffer!==0)throw new Error('GLBアクセサー構造に対応していません');
+      const componentBytes=accessor.componentType===5126?4:accessor.componentType===5125?4:accessor.componentType===5123?2:accessor.componentType===5121?1:0;
+      if(!componentBytes)throw new Error('GLBの頂点形式に対応していません');
+      const components=expectedType==='SCALAR'?1:expectedType==='VEC3'?3:0;
+      if(!components)throw new Error('GLBの頂点属性形式に対応していません');
+      const stride=bufferView.byteStride||componentBytes*components;
+      const base=(bufferView.byteOffset||0)+(accessor.byteOffset||0);
+      const values=new (accessor.componentType===5126?Float32Array:accessor.componentType===5125?Uint32Array:accessor.componentType===5123?Uint16Array:Uint8Array)(accessor.count*components);
+      const dataView=new DataView(binBytes.buffer,binBytes.byteOffset,binBytes.byteLength);
+      for(let i=0;i<accessor.count;i++)for(let c=0;c<components;c++){
+        const offset=base+i*stride+c*componentBytes;
+        if(offset+componentBytes>binBytes.byteOffset+binBytes.byteLength)throw new Error('GLB頂点データがファイル範囲外です');
+        const at=offset-binBytes.byteOffset;
+        values[i*components+c]=accessor.componentType===5126?dataView.getFloat32(at,true)
+          :accessor.componentType===5125?dataView.getUint32(at,true)
+          :accessor.componentType===5123?dataView.getUint16(at,true):dataView.getUint8(at);
+      }
+      return values;
+    };
+    const positions=readAccessor(primitive.attributes.POSITION,'VEC3');
+    const normals=readAccessor(primitive.attributes.NORMAL,'VEC3');
+    const rawIndices=readAccessor(primitive.indices,'SCALAR');
+    if(positions.length!==normals.length||positions.length%3||rawIndices.length%3)throw new Error('GLB頂点数または三角形数が一致しません');
+    const vertexCount=positions.length/3;
+    if(vertexCount>1000000||rawIndices.length>6000000)throw new Error('GLBのメッシュが大きすぎます');
+    let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],y=positions[i+1],z=positions[i+2];
+      if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))throw new Error('GLBに不正な頂点座標があります');
+      minX=Math.min(minX,x);minY=Math.min(minY,y);minZ=Math.min(minZ,z);
+      maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);maxZ=Math.max(maxZ,z);
+    }
+    const scale=4.72/Math.max(0.05,maxZ-minZ),centerX=(minX+maxX)*0.5,centerZ=(minZ+maxZ)*0.5;
+    const interleaved=new Float32Array(vertexCount*10);
+    for(let i=0;i<vertexCount;i++){
+      const src=i*3,dst=i*10;
+      const x=(positions[src]-centerX)*scale,y=(positions[src+1]-minY)*scale,z=(positions[src+2]-centerZ)*scale;
+      const nx=normals[src],ny=normals[src+1],nz=normals[src+2];
+      interleaved[dst]=x;interleaved[dst+1]=y;interleaved[dst+2]=z;
+      interleaved[dst+3]=nx;interleaved[dst+4]=ny;interleaved[dst+5]=nz;
+      const sideGlass=Math.abs(nx)>0.42&&y>0.88&&z>-0.84&&z<0.84;
+      const frontGlass=nz>0.55&&y>0.86&&z>0.78;
+      const rearGlass=nz< -0.55&&y>0.84&&z< -0.62;
+      const glass=sideGlass||frontGlass||rearGlass;
+      interleaved[dst+6]=glass?0.035:1.0;
+      interleaved[dst+7]=glass?0.105:1.0;
+      interleaved[dst+8]=glass?0.145:1.0;
+      interleaved[dst+9]=glass?0.0:1.0;
+    }
+    const indices=new Uint32Array(rawIndices);
+    for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
+    return {maker,fileName,interleaved,indices,vertexCount,indexCount:indices.length,triangleCount:indices.length/3,scale,
+      bounds:{width:(maxX-minX)*scale,height:(maxY-minY)*scale,length:(maxZ-minZ)*scale}};
+  }
+  function uploadImportedVehicleMesh(model){
+    if(!gl||gl.isContextLost?.())return false;
+    if(!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
+    if(!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
+    const old=importedVehicleMeshes.get(model.maker);
+    if(old){if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);}
+    const buffer=gl.createBuffer(),indexBuffer=gl.createBuffer();
+    if(!buffer||!indexBuffer)throw new Error('GPUに車体メッシュ用バッファを確保できません');
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,model.interleaved,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
+    importedVehicleMeshes.set(model.maker,{...model,buffer,indexBuffer,glbVehicle:true});
+    return true;
+  }
+  async function importVehicleModel(file,maker){
+    const key=vehicleMakerKey(maker);
+    if(!key)throw new Error('Honda Civic・Toyota Supra・Nissan Z のいずれかを指定してください');
+    if(!file||typeof file.arrayBuffer!=='function')throw new Error('読み込むGLBファイルを選択してください');
+    if(file.size>50000000)throw new Error('GLBは50MB以下のファイルを選択してください');
+    const bytes=await file.arrayBuffer();
+    const model=parseGlbVehicle(bytes,key,file.name||key+'.glb');
+    await writeVehicleModelRecord({maker:key,fileName:model.fileName,arrayBuffer:bytes,updatedAt:Date.now()});
+    importedVehicleModels.set(key,model);
+    if(gl&&!gl.isContextLost?.())uploadImportedVehicleMesh(model);
+    window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
+    return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,bounds:model.bounds,savedLocally:true};
+  }
+  async function restoreVehicleModels(){
+    const records=await readVehicleModelRecords();
+    for(const record of records){
+      if(!['honda','toyota','nissan'].includes(record.maker)||!record.arrayBuffer)continue;
+      if(!importedVehicleModels.has(record.maker)){
+        const model=parseGlbVehicle(record.arrayBuffer,record.maker,record.fileName||record.maker+'.glb');
+        importedVehicleModels.set(record.maker,model);
+      }
+      if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(record.maker))uploadImportedVehicleMesh(importedVehicleModels.get(record.maker));
+    }
+    return getVehicleModelStatus();
+  }
+  function getVehicleModelStatus(){
+    return ['honda','toyota','nissan'].map(maker=>{
+      const model=importedVehicleModels.get(maker)||importedVehicleMeshes.get(maker);
+      return {maker,loaded:!!model,uploaded:importedVehicleMeshes.has(maker),fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
+    });
+  }
+  function getImportedVehicleMesh(car){return importedVehicleMeshes.get(vehicleMakerKey(car))||null;}
+  function importedBodyColor(car){
+    const no=String(car?.no||'');
+    const nissan={'3':'#087c70','12':'#0752ad','23':'#c51d2b','24':'#08458f'};
+    const honda={'8':'#f04a16','16':'#0751b8','17':'#76172d','64':'#f4f3ee','100':'#c4cbd0'};
+    const maker=vehicleMakerKey(car);
+    return maker==='nissan'?(nissan[no]||car.color):maker==='honda'?(honda[no]||car.color):(car.color||'#dedede');
+  }
+  function rectFromSvg(x0,y0,x1,y1,width,height){return [x0/width,1-y0/height,x1/width,1-y1/height];}
+  function importedLiveryConfig(car){
+    const no=String(car?.no||''),maker=vehicleMakerKey(car);
+    const zero=[0,0,0,0];let type=0,lower=zero,upper=zero,hood=zero,roof=zero,deck=zero;
+    if(maker==='toyota'){type=3;lower=[.012,.82,.988,.98];upper=lower;}
+    if(maker==='nissan'){
+      type=1;
+      const teamX=(no==='12'||no==='24')?600:0;
+      const upperY=({'3':1216,'12':1376,'23':1536,'24':1696})[no]??1216;
+      const lowerY=({'3':1856,'12':2016,'23':2176,'24':2336})[no]??1856;
+      lower=rectFromSvg(teamX,lowerY,teamX+600,lowerY+160,1200,2496);
+      upper=rectFromSvg(teamX,upperY,teamX+600,upperY+160,1200,2496);
+      const teamY=(no==='23'||no==='24')?448:0;
+      hood=rectFromSvg(teamX+15,teamY+232,teamX+245,teamY+375,1200,2496);
+      roof=rectFromSvg(teamX+270,teamY+232,teamX+424,teamY+375,1200,2496);
+      deck=rectFromSvg(teamX+436,teamY+232,teamX+586,teamY+375,1200,2496);
+    }
+    if(maker==='honda'){
+      type=2;
+      const teamX=(no==='17'||no==='100')?600:0;
+      const teamY=no==='16'?896:(no==='64'||no==='100')?448:0;
+      lower=rectFromSvg(teamX,teamY,teamX+600,teamY+160,1200,1344);upper=lower;
+      hood=rectFromSvg(teamX+15,teamY+214,teamX+245,teamY+372,1200,1344);
+      roof=rectFromSvg(teamX+265,teamY+214,teamX+420,teamY+372,1200,1344);
+      deck=rectFromSvg(teamX+435,teamY+214,teamX+585,teamY+372,1200,1344);
+    }
+    return {type,lower,upper,hood,roof,deck};
+  }
+  function setUniformRect(location,rect){
+    if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
+  }
+  function drawImportedVehicleBody(mesh,car,position,yaw){
+    gl.useProgram(program);
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
+    gl.uniform4fv(loc.glbBaseColor,parseHex(importedBodyColor(car)));
+    gl.uniform1f(loc.glbPaint,1);
+    gl.uniform1f(loc.glbWheelMask,1);
+    const texture=ensureLiveryTexture(car),livery=importedLiveryConfig(car);
+    gl.uniform1f(loc.vehicleLiveryEnabled,texture?1:0);
+    gl.uniform1f(loc.vehicleLiveryType,livery.type);
+    setUniformRect(loc.vehicleSideLowerRect,livery.lower);
+    setUniformRect(loc.vehicleSideUpperRect,livery.upper);
+    setUniformRect(loc.vehicleHoodRect,livery.hood);
+    setUniformRect(loc.vehicleRoofRect,livery.roof);
+    setUniformRect(loc.vehicleDeckRect,livery.deck);
+    if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);}
+    gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_INT,0);
+    gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.glbPaint,0);
+    gl.uniform1f(loc.vehicleLiveryEnabled,0);
+  }
+  function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
+    const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
+    for(const wx of [-.77,.77])for(const wz of [-1.40,1.40]){
+      const front=wz>0,wheel=getWheelBuffer(car,front,detailed);
+      bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
+        position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
+      ],yaw+(front?steer:0),spin));
+      gl.drawArrays(gl.TRIANGLES,0,wheel.count);
+    }
+  }
+
   function getCarBuffer(car) {
     const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');if(carBuffers.has(key))return carBuffers.get(key);
     const isAtlasSupra=(String(car.manufacturer||'').toLowerCase()==='toyota'||String(car.model||'').toLowerCase().includes('supra'))
@@ -3298,8 +3591,9 @@
     setTimeout(()=>{anchor.remove();URL.revokeObjectURL(url);},30000);
     return {vertexCount,byteLength,filename:anchor.download};
   }
-  function prepareCars(list=window.GT500Cars||[],driverCar=null){
-    if(!gl||gl.isContextLost?.())return Promise.resolve(false);
+  async function prepareCars(list=window.GT500Cars||[],driverCar=null){
+    if(!gl||gl.isContextLost?.())return false;
+    await restoreVehicleModels();
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     if(cars.length){
       // Prewarm every distinct rim finish (including the WedsSport yellow wheel set)
@@ -3313,7 +3607,7 @@
     }
     const pending=cars.filter(car=>{
       const key=car.id+'|'+car.manufacturer+'|'+car.model+'|'+car.color+'|'+car.accent+'|'+car.secondary+'|'+car.tertiary+'|'+car.logo+'|'+car.sponsor+'|'+(car.logoColor||'')+'|'+(car.tireCode||'');
-      return !carBuffers.has(key);
+      return !carBuffers.has(key)&&!getImportedVehicleMesh(car);
     });
     if(!pending.length)return Promise.resolve(true);
     return new Promise((resolve,reject)=>{
@@ -4029,6 +4323,13 @@
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
     const baseY=y+extraHeight;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
+    const imported=getImportedVehicleMesh(car);
+    if(imported){
+      drawImportedVehicleBody(imported,car,[x,baseY,z],yaw);
+      drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
+      return;
+    }
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
     const mesh=getCarBuffer(car);
     // Render the sculpted painted body volume first, then its undistorted image panels,
     // then the separate glazing, lighting and aero support geometry.
@@ -4039,8 +4340,6 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Team livery is a primary identity feature, so keep it visible on every
-    // rendered car even when distant mechanical/glass details use a lower LOD.
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
     if(detailed)drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer,detailed);
@@ -4258,6 +4557,13 @@
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
+    const imported=getImportedVehicleMesh(car);
+    if(imported){
+      drawImportedVehicleBody(imported,car,p,yaw);
+      drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
+      return;
+    }
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
     const mesh=getCarBuffer(car);
     if(mesh.shellBuffer&&!(String(car?.manufacturer||'').toLowerCase()==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(String(car?.no||'')))){
       bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
@@ -4266,15 +4572,10 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Keep full team colours and logos on every visible AI/online/player car.
-    // Only cockpit glazing and small mechanical details are distance-limited.
     drawCarLiveryDecals(car,p,yaw);
     if(detail)drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer,detail);
-    if(detail){
-      drawBrakeCalipers(car,p,yaw);
-      drawHeadlightGlow(car,p,yaw);
-    }
+    if(detail){drawBrakeCalipers(car,p,yaw);drawHeadlightGlow(car,p,yaw);}
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
     drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
@@ -4983,5 +5284,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
 })();

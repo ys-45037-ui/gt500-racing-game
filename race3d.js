@@ -306,8 +306,8 @@
       // carbon-composite finish while following the source model's actual aero surfaces.
       float carbonA=mod(floor(vLocalPosition.x*58.0)+floor(vLocalPosition.z*58.0),2.0);
       float carbonB=mod(floor(vLocalPosition.y*58.0)+floor(vLocalPosition.z*58.0),2.0);
-      float carbonWeave=mix(carbonA,carbonB,0.42);
-      color*=1.0+(carbonWeave-0.5)*0.105*carbonMask;
+      float localCarbonWeave=mix(carbonA,carbonB,0.42);
+      color*=1.0+(localCarbonWeave-0.5)*0.105*carbonMask;
       color+=vec3(0.075,0.092,0.11)*pow(max(dot(reflect(-l,n),v),0.0),18.0)*carbonMask*0.16;
       // Headlamp lenses and LED signatures are painted onto the imported front fascia surface.
       float headLed=headlampSurface*(1.0-smoothstep(0.010,0.026,

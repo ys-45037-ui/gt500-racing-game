@@ -3795,7 +3795,9 @@
     let nx=Number(player.collisionFxNX)||0,nz=Number(player.collisionFxNZ)||0;
     const normalLength=Math.hypot(nx,nz)||1;nx/=normalLength;nz/=normalLength;
     const tx=-nz,tz=nx,strength=Math.max(.18,Math.min(1,Number(player.collisionFxStrength)||.35));
-    const originX=player.x+nx*1.04,originZ=player.z+nz*1.04,originY=baseY+.34;
+    const bodyX=Number.isFinite(player.collisionFxX)?player.collisionFxX:player.x;
+    const bodyZ=Number.isFinite(player.collisionFxZ)?player.collisionFxZ:player.z;
+    const originX=bodyX+nx*1.04,originZ=bodyZ+nz*1.04,originY=baseY+.34;
     const count=8+Math.round(strength*10);
     for(let i=0;i<count;i++){
       const spread=(Math.random()-.5)*2.1,push=.72+Math.random()*1.75*strength;
@@ -4029,6 +4031,7 @@
       const hereAI=sampleAt(a.progress),lane=Number(a.lane)||0;
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
+      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,hereAI.yaw);
       const lookAI=sampleAt(a.progress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));

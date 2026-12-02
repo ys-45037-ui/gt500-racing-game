@@ -49,9 +49,13 @@ const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
 const safeSend = (ws, payload) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); };
 const publicRoom = (room) => ({
   code: room.code,
+  hostId: room.hostId,
   trackId: room.trackId,
   status: room.status,
-  players: [...room.players.values()].map(p => ({ id: p.id, name: p.name, carId: p.carId, ready: p.ready }))
+  players: [...room.players.values()].map(p => ({
+    id: p.id, name: p.name, carId: p.carId, ready: p.ready,
+    isHost: p.id === room.hostId
+  }))
 });
 const broadcastRoom = (room, payload, exceptId = null) => {
   for (const p of room.players.values()) if (p.id !== exceptId) safeSend(p.ws, payload);

@@ -319,6 +319,11 @@ async function startRace(fromOnline){
     const audioStart=window.GT500Sound?.start?.();
     if(audioStart&&typeof audioStart.then==='function')audioStart.then(syncSoundButton).catch(error=>console.warn('Audio start was blocked:',error));
     if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+    // Do not allow the retired simplified chassis to appear as a fallback.
+    // All three imported manufacturer bodies are required for the full 15-car grid.
+    if(!window.GT500Race3D?.prepareCars)throw new Error('標準3D車体エンジンを初期化できません。ページを再読み込みしてください。');
+    $('launch-note').textContent='本物の3D標準車体を確認しています…';
+    await window.GT500Race3D.prepareCars(cars,selectedCar);
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
     window.GT500Race3D?.setAdaptiveScale?.(1);
@@ -330,8 +335,7 @@ async function startRace(fromOnline){
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await window.GT500Race3D.loadCourse(selectedTrack.id);
-    $('race-note').textContent='出走車両15台の3Dモデルを準備中…';
-    await window.GT500Race3D.prepareCars?.(cars,selectedCar);
+    $('race-note').textContent='出走車両15台の実車体GLBを準備済み。';
     $('race-canvas')?.classList.remove('hidden');
 
     const peerNow=performance.now();
@@ -373,7 +377,9 @@ async function startRace(fromOnline){
     $('race-canvas')?.classList.remove('hidden');
     window.GT500Race3D?.startShowroom(selectedCar);
     const reason=e?.message||String(e);
-    $('launch-note').textContent='3Dコースを読み込めませんでした。画質を下げずに再試行できます。原因：'+reason;
+    $('launch-note').textContent=reason.includes('標準車体GLB')||reason.includes('本物の3D標準車体')
+      ?'レース開始にはCivic・Supra・Zの3つのGLB車体登録が必要です。上部の「2025 GT500 標準車体モデル」から登録してください。原因：'+reason
+      :'3Dレースの準備に失敗しました。画質を下げずに再試行できます。原因：'+reason;
     $('race-note').textContent='3Dコースの読み込みに失敗しました：'+reason;
   }finally{startingRace=false;}
 }
@@ -1459,10 +1465,10 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
   const renderStatus=()=>{
     if(!status||!window.GT500Race3D?.getVehicleModelStatus)return;
     const models=window.GT500Race3D.getVehicleModelStatus();
-    const ready=models.filter(model=>model.loaded);
+    const ready=models.filter(model=>model.uploaded);
     status.textContent=ready.length===3
-      ?'3台すべて登録済み。レースとガレージで新しい標準車体を使用します。'
-      :models.map(model=>(model.loaded?'✓ ':'○ ')+labels[model.maker]).join('　')+' — 未登録の車体を選択してください。';
+      ?'3台すべてGPU登録済み。本物の3D車体だけでガレージ・レースを描画します。'
+      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'○ ')+labels[model.maker]).join('　')+' — 3種類すべてのGLB登録が必要です。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{

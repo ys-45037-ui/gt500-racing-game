@@ -1866,7 +1866,7 @@
       const p=sampleShellTopPoint(bodyRings,2.43-.95*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[hoodUV[0]+(hoodUV[2]-hoodUV[0])*u,hoodUV[1]+(hoodUV[3]-hoodUV[1])*v]);
     emitGrid(21,49,(v,u)=>{
-      const p=sampleShellTopPoint(canopyRings,.76-1.325*v,1-(.035+.93*u));p[1]+=.009;return p;
+      const p=sampleShellTopPoint(canopyRings,.93-1.27*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
     // Front and rear fascia artwork remains a separate panel, fitted to each cap.
     const quad=(a,b,c,d,uv)=>{
@@ -4175,8 +4175,8 @@
           (teamX+x1)/1200,1-(teamY+y1)/1344
         ];
         const sideUV=[teamX/1200,1-(teamY+160)/1344,(teamX+600)/1200,1-teamY/1344];
-        drawLiverySide(mesh.sideLivery[0],sideUV,false);
-        drawLiverySide(mesh.sideLivery[1],sideUV,true);
+        drawLiverySide(mesh.sideLivery[0],sideUV,true);
+        drawLiverySide(mesh.sideLivery[1],sideUV,false);
         drawLiverySide(mesh.hoodLivery,cropTop(15,214,245,372),false,17,49);
         drawLiverySide(mesh.roofLivery,cropTop(265,214,420,372),false,17,49);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,cropTop(435,214,585,372),false,17,49);

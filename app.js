@@ -639,11 +639,12 @@ function resolvePlayerCarContacts(player,dt){
       rival.speed=Math.max(0,(Number(rival.speed)||0)-Math.min(5,Math.abs(relNormal)*.10));
     }
     player.collisionPulse=Math.max(Number(player.collisionPulse)||0,Math.min(1,Math.abs(relNormal)/18));
-    if(relNormal< -1.5&&(Number(player.collisionFxCooldown)||0)<=0){
+    const contactSpeed=Math.hypot(player.vx,player.vz);
+    if(minOverlap>.06&&(Math.abs(relNormal)>1.2||contactSpeed>18)&&(Number(player.collisionFxCooldown)||0)<=0){
       player.collisionFxPending=true;
       // The effect normal points from the car toward the struck object.
       player.collisionFxNX=-nx;player.collisionFxNZ=-nz;
-      player.collisionFxStrength=Math.min(1,Math.abs(relNormal)/24);
+      player.collisionFxStrength=Math.min(1,Math.max(Math.abs(relNormal)/24,minOverlap/1.5));
       player.collisionFxCooldown=.14;
     }
   }
@@ -835,8 +836,8 @@ function resolveAICarContacts(){
         a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
         b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
       }
-      if(relative< -1.5){
-        const energy=Math.min(1,Math.abs(relative)/24);
+      if(minOverlap>.06&&(Math.abs(relative)>1.2||Math.max(av,bv)>18)){
+        const energy=Math.min(1,Math.max(Math.abs(relative)/24,minOverlap/1.5));
         if((Number(a.collisionFxCooldown)||0)<=0){
           const centerA=window.GT500Race3D.sampleAt(a.progress);
           a.collisionFxPending=true;a.collisionFxX=centerA.pos[0]+centerA.tangent[1]*(Number(a.lane)||0);

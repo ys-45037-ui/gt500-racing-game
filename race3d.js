@@ -13,6 +13,7 @@
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
+  let rendererReady=false;
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
@@ -114,6 +115,8 @@
         *smoothstep(0.42,0.72,abs(localNormal.y));
       float aeroCarbonMask=importedDetail*clamp(max(max(frontSplitterMask,rearDiffuserMask),
         max(sideSkirtMask,rearWingMask)),0.0,1.0);
+      // Declared here because this mask is used by the paint pass below.
+      float carbonMask=aeroCarbonMask*0.82;
       float headCenterX=uVehicleLiveryType<1.5?0.70:0.73;
       float headCenterY=uVehicleLiveryType<1.5?0.77:(uVehicleLiveryType<2.5?0.74:0.72);
       float headWidth=uVehicleLiveryType<1.5?0.31:0.36;
@@ -238,9 +241,8 @@
       roughness=mix(roughness,0.34,metalSurface*0.70);
       roughness=mix(roughness,0.93,foliageMask*0.88);
       // Subtle directional carbon weave on low-gloss composite trim and aero surfaces.
-      float carbonMask=neutralSurface*smoothstep(0.11,0.15,luminance)
-        *(1.0-smoothstep(0.235,0.285,luminance))*(1.0-foliageMask)*(1.0-asphaltMask);
-      carbonMask=max(carbonMask,aeroCarbonMask*0.82);
+      carbonMask=max(carbonMask,neutralSurface*smoothstep(0.11,0.15,luminance)
+        *(1.0-smoothstep(0.235,0.285,luminance))*(1.0-foliageMask)*(1.0-asphaltMask));
       float carbonWeave=0.5;
       if(carbonMask>0.001){
         float weaveA=mod(floor(vWorldPosition.x*42.0)+floor(vWorldPosition.y*42.0),2.0);
@@ -446,7 +448,13 @@
     return sh;
   }
   function init() {
+    rendererReady=false;
+    // A previous init may have failed after the WebGL context was created but
+    // before the main uniform table existed. Rebuild all shader handles together.
+    loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
+    program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
     canvas = document.getElementById('race-canvas');
+    if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
     uintElementIndices=gl.getExtension('OES_element_index_uint');
@@ -544,6 +552,20 @@
     canvas.addEventListener('pointerup',releaseShowroomPointer);
     canvas.addEventListener('pointercancel',releaseShowroomPointer);
     canvas.addEventListener('lostpointercapture',releaseShowroomPointer);
+    // The renderer is ready only after the primary, livery, particle and sky
+    // programs all have their expected uniform/attribute records.
+    if(!program||!loc||loc.projection===undefined||loc.view===undefined
+      ||!liveryProgram||!liveryLoc||liveryLoc.projection===undefined
+      ||!particleProgram||!particleLoc||particleLoc.projection===undefined
+      ||!skyProgram||!skyLoc||skyLoc.position===undefined){
+      throw new Error('3D描画シェーダーの初期化が完了していません。');
+    }
+    rendererReady=true;
+  }
+  function resetFailedRendererInit(){
+    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
+    program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
+    gl=null;resizeCanvas=null;
   }
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
@@ -3994,9 +4016,9 @@
   async function loadCourse(trackId) {
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
-    if (!gl || gl.isContextLost?.()) {
+    if (!rendererReady || !gl || gl.isContextLost?.()) {
       if(gl?.isContextLost?.())invalidateLostContextResources();
-      gl=null;
+      resetFailedRendererInit();
       init();
     }
     if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
@@ -4948,7 +4970,8 @@
     ctx.restore();
   }
   function render(game, peers, cameraMode) {
-    if(!gl||!currentCourse||!game)return;
+    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!loc
+      ||loc.projection===undefined||loc.view===undefined||!currentCourse||!game)return;
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
@@ -5310,6 +5333,8 @@
   }
   function renderShowroomFrame(now){
     if(!showroomActive)return;
+    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!loc
+      ||loc.projection===undefined||loc.view===undefined){showroomActive=false;showroomRaf=0;return;}
     if(!canvas?.isConnected){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
     if(document.hidden){showroomLastFrame=now;showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
     if(now-showroomLastRender<33){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
@@ -5368,7 +5393,10 @@
   function startShowroom(car){
     showroomCar=car||showroomCar||window.GT500Cars?.[0];
     try{
-      if(!gl)init();
+      if(!rendererReady||!gl||gl.isContextLost?.()){
+        if(gl?.isContextLost?.())invalidateLostContextResources();
+        resetFailedRendererInit();init();
+      }
       if(!showroomActive){showroomActive=true;showroomLastFrame=performance.now();showroomRaf=requestAnimationFrame(renderShowroomFrame);}
     }catch(error){showroomActive=false;console.warn('3D showroom unavailable:',error);}
   }
@@ -5377,5 +5405,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!gl;}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

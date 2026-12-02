@@ -1822,8 +1822,9 @@
   }
   function drawHeadlightGlow(car,position,yaw){
     const mesh=getHeadlightGlowBuffer(car);
-    if(!mesh||!particleProgram||!particleLoc
-      ||particleLoc.position===undefined||particleLoc.uv===undefined||particleLoc.color===undefined)return;
+    const uniforms=particleLoc,projectionUniform=uniforms?.projection;
+    if(!mesh||!particleProgram||!uniforms||projectionUniform===undefined
+      ||uniforms.position===undefined||uniforms.uv===undefined||uniforms.color===undefined)return;
     gl.useProgram(particleProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
     const stride=36;
@@ -1833,7 +1834,7 @@
     gl.vertexAttribPointer(particleLoc.uv,2,gl.FLOAT,false,stride,12);
     gl.enableVertexAttribArray(particleLoc.color);
     gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
-    gl.uniformMatrix4fv(particleLoc.projection,false,activeProjection);
+    gl.uniformMatrix4fv(projectionUniform,false,activeProjection);
     gl.uniformMatrix4fv(particleLoc.view,false,activeView);
     gl.uniformMatrix4fv(particleLoc.model,false,modelMatrix(position,yaw));
     gl.uniform1f(particleLoc.time,performance.now()*.001);
@@ -4562,10 +4563,11 @@
   }
   function drawCarLiveryDecals(car,position,yaw){
     const texture=ensureLiveryTexture(car);
-    if(!texture||!liveryProgram||!liveryBuffer||!liveryLoc
-      ||liveryLoc.position===undefined||liveryLoc.uv===undefined)return;
+    const uniforms=liveryLoc,projectionUniform=uniforms?.projection;
+    if(!texture||!liveryProgram||!liveryBuffer||!uniforms||projectionUniform===undefined
+      ||uniforms.position===undefined||uniforms.uv===undefined)return;
     gl.useProgram(liveryProgram);
-    gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
+    gl.uniformMatrix4fv(projectionUniform,false,activeProjection);
     gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
     gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(position,yaw));
     gl.activeTexture(gl.TEXTURE0);
@@ -4860,8 +4862,9 @@
       smokeVertexCount=offset/9;smokeUploadAt=uploadNow;
     }
     if(!smokeVertexCount)return;
-    if(!particleProgram||!particleBuffer||!particleLoc
-      ||particleLoc.position===undefined||particleLoc.uv===undefined||particleLoc.color===undefined){
+    const uniforms=particleLoc,projectionUniform=uniforms?.projection;
+    if(!particleProgram||!particleBuffer||!uniforms||projectionUniform===undefined
+      ||uniforms.position===undefined||uniforms.uv===undefined||uniforms.color===undefined){
       smokeVertexCount=0;return;
     }
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
@@ -4871,7 +4874,7 @@
     gl.enableVertexAttribArray(particleLoc.position);gl.vertexAttribPointer(particleLoc.position,3,gl.FLOAT,false,stride,0);
     gl.enableVertexAttribArray(particleLoc.uv);gl.vertexAttribPointer(particleLoc.uv,2,gl.FLOAT,false,stride,12);
     gl.enableVertexAttribArray(particleLoc.color);gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
-    gl.uniformMatrix4fv(particleLoc.projection,false,projection);
+    gl.uniformMatrix4fv(projectionUniform,false,projection);
     gl.uniformMatrix4fv(particleLoc.view,false,view);
     gl.uniformMatrix4fv(particleLoc.model,false,IDENTITY_MATRIX);
     gl.uniform1f(particleLoc.time,uploadNow*.001);
@@ -4970,8 +4973,9 @@
     ctx.restore();
   }
   function render(game, peers, cameraMode) {
-    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!loc
-      ||loc.projection===undefined||loc.view===undefined||!currentCourse||!game)return;
+    const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
+    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
+      ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return;
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
@@ -5113,7 +5117,7 @@
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
-    gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
+    gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
@@ -5333,8 +5337,9 @@
   }
   function renderShowroomFrame(now){
     if(!showroomActive)return;
-    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!loc
-      ||loc.projection===undefined||loc.view===undefined){showroomActive=false;showroomRaf=0;return;}
+    const showroomUniforms=loc,projectionUniform=showroomUniforms?.projection;
+    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!showroomUniforms
+      ||projectionUniform===undefined||showroomUniforms.view===undefined){showroomActive=false;showroomRaf=0;return;}
     if(!canvas?.isConnected){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
     if(document.hidden){showroomLastFrame=now;showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
     if(now-showroomLastRender<33){showroomRaf=requestAnimationFrame(renderShowroomFrame);return;}
@@ -5348,7 +5353,7 @@
     activeProjection=projection;activeView=view;
     drawShowroomSky(now);
     gl.useProgram(program);
-    gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
+    gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(showroomUniforms.view,false,view);
     gl.uniform3f(loc.light,-.42,.86,.31);gl.uniform3f(loc.fog,.70,.79,.85);
     gl.uniform1f(loc.fogNear,110);gl.uniform1f(loc.fogFar,360);
     buildShowroomStage();

@@ -3316,16 +3316,62 @@
       throw new Error('コース本体のCPUデータ長が不正です ('+bytes.byteLength+' bytes)');
     if(!courseBuffer)courseBuffer=gl.createBuffer();
     if(!courseBuffer)throw new Error('コース本体用GPUバッファを確保できません');
+
+    // The legacy Suzuka visual mesh includes duplicate/decorative geometry in the
+    // racing corridor. Rebuild that corridor from the path, kerbs and runoff meshes
+    // instead of allowing old structures or road fragments to sit on the asphalt.
+    const maskSuzukaCorridor=course.id==='suzuka'&&course.spatialIndex&&currentCourse===course
+      &&bytes.byteLength%84===0;
+    const floats=maskSuzukaCorridor
+      ?new Float32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4):null;
+    const triangleCount=bytes.byteLength/84;
+    const triangleOnTrack=index=>{
+      const k=index*21;
+      const x=(floats[k]+floats[k+7]+floats[k+14])/3;
+      const z=(floats[k+2]+floats[k+9]+floats[k+16])/3;
+      return projectPosition(x,z,null,false).distance<=course.width*.5+1.15;
+    };
+    let keptTriangles=triangleCount;
+    if(maskSuzukaCorridor){
+      keptTriangles=0;
+      for(let triangle=0;triangle<triangleCount;triangle++){
+        if(!triangleOnTrack(triangle))keptTriangles++;
+      }
+      // Fail safe if the filter would remove an implausibly large share of the source.
+      if(keptTriangles<triangleCount*.35||keptTriangles===0)keptTriangles=triangleCount;
+    }
+    const uploadBytes=keptTriangles*84;
+    course.vertexCount=keptTriangles*3;
     clearGlErrors();
     gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,bytes.byteLength,gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER,uploadBytes,gl.STATIC_DRAW);
     verifyGlTransfer('コース本体 GPU領域確保');
-    const chunkBytes=256*1024;
-    const chunks=Math.ceil(bytes.byteLength/chunkBytes);
-    for(let offset=0;offset<bytes.byteLength;offset+=chunkBytes){
-      const end=Math.min(bytes.byteLength,offset+chunkBytes);
-      gl.bufferSubData(gl.ARRAY_BUFFER,offset,bytes.subarray(offset,end));
-      verifyGlTransfer('コース本体 CPU→GPU転送 '+Math.floor(offset/chunkBytes+1)+'/'+chunks);
+    if(maskSuzukaCorridor&&keptTriangles!==triangleCount){
+      // Bounded staging memory avoids making a second full-size CPU mesh copy.
+      const stagingBytes=Math.max(84,Math.floor((256*1024)/84)*84);
+      const staging=new Uint8Array(Math.min(stagingBytes,uploadBytes));
+      let filled=0,destination=0,chunk=0;
+      const flush=()=>{
+        if(!filled)return;
+        gl.bufferSubData(gl.ARRAY_BUFFER,destination,staging.subarray(0,filled));
+        verifyGlTransfer('鈴鹿コース通行帯の再構築 '+(++chunk));
+        destination+=filled;filled=0;
+      };
+      for(let triangle=0;triangle<triangleCount;triangle++){
+        if(triangleOnTrack(triangle))continue;
+        const offset=triangle*84;
+        if(filled+84>staging.length)flush();
+        staging.set(bytes.subarray(offset,offset+84),filled);
+        filled+=84;
+      }
+      flush();
+    }else{
+      const chunkBytes=256*1024,chunks=Math.ceil(bytes.byteLength/chunkBytes);
+      for(let offset=0;offset<bytes.byteLength;offset+=chunkBytes){
+        const end=Math.min(bytes.byteLength,offset+chunkBytes);
+        gl.bufferSubData(gl.ARRAY_BUFFER,offset,bytes.subarray(offset,end));
+        verifyGlTransfer('コース本体 CPU→GPU転送 '+Math.floor(offset/chunkBytes+1)+'/'+chunks);
+      }
     }
   }
   function disposeCourseGpuResources(course){
@@ -3606,7 +3652,7 @@
     }
     return {cells,cellSize,visited:new Uint32Array(n),stamp:0};
   }
-  function projectPosition(x,z,hintProgress=null) {
+  function projectPosition(x,z,hintProgress=null,allowFullSearch=true) {
     const pts=currentCourse.path,n=pts.length,index=currentCourse.spatialIndex;
     let bestDistanceSq=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
     let stamp=0;
@@ -3638,7 +3684,7 @@
       // Normal driving stays within this radius, so the local query is exact. Fall back
       // to the complete path after a reset/teleport or when the car is far off circuit.
       const recoveryDistance=45;
-      if(bestDistanceSq>recoveryDistance*recoveryDistance){
+      if(allowFullSearch&&bestDistanceSq>recoveryDistance*recoveryDistance){
         for(let i=0;i<n;i++)testSegment(i);
       }
     }else{

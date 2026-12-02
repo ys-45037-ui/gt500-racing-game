@@ -3542,24 +3542,41 @@
     }
     return {progress:bestProgress,lane:bestLane,distance:Math.sqrt(bestDistanceSq),y:bestY,centerX:bestX,centerZ:bestZ};
   }
-  let vehicleShadowBuffer=null;
+  let vehicleShadowBuffer=null,vehicleShadowVertexCount=0;
   function getVehicleShadowBuffer(){
     if(vehicleShadowBuffer)return vehicleShadowBuffer;
     const data=[],segments=32;
+    const add=(v,alpha)=>data.push(v[0],v[1],v[2],0,1,0,.018,.022,.027,alpha);
     const center=[0,.045,0],inner=[.72,1.55],outer=[1.38,2.62];
     for(let i=0;i<segments;i++){
       const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
       const p=(r,t)=>[Math.cos(t)*r[0],.045,Math.sin(t)*r[1]];
       const c=center,p1=p(inner,a),p2=p(inner,b),q1=p(outer,a),q2=p(outer,b);
-      const add=(v,alpha)=>data.push(v[0],v[1],v[2],0,1,0,.018,.022,.027,alpha);
-      // Soft two-stage radial falloff keeps the contact shadow broad but unobtrusive.
+      // Soft two-stage radial falloff keeps the body shadow broad but unobtrusive.
       add(c,.30);add(p1,.23);add(p2,.23);
       add(p1,.23);add(q1,.015);add(q2,.015);
       add(p1,.23);add(q2,.015);add(p2,.23);
     }
+    // Separate dark contact patches directly beneath each slick tyre.
+    // They are part of the same static shadow mesh, so no extra draw calls are needed.
+    for(const wheelX of [-.99,.99])for(const wheelZ of [-1.40,1.38]){
+      const tireCenter=[wheelX,.042,wheelZ];
+      const point=(rx,rz,angle)=>[
+        wheelX+Math.cos(angle)*rx,.042,wheelZ+Math.sin(angle)*rz
+      ];
+      for(let i=0;i<24;i++){
+        const a=i*Math.PI*2/24,b=(i+1)*Math.PI*2/24;
+        const innerA=point(.255,.39,a),innerB=point(.255,.39,b);
+        const outerA=point(.36,.52,a),outerB=point(.36,.52,b);
+        add(tireCenter,.25);add(innerA,.17);add(innerB,.17);
+        add(innerA,.17);add(outerA,.012);add(outerB,.012);
+        add(innerA,.17);add(outerB,.012);add(innerB,.17);
+      }
+    }
     vehicleShadowBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,vehicleShadowBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    vehicleShadowVertexCount=data.length/10;
     return vehicleShadowBuffer;
   }
   function drawVehicleShadow(x,y,z,yaw){
@@ -3568,7 +3585,7 @@
     gl.depthMask(false);
     bindInterleaved(buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
-    gl.drawArrays(gl.TRIANGLES,0,32*9);
+    gl.drawArrays(gl.TRIANGLES,0,vehicleShadowVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
   function drawSupraInteriorAndGlass(mesh,position,yaw){

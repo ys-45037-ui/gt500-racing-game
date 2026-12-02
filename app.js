@@ -872,12 +872,19 @@ function updatePlayer(dt){
     const braking=19.5*p.brakeCommand;
     const handBrake=15*p.handbrakeCommand;
     const rollingDrag=(.42+speedNow*.0028)*(1-draftFactor*.42);
-    forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
 
     const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     p.roadY=Number.isFinite(before.y)?before.y:p.roadY;
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
+    // Blend in gravel resistance as the car leaves the asphalt. Deep dirt is
+    // capped at 90% of normal top speed, with reduced drive and extra rolling drag.
+    const dirtAmount=Math.min(1,offBefore/Math.max(1,width*.28));
+    const dirtSpeedLimit=93*(1-.10*dirtAmount);
+    const dirtEngine=engine*(1-.08*dirtAmount);
+    const dirtRollingResistance=dirtAmount*(.85+speedNow*.025);
+    forward=Math.max(0,Math.min(dirtSpeedLimit,
+      forward+(dirtEngine-braking-handBrake-rollingDrag-dirtRollingResistance)*dt));
     const slipAngle=Math.atan2(Math.abs(lateral),Math.max(8,Math.abs(forward)));
     const targetTireTemp=Math.max(42,Math.min(118,
       64+Math.min(24,speedNow*.23)+Math.min(24,slipAngle*105)

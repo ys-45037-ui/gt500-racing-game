@@ -211,3 +211,16 @@
 /* Camera-projected nameplates for remote online drivers. */
 .game-frame{position:relative;overflow:hidden}
 .game-frame canvas.online-name-tags{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;pointer-events:none;z-index:3}
+
+/* Online lobby readiness controls and per-driver state. */
+.lobby-readiness{display:inline-flex;align-items:center;padding:5px 9px;border:1px solid #3d6867;border-radius:3px;background:#142d31;color:#8fe5d4;font:800 9px var(--display);letter-spacing:1px}
+.lobby-member-card.is-ready{border-color:#47786b}
+.ready-role{border:1px solid #397d69;background:#123a31;color:#9cf0d4}
+.waiting-role{border:1px solid #665b45;background:#30291d;color:#e3c58d}
+.lobby-footer{align-items:center;gap:10px;flex-wrap:wrap}
+.lobby-footer-actions{display:flex;gap:8px;align-items:center}
+.btn-ready{border-color:#477a6e;background:#173a34;color:#9cf0d4;min-width:138px}
+.btn-ready:hover:not(:disabled){background:#205344}
+.btn-ready.is-ready{border-color:#526879;background:#263747;color:#d9e7ef}
+.lobby-footer .btn-primary:disabled{opacity:.52}
+@media(max-width:640px){.lobby-footer{align-items:stretch}.lobby-footer-actions{display:grid;grid-template-columns:1fr 1fr}.lobby-footer>.btn-primary{width:100%}}

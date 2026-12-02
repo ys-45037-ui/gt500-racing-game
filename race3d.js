@@ -1552,12 +1552,13 @@
     if(steeringWheelBuffers.has(key))return steeringWheelBuffers.get(key);
     const d=[],dark='#10161c',carbon='#252f37',metal='#abb7bd',accent=car.accent||'#d6dce0';
     // Hollow, thick racing-wheel rim: the centre stays open like a real GT wheel.
-    const segments=40,outer=.298,inner=.242,zFront=.046,zBack=-.046;
+    // A deliberately wider-than-tall GT wheel reads naturally in the driver's view.
+    const segments=40,outerX=.365,outerY=.272,innerX=.303,innerY=.210,zFront=.046,zBack=-.046;
     for(let i=0;i<segments;i++){
       const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
-      const point=(radius,angle,z)=>[Math.cos(angle)*radius,Math.sin(angle)*radius,z];
-      const oa=point(outer,a,zFront),ob=point(outer,b,zFront),ia=point(inner,a,zFront),ib=point(inner,b,zFront);
-      const oab=point(outer,a,zBack),obb=point(outer,b,zBack),iab=point(inner,a,zBack),ibb=point(inner,b,zBack);
+      const point=(radiusX,radiusY,angle,z)=>[Math.cos(angle)*radiusX,Math.sin(angle)*radiusY,z];
+      const oa=point(outerX,outerY,a,zFront),ob=point(outerX,outerY,b,zFront),ia=point(innerX,innerY,a,zFront),ib=point(innerX,innerY,b,zFront);
+      const oab=point(outerX,outerY,a,zBack),obb=point(outerX,outerY,b,zBack),iab=point(innerX,innerY,a,zBack),ibb=point(innerX,innerY,b,zBack);
       pushQuad(d,oa,ob,ib,ia,carbon);
       pushQuad(d,obb,oab,iab,ibb,dark);
       pushQuad(d,oa,oab,obb,ob,dark);
@@ -1570,7 +1571,7 @@
     cylinderZ(d,0,0,.012,.078,.088,carbon);
     cylinderZ(d,0,0,.062,.061,.018,metal);
     boxData(d,[0,0,.075],[.105,.075,.018],accent);
-    boxData(d,[0,.276,.047],[.065,.034,.035],accent);
+    boxData(d,[0,.247,.047],[.065,.034,.035],accent);
     // Multifunction thumb buttons and rotary switches on the two grips.
     for(const side of [-1,1]){
       boxData(d,[side*.195,-.012,.018],[.075,.135,.066],carbon);
@@ -4795,7 +4796,9 @@
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,driverYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
-      const wheelSteer=Math.max(-.62,Math.min(.62,(Number(p.controls?.steer)||0)*.58));
+      // The cockpit-facing wheel axis is mirrored relative to the vehicle yaw basis.
+      // Invert only this visual angle so the rendered rim turns the same way as the input.
+      const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;

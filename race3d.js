@@ -526,9 +526,10 @@
       pushTriangle(data,[cx,cy,z1],front[i],front[j],col);
     }
   }
-  function wheelSpokes(data,cx,cy,cz,rimColor='#c5cdd0'){
+  function wheelSpokes(data,cx,cy,cz,rimColor='#c5cdd0',width=.34){
+    const lateral=width/.34;
     for(const side of [-1,1]){
-      const x=cx+side*.194;
+      const x=cx+side*.194*lateral;
       for(let i=0;i<10;i++){
         const a=i*Math.PI*2/10,half=.035;
         const point=(r,t)=>[x,cy+Math.sin(t)*r,cz+Math.cos(t)*r];
@@ -536,7 +537,7 @@
         if(side>0)pushQuad(data,p1,p2,p3,p4,parseHex(rimColor));
         else pushQuad(data,p4,p3,p2,p1,parseHex(rimColor));
       }
-      cylinderX(data,cx,cy,cz,.058,.405,rimColor);
+      cylinderX(data,cx,cy,cz,.058,.405*lateral,rimColor);
     }
   }
   function buildTrackDetails(course){
@@ -1325,7 +1326,7 @@
     cylinderX(d,0,0,0,.195,.37*lateral,rimColor);
     cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
     wheelSidewall(d,-1,radius,width);wheelSidewall(d,1,radius,width);
-    wheelSpokes(d,0,0,0,rimColor);
+    wheelSpokes(d,0,0,0,rimColor,width);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;

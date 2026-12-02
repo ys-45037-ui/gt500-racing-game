@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, {
       'Content-Type': contentTypes[path.extname(filePath)] || 'application/octet-stream',
       'Content-Length': stat.size,
-      'Cache-Control': path.extname(filePath) === '.html' ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400',
+      'Cache-Control': ['.html', '.js', '.json'].includes(path.extname(filePath)) ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400',
       'X-Content-Type-Options': 'nosniff'
     });
     // Stream large binary course files with backpressure instead of loading each

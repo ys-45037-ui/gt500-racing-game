@@ -4379,8 +4379,8 @@
       const nx=cx/cw,ny=cy/cw,nz=cz/cw;
       if(nz< -1||nz>1||nx< -1.12||nx>1.12||ny< -1.12||ny>1.12)continue;
       const distance=Math.sqrt(Math.max(0,entry.distanceSq||0));
-      if(distance>270)continue;
-      const fade=Math.max(.25,Math.min(1,(270-distance)/95));
+      if(distance>420)continue;
+      const fade=Math.max(.18,Math.min(1,(420-distance)/145));
       projected.push({
         x:(nx*.5+.5)*width,
         y:(.5-ny*.5)*height,
@@ -4403,8 +4403,8 @@
       const boxWidth=Math.max(64*scale,nameWidth+numberWidth+padX*2+gap+7*scale);
       const boxHeight=25*scale;
       const left=Math.max(4*scale,Math.min(width-boxWidth-4*scale,item.x-boxWidth*.5));
-      const top=item.y-boxHeight-10*scale;
-      if(top<2*scale||top+boxHeight>height-2*scale)continue;
+      const top=Math.max(2*scale,item.y-boxHeight-10*scale);
+      if(top+boxHeight>height-2*scale)continue;
       ctx.globalAlpha=item.fade;
       ctx.fillStyle='rgba(5,13,20,.72)';
       ctx.strokeStyle='rgba(190,224,231,.52)';
@@ -4710,7 +4710,7 @@
         :peerSample.yaw+(Number(peer.heading)||0);
       const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
       const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
-      if(peerDistanceSq<270*270)onlineNameTags.push({
+      if(peerDistanceSq<420*420)onlineNameTags.push({
         x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
         name:peer.name,carNo:car.no,color:car.color
       });

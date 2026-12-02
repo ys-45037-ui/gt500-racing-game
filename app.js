@@ -1449,3 +1449,42 @@ $('retry-race')?.addEventListener('click',()=>{
 });
 
 loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
+
+
+// 2025 standard-body model import. GLB files stay in this browser's IndexedDB;
+// they are not uploaded to the game server or shared with other players.
+(() => {
+  const status=$('vehicle-model-status');
+  const labels={honda:'Honda Civic',toyota:'Toyota Supra',nissan:'Nissan Z'};
+  const renderStatus=()=>{
+    if(!status||!window.GT500Race3D?.getVehicleModelStatus)return;
+    const models=window.GT500Race3D.getVehicleModelStatus();
+    const ready=models.filter(model=>model.loaded);
+    status.textContent=ready.length===3
+      ?'3台すべて登録済み。レースとガレージで新しい標準車体を使用します。'
+      :models.map(model=>(model.loaded?'✓ ':'○ ')+labels[model.maker]).join('　')+' — 未登録の車体を選択してください。';
+  };
+  document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
+    input.addEventListener('change',async()=>{
+      const file=input.files?.[0],maker=input.dataset.vehicleModel;
+      if(!file)return;
+      if(status)status.textContent=labels[maker]+' を解析・保存しています…';
+      input.disabled=true;
+      try{
+        const result=await window.GT500Race3D.importVehicleModel(file,maker);
+        if(status)status.textContent=labels[maker]+' 登録完了：'+result.vertexCount.toLocaleString()+'頂点／'+result.triangleCount.toLocaleString()+'三角形。端末内に保存しました。';
+        renderStatus();
+      }catch(error){
+        if(status)status.textContent='読み込み失敗：'+(error?.message||String(error));
+      }finally{
+        input.disabled=false;
+        input.value='';
+      }
+    });
+  });
+  window.addEventListener('gt500-vehicle-models-ready',renderStatus);
+  window.GT500Race3D?.restoreVehicleModels?.().then(renderStatus).catch(error=>{
+    if(status)status.textContent='端末保存を確認できません：'+(error?.message||String(error));
+  });
+  renderStatus();
+})();

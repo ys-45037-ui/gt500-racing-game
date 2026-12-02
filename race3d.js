@@ -3944,6 +3944,19 @@
     if(detailed){drawBrakeCalipers(car,[x,baseY,z],yaw);drawHeadlightGlow(car,[x,baseY,z],yaw);}
   }
 
+  function applyLiveryTextureAnisotropy(texture){
+    if(!gl||!texture||gl.isContextLost?.())return;
+    const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
+      ||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+      ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+    if(!aniso)return;
+    const maxAniso=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
+    const previous=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+      Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,maxAniso));
+    gl.bindTexture(gl.TEXTURE_2D,previous);
+  }
   function ensureLiveryTexture(car){
     const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
       model=String(car?.model||'').toLowerCase();
@@ -3984,13 +3997,7 @@
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-          const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
-            ||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
-            ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
-          if(aniso){
-            const maxAniso=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
-            gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,maxAniso));
-          }
+          applyLiveryTextureAnisotropy(texture);
           state.texture=texture;
         }catch(error){console.warn('Vehicle livery texture failed:',cacheKey,error);liveryTextures.delete(cacheKey);}
       };
@@ -4730,6 +4737,10 @@
   function setQuality(name='high'){
     graphicsQuality=Object.prototype.hasOwnProperty.call(QUALITY_RENDER_SCALE,name)?name:'high';
     adaptiveRenderScale=1;
+    // Apply the selected anisotropic filtering to textures that were loaded earlier too.
+    if(gl&&!gl.isContextLost?.())for(const state of liveryTextures.values()){
+      if(state?.texture)applyLiveryTextureAnisotropy(state.texture);
+    }
     if(resizeCanvas)resizeCanvas();
     return graphicsQuality;
   }

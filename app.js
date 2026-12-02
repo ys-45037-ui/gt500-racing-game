@@ -245,7 +245,6 @@ async function startRace(fromOnline){
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
-    $('race-fallback-canvas')?.classList.add('hidden');
     $('race-track-kicker').textContent=(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
@@ -253,7 +252,7 @@ async function startRace(fromOnline){
     $('race-note').textContent='出走車両15台の3Dモデルを準備中…';
     await window.GT500Race3D.prepareCars?.(cars,selectedCar);
     $('race-canvas')?.classList.remove('hidden');
-    $('race-fallback-canvas')?.classList.add('hidden');
+
     peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=mode==='timeattack'?0:(fromOnline&&room?Math.max(0,15-room.players.length):14);
@@ -292,28 +291,6 @@ async function startRace(fromOnline){
     $('launch-note').textContent='3Dコースを読み込めませんでした。画質を下げずに再試行できます。原因：'+reason;
     $('race-note').textContent='3Dコースの読み込みに失敗しました：'+reason;
   }finally{startingRace=false;}
-}
-function startRace2DFallback(fromOnline,reason){
-  if(fromOnline&&room)selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
-  $('race-canvas')?.classList.add('hidden');
-  const fallbackCanvas=$('race-fallback-canvas');
-  if(fallbackCanvas){fallbackCanvas.width=1200;fallbackCanvas.height=720;fallbackCanvas.classList.remove('hidden');}
-  peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
-  const laps=Number($('laps').value),difficulty=Number($('ai-level').value),initial=sampleAt(selectedTrack,.005);
-  const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,x:initial.x,y:initial.y,angle:initial.angle,speed:0,progress:.005,lap:1,offTrack:0,steer:0,finish:false,place:1};
-  const ai=[],aiCount=mode==='timeattack'?0:(fromOnline&&room?Math.max(0,15-room.players.length):14);
-  for(let i=0;i<aiCount;i++){
-    const car=cars[(cars.findIndex(c=>c.id===selectedCar.id)+i+1)%cars.length];
-    const gap=(i+1)*18,progress=(.005-gap/initial.total+1)%1;
-    ai.push({id:`ai-${i}`,name:car.team,car,progress,speed:0,lap:0,finish:false,aiSkill:difficulty*(.94+(i%5)*.025),lane:(i%2?1:-1)*(10+(i%3)*4)});
-  }
-  game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:false,finished:false,raceActive:false,
-    lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
-    finishPhaseStartedAt:null,finishOrderCounter:0};
-  previousRacePosition=null;
-  $('race-note').textContent=(mode==='timeattack'?'TIME ATTACK：':'')+'WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
-  requestAnimationFrame(loop);
-  clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
 }
 function endRace(message='レースを終了しました。'){
   clearInterval(countdownTimer);countdownTimer=0;
@@ -1144,47 +1121,28 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
 }
 let lastRaceHudUpdate=0;
 function drawRace(){
-  if(game?.is3d){
-    const viewMode=$('camera-mode').value;
-    window.GT500Race3D.render(game,peerStates,viewMode);
-    const p=game.player;
-    // Keep the driver view unobstructed; no 2D cockpit/seat-shaped overlay.
-    drawCockpitOverlay(false,p);
-    const hudNow=performance.now();
-    if(hudNow-lastRaceHudUpdate>=50){
-      lastRaceHudUpdate=hudNow;
-      const kmh=Math.round(p.speed*3.6);
-      $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
-      updateRaceHud();
-      $('hud-draft-indicator')?.classList.toggle('active',!!p.drafting);
-      $('time-value').textContent=formatTime(game.elapsed);
-      $('speed-value').textContent=kmh;
-      const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));
-      const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
-      $('gear-value').textContent=gear;
-      $('rpm-fill').style.width=(12+rpmRatio*88)+'%';
-      updateRaceTelemetry(kmh,gear,rpmRatio,p.tireTemp,p.tireWear);
-      $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
-    }
-    drawTrackMiniMap();
-    return;
+  if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
+  const viewMode=$('camera-mode').value;
+  window.GT500Race3D.render(game,peerStates,viewMode);
+  const p=game.player;
+  drawCockpitOverlay(false,p);
+  const hudNow=performance.now();
+  if(hudNow-lastRaceHudUpdate>=50){
+    lastRaceHudUpdate=hudNow;
+    const kmh=Math.round(p.speed*3.6);
+    $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
+    updateRaceHud();
+    $('hud-draft-indicator')?.classList.toggle('active',!!p.drafting);
+    $('time-value').textContent=formatTime(game.elapsed);
+    $('speed-value').textContent=kmh;
+    const gear=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));
+    const rpmRatio=Math.max(0,Math.min(1,((kmh-(gear-1)*55)/55)));
+    $('gear-value').textContent=gear;
+    $('rpm-fill').style.width=(12+rpmRatio*88)+'%';
+    updateRaceTelemetry(kmh,gear,rpmRatio,p.tireTemp,p.tireWear);
+    $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
   }
-  drawCockpitOverlay(false);
-  const canvas=$('race-fallback-canvas')||$('race-canvas');
-  const ctx=canvas?.getContext('2d');
-  if(!ctx){console.error('2D fallback canvas is unavailable; skipping this frame.');return;}
-  ctx.clearRect(0,0,canvas.width,canvas.height);drawTrack(ctx,game.track,1200,720);
-  // Trackside barriers and pit/paddock marks.
-  ctx.save();ctx.globalAlpha=.35;ctx.fillStyle='#647b83';ctx.fillRect(40,30,150,22);ctx.fillRect(1000,610,145,24);ctx.restore();
-  const p=game.player;const showOverview=$('camera-mode').value==='overview';let ox=0,oy=0;if(!showOverview){ox=Math.max(-80,Math.min(80,600-p.x));oy=Math.max(-55,Math.min(55,360-p.y));}
-  ctx.save();ctx.translate(ox,oy);
-  for(const a of game.ai){const pos=sampleAt(game.track,a.progress);const nx=-Math.sin(pos.angle)*a.lane,ny=Math.cos(pos.angle)*a.lane;drawCar(ctx,pos.x+nx,pos.y+ny,pos.angle,a.car,a.car.no);}
-  for(const peer of peerStates.values()){const age=performance.now()-peer.received;if(age>5000)continue;const pc=cars.find(c=>c.id===peer.carId)||cars[0];drawCar(ctx,peer.x,peer.y,peer.angle,pc,'P');}
-  drawCar(ctx,p.x,p.y,p.angle,p.car,p.car.no);
-  ctx.restore();
-  // Small track minimap indicator.
-  const pos=sampleAt(game.track,p.progress);ctx.save();ctx.fillStyle='#14202b';ctx.fillRect(14,14,190,115);ctx.globalAlpha=.8;ctx.translate(20,20);ctx.scale(.14,.14);const miniPts=game.track.points.map(([x,y])=>[x*1200,y*720]);ctx.beginPath();miniPts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle='#899a8d';ctx.lineWidth=24;ctx.stroke();ctx.fillStyle='#ff514d';ctx.beginPath();ctx.arc(pos.x,pos.y,17,0,Math.PI*2);ctx.fill();ctx.restore();
-  const kmh=Math.round(p.speed*1.2);$('lap-value').textContent=`${Math.min(p.lap,game.laps)} / ${game.laps}`;updateRaceHud();$('time-value').textContent=formatTime(game.elapsed);$('speed-value').textContent=kmh;$('gear-value').textContent=Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1));$('rpm-fill').style.width=`${(12+(kmh%55)/55*88)}%`;updateRaceTelemetry(kmh,Math.max(1,Math.min(6,Math.floor(Math.max(0,kmh)/55)+1)),(kmh%55)/55,p.tireTemp,p.tireWear);drawTrackMiniMap();
+  drawTrackMiniMap();
 }
 let lastBroadcast=0;
 let adaptiveRenderScale=1;

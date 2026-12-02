@@ -663,7 +663,8 @@ function updatePlayer(dt){
     p.renderPrevX=p.x;p.renderPrevZ=p.z;
     p.renderPrevYaw=Number.isFinite(p.headingWorld)?p.headingWorld:0;
     p.renderPrevProgress=Number.isFinite(p.progress)?p.progress:0;
-    p.renderPrevRoadY=Number.isFinite(p.roadY)?p.roadY:0;
+    p.renderPrevRoadYValid=Number.isFinite(p.roadY);
+    p.renderPrevRoadY=p.renderPrevRoadYValid?p.roadY:0;
     p.collisionFxCooldown=Math.max(0,(Number(p.collisionFxCooldown)||0)-dt);
     p.collisionPulse=Math.max(0,(Number(p.collisionPulse)||0)-dt*3.8);
     const steer=(inp.left?1:0)-(inp.right?1:0);

@@ -4089,17 +4089,16 @@
     const playerPrevProgress=Number.isFinite(livePlayer.renderPrevProgress)?livePlayer.renderPrevProgress:livePlayer.progress;
     const playerPrevRoadY=livePlayer.renderPrevRoadYValid&&Number.isFinite(livePlayer.renderPrevRoadY)
       ?livePlayer.renderPrevRoadY:livePlayer.roadY;
-    const p={
-      ...livePlayer,
-      x:mix(playerPrevX,livePlayer.x,renderAlpha),
-      z:mix(playerPrevZ,livePlayer.z,renderAlpha),
-      progress:mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha),
-      headingWorld:mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha),
-      roadY:Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
-        ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha):livePlayer.roadY
-    };
-    const here=sampleAt(p.progress),playerY=Number.isFinite(p.roadY)?p.roadY:here.pos[1],aspect=canvas.width/Math.max(1,canvas.height);
-    const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
+    const p=livePlayer;
+    const playerX=mix(playerPrevX,livePlayer.x,renderAlpha);
+    const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
+    const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
+    const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
+    const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
+      ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
+      :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:0);
+    const here=sampleAt(playerProgress),aspect=canvas.width/Math.max(1,canvas.height);
+    const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
     let fov=68;
@@ -4108,7 +4107,7 @@
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
     } else {
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
-      const px=Number.isFinite(p.x)?p.x:here.pos[0],pz=Number.isFinite(p.z)?p.z:here.pos[2];
+      const px=Number.isFinite(playerX)?playerX:here.pos[0],pz=Number.isFinite(playerZ)?playerZ:here.pos[2];
       if(cameraMode==='driver'){
         // Fixed eye point just behind the steering wheel; no seat geometry is drawn
         // in the forward-facing cockpit view, preventing the seat from entering the image.
@@ -4293,16 +4292,16 @@
       const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
       const visualSteerScale=.52*(1-.78*speedRatio);
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
-      if(Number.isFinite(p.x)&&Number.isFinite(p.z))drawVehicleWorld(p.car,p.x,roadY,p.z,playerYaw,0,spin,steer);
-      else drawVehicle(p.car,p.progress,p.lane||0,0,p.heading||0,spin,steer);
-      if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(p.x)?p.x:here.pos[0],roadY,Number.isFinite(p.z)?p.z:here.pos[2],playerYaw);
+      if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
+      else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
+      if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
     }
     else if(p.car){
       // Render the actual cockpit in driver view. The bucket seat/headrest were removed
       // from getCockpitBuffer, but dashboard, A-pillars and controls must remain visible.
       // Anchor every cockpit part to the *smoothed camera*, not the unsmoothed car body.
       // At high speed the camera's follow filter trails the chassis by a larger world-space
-      // distance; using p.x/p.z here made the dash, pillars and wheel slide relative to the view.
+      // distance; using playerX/playerZ here made the dash, pillars and wheel slide relative to the view.
       // Reconstruct the chassis origin from the camera eye using the same local eye offset
       // (-0.15 m longitudinal, +1.62 m vertical) used when the driver camera is created.
       const driverYaw=Math.atan2(camForwardX,camForwardZ);
@@ -4319,7 +4318,7 @@
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
-    updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta);
+    updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
   }
   function buildShowroomStage(){

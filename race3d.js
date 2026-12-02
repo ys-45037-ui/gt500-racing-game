@@ -1276,6 +1276,7 @@
   const steeringWheelBuffers=new Map();
   const brakeLightBuffers=new Map();
   const headlightGlowBuffers=new Map();
+  const brakeCaliperBuffers=new Map();
   const wheelBuffers=new Map();
   const wheelSpinPhases=new Map();
   const IDENTITY_MATRIX=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -1521,6 +1522,40 @@
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.useProgram(program);
+  }
+  function getBrakeCaliperBuffer(car){
+    const color=String(car?.brakeCaliperColor||'#bd303b').toLowerCase();
+    if(brakeCaliperBuffers.has(color))return brakeCaliperBuffers.get(color);
+    const data=[];
+    // Fixed calipers sit over the stationary rotor; unlike the wheel mesh they do not spin.
+    for(const wheelZ of [-1.40,1.38]){
+      const radius=wheelZ>0?.340:.355;
+      for(const wheelX of [-.99,.99])for(const side of [-1,1]){
+        const x=wheelX+side*.158;
+        boxData(data,[x,radius+.135,wheelZ+.105],[.115,.205,.185],color);
+        boxData(data,[x,radius+.222,wheelZ+.105],[.122,.045,.195],'#20282d');
+        boxData(data,[x,radius+.135,wheelZ+.202],[.080,.105,.018],'#d0d5d4');
+        // Small bleed nipple and two bridge bolts add recognisable brake hardware.
+        cylinderX(data,x,radius+.205,wheelZ+.18,.018,.13,'#aeb8bc');
+        for(const dz of [-.045,.045]){
+          cylinderX(data,x+side*.065,radius+.135,wheelZ+.105+dz,.012,.025,'#d5dcde');
+        }
+      }
+    }
+    const buffer=gl.createBuffer();
+    if(!buffer)return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    const result={buffer,count:data.length/10};
+    brakeCaliperBuffers.set(color,result);
+    return result;
+  }
+  function drawBrakeCalipers(car,position,yaw){
+    const mesh=getBrakeCaliperBuffer(car);
+    if(!mesh)return;
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function getBrakeLightBuffer(car){
     const maker=String(car?.manufacturer||'').toLowerCase();
@@ -3575,6 +3610,7 @@
     drawCarLiveryDecals(car,[x,baseY,z],yaw);
     drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer);
+    drawBrakeCalipers(car,[x,baseY,z],yaw);
     drawHeadlightGlow(car,[x,baseY,z],yaw);
   }
 
@@ -3784,6 +3820,7 @@
     drawCarLiveryDecals(car,p,yaw);
     drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer);
+    drawBrakeCalipers(car,p,yaw);
     drawHeadlightGlow(car,p,yaw);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null){
@@ -4257,6 +4294,7 @@
       drawCarLiveryDecals(car,[0,baseY,0],yaw);
       drawSupraInteriorAndGlass(mesh,[0,baseY,0],yaw);
       drawVehicleWheels(car,0,baseY,0,yaw,0,0);
+      drawBrakeCalipers(car,[0,baseY,0],yaw);
       drawHeadlightGlow(car,[0,baseY,0],yaw);
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);

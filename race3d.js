@@ -1561,7 +1561,7 @@
       pushQuad(d,oa,ob,ib,ia,carbon);
       pushQuad(d,obb,oab,iab,ibb,dark);
       pushQuad(d,oa,oab,obb,ob,dark);
-      pushQuad(d,iab,ia,ib,ibb,soft);
+      pushQuad(d,iab,ia,ib,ibb,'#303a42');
     }
     // Flat-bottom hub, broad three-spoke structure and an engraved centre cap.
     boxData(d,[0,-.142,0],[.078,.245,.075],dark);

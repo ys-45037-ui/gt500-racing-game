@@ -2239,8 +2239,8 @@
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isArta ? [
       // ARTA #8: slightly broader wheel shoulders, squarer front and fuller rear haunches.
-      {z:2.46,w:1.72,tw:.91,bottom:.14,shoulder:.66,top:.82},
-      {z:2.08,w:1.82,tw:1.14,bottom:.14,shoulder:.76,top:.94},
+      {z:2.46,w:1.72,tw:1.34,bottom:.14,shoulder:.66,top:.82},
+      {z:2.08,w:1.82,tw:1.42,bottom:.14,shoulder:.76,top:.94},
       {z:1.35,w:2.02,tw:1.38,bottom:.14,shoulder:.87,top:1.07},
       {z:.55,w:2.10,tw:1.49,bottom:.14,shoulder:.90,top:1.10},
       {z:-.72,w:2.13,tw:1.50,bottom:.14,shoulder:.90,top:1.10},
@@ -2248,8 +2248,8 @@
       {z:-2.12,w:1.86,tw:1.22,bottom:.16,shoulder:.78,top:.98},
       {z:-2.42,w:1.42,tw:.90,bottom:.16,shoulder:.65,top:.85}
     ] : isHonda ? [
-      {z:2.46,w:1.78,tw:.93,bottom:.14,shoulder:.68,top:.83},
-      {z:2.08,w:1.84,tw:1.16,bottom:.14,shoulder:.77,top:.94},
+      {z:2.46,w:1.78,tw:1.34,bottom:.14,shoulder:.68,top:.83},
+      {z:2.08,w:1.84,tw:1.42,bottom:.14,shoulder:.77,top:.94},
       {z:1.35,w:1.96,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
       {z:.55,w:2.04,tw:1.43,bottom:.14,shoulder:.88,top:1.08},
       {z:-.72,w:2.08,tw:1.46,bottom:.14,shoulder:.88,top:1.08},
@@ -2257,8 +2257,8 @@
       {z:-2.12,w:1.82,tw:1.18,bottom:.16,shoulder:.76,top:.96},
       {z:-2.42,w:1.40,tw:.88,bottom:.16,shoulder:.64,top:.84}
     ] : isNissan ? [
-      {z:2.50,w:1.70,tw:.91,bottom:.14,shoulder:.66,top:.79},
-      {z:2.08,w:1.78,tw:1.11,bottom:.14,shoulder:.75,top:.93},
+      {z:2.50,w:1.70,tw:1.34,bottom:.14,shoulder:.66,top:.79},
+      {z:2.08,w:1.78,tw:1.42,bottom:.14,shoulder:.75,top:.93},
       {z:1.38,w:1.91,tw:1.27,bottom:.14,shoulder:.80,top:1.00},
       {z:.48,w:2.00,tw:1.39,bottom:.14,shoulder:.84,top:1.04},
       {z:-.88,w:2.04,tw:1.43,bottom:.14,shoulder:.85,top:1.05},
@@ -2872,51 +2872,69 @@
     // Distinctive, forward-facing GT500 nose assembly. The former lamps and intake
     // sat behind the body cap; these pieces sit beyond the nose for clear front views.
     const noseFace=frontZ+.025;
-    boxData(data,[0,.505,noseFace],[1.58,.31,.12],decalDark);
-    boxData(data,[0,.335,noseFace+.035],[1.82,.115,.14],'#080d12');
-    boxData(data,[0,.245,noseFace+.07],[2.30,.055,.24],decalDark);
-    boxData(data,[0,.205,noseFace+.145],[2.42,.032,.16],car.accent);
-    for(const side of [-1,1]){
-      boxData(data,[side*.82,.49,noseFace+.06],[.29,.31,.13],'#080d12');
-      boxData(data,[side*1.04,.37,noseFace+.08],[.075,.25,.17],decalDark);
-      boxData(data,[side*1.12,.22,noseFace+.13],[.055,.22,.25],car.accent);
-      for(let vane=0;vane<3;vane++){
-        boxData(data,[side*(.73+vane*.085),.49,noseFace+.14],[.018,.16,.018],tertiary);
-      }
-      if(isNissan){
-        // Z: round outer lamps and a sharply pointed V-motion grille.
-        boxData(data,[side*.72,.70,noseFace-.005],[.40,.17,.10],'#0b1218');
-        cylinderZ(data,side*.73,.705,noseFace+.075,.104,.065,'#8edbe5');
-        cylinderZ(data,side*.73,.705,noseFace+.115,.052,.025,'#f5fdff');
-        cylinderZ(data,side*.54,.66,noseFace+.12,.035,.025,'#f7fbf4');
-      }else if(isHonda){
-        // Civic: long, flat LED bars and a very wide horizontal intake.
-        boxData(data,[side*.70,.695,noseFace],[.57,.105,.10],'#0c1218');
-        pushQuad(data,[side*.43,.67,noseFace+.07],[side*.99,.65,noseFace+.07],
-          [side*.91,.725,noseFace+.07],[side*.48,.735,noseFace+.07],parseHex('#dcebf0'));
-        for(let led=0;led<6;led++)boxData(data,[side*(.52+led*.078),.69,noseFace+.09],[.026,.025,.02],'#f7ffff');
-      }else{
-        // GR Supra: narrow swept headlamps with segmented projector strips.
-        boxData(data,[side*.70,.70,noseFace],[.55,.13,.10],'#0b1218');
-        pushQuad(data,[side*.43,.66,noseFace+.07],[side*.99,.665,noseFace+.07],
-          [side*.91,.735,noseFace+.07],[side*.51,.755,noseFace+.07],parseHex('#e8f2f4'));
-        for(let led=0;led<4;led++)boxData(data,[side*(.55+led*.09),.705,noseFace+.095],[.035,.022,.02],'#ffffff');
-      }
-      pushTriangle(data,[side*.74,.40,noseFace+.08],[side*1.17,.34,noseFace+.12],
-        [side*1.12,.50,noseFace+.11],car.accent);
-    }
     if(isNissan){
-      pushQuad(data,[-.56,.61,noseFace+.09],[0,.74,noseFace+.09],
-        [.56,.61,noseFace+.09],[.43,.39,noseFace+.09],parseHex('#05090d'));
-      pushQuad(data,[-.60,.62,noseFace+.105],[0,.69,noseFace+.105],
-        [.60,.62,noseFace+.105],[.48,.57,noseFace+.105],secondary);
-    }else if(isHonda){
-      boxData(data,[0,.535,noseFace+.11],[1.42,.24,.08],'#05090d');
-      for(let slat=0;slat<8;slat++)boxData(data,[-.55+slat*.157,.535,noseFace+.16],[.018,.17,.025],'#77858b');
+      // 2025 Nissan Z NISMO GT500: wide V-motion mouth, paired projector lamps,
+      // recessed outer brake ducts and a low flat splitter, matched to the official head-on view.
+      const faceZ=noseFace+.035;
+      // Large central cooling aperture: wide at the top and slightly tucked at the chin.
+      pushQuad(data,[-.73,.585,faceZ],[.73,.585,faceZ],
+        [.655,.275,faceZ],[-.655,.275,faceZ],parseHex('#05090d'));
+      // Subtle outer V surround rather than a second overlapping bumper plate.
+      pushQuad(data,[-.77,.605,faceZ-.012],[-.68,.585,faceZ+.008],
+        [-.54,.315,faceZ+.008],[-.61,.305,faceZ-.012],parseHex('#303a42'));
+      pushQuad(data,[.77,.605,faceZ-.012],[.68,.585,faceZ+.008],
+        [.54,.315,faceZ+.008],[.61,.305,faceZ-.012],parseHex('#303a42'));
+      // Six narrow vertical grille blades and a clear central tow-point opening.
+      for(let vane=0;vane<6;vane++){
+        const x=-.49+vane*.196;
+        boxData(data,[x,.425,faceZ+.025],[.018,.245,.018],'#53616a');
+      }
+      boxData(data,[0,.395,faceZ+.043],[.038,.205,.025],'#10171d');
+      // Sculpted upper bumper lip and a small Nissan roundel above the mouth.
+      pushQuad(data,[-.56,.615,faceZ+.025],[.56,.615,faceZ+.025],
+        [.48,.572,faceZ+.025],[-.48,.572,faceZ+.025],parseHex('#151d24'));
+      cylinderZ(data,0,.635,faceZ+.055,.064,.026,'#c4cdd0');
+      cylinderZ(data,0,.635,faceZ+.074,.045,.018,'#18212a');
+      boxData(data,[0,.635,faceZ+.086],[.060,.010,.012],'#d9e1e3');
+      for(const side of [-1,1]){
+        // Long teardrop headlamp housing with two bright round projector elements.
+        pushQuad(data,[side*.48,.625,faceZ+.012],[side*.91,.635,faceZ+.012],
+          [side*.86,.735,faceZ+.012],[side*.57,.755,faceZ+.012],parseHex('#0a1118'));
+        pushQuad(data,[side*.54,.658,faceZ+.035],[side*.855,.665,faceZ+.035],
+          [side*.815,.716,faceZ+.035],[side*.59,.728,faceZ+.035],parseHex('#263944'));
+        for(const projector of [0,1]){
+          const x=side*(.665+projector*.115),y=.685+projector*.012;
+          cylinderZ(data,x,y,faceZ+.066,.058,.026,'#d8edf2');
+          cylinderZ(data,x,y,faceZ+.084,.031,.015,'#ffffff');
+        }
+        // Amber outer marker and lower vertical air curtain at the fender edge.
+        boxData(data,[side*.915,.625,faceZ+.040],[.028,.060,.018],'#e1a64b');
+        pushQuad(data,[side*.79,.55,faceZ+.015],[side*.96,.53,faceZ+.015],
+          [side*.91,.305,faceZ+.015],[side*.78,.315,faceZ+.015],parseHex('#090f14'));
+        for(let vane=0;vane<3;vane++){
+          boxData(data,[side*(.82+vane*.045),.405,faceZ+.035],[.014,.15,.018],'#697981');
+        }
+        // One integrated outer canard per side, not stacked floating blades.
+        pushQuad(data,[side*.84,.30,faceZ+.04],[side*1.13,.245,faceZ+.10],
+          [side*1.09,.305,faceZ+.10],[side*.91,.355,faceZ+.04],accent);
+      }
+      // A narrow lower beam ties the grille, ducts and splitter together.
+      boxData(data,[0,.245,faceZ+.025],[1.72,.045,.10],'#111820');
+      boxData(data,[0,.175,faceZ+.075],[2.18,.042,.13],'#070c11');
     }else{
-      pushQuad(data,[-.64,.58,noseFace+.09],[.64,.58,noseFace+.09],
-        [.48,.39,noseFace+.09],[-.48,.39,noseFace+.09],parseHex('#05090d'));
-      for(let slat=0;slat<7;slat++)boxData(data,[-.48+slat*.16,.49,noseFace+.15],[.018,.16,.02],'#748188');
+      // Fallback GT nose used only by any non-atlas Toyota entries.
+      const faceZ=noseFace+.035;
+      pushQuad(data,[-.66,.575,faceZ],[.66,.575,faceZ],
+        [.53,.315,faceZ],[-.53,.315,faceZ],parseHex('#080e13'));
+      for(let slat=0;slat<6;slat++)
+        boxData(data,[-.43+slat*.172,.445,faceZ+.02],[.016,.19,.015],'#718087');
+      for(const side of [-1,1]){
+        pushQuad(data,[side*.45,.655,faceZ+.012],[side*.91,.65,faceZ+.012],
+          [side*.86,.73,faceZ+.012],[side*.53,.75,faceZ+.012],parseHex('#0d141b'));
+        for(let led=0;led<4;led++){
+          boxData(data,[side*(.57+led*.075),.70,faceZ+.04],[.028,.016,.018],'#f7ffff');
+        }
+      }
     }
     // No raised manufacturer logo plate on the nose; keep the front fascia clean.
     // Separate rear fascia, tail lamps and diffuser, beyond the rear body cap.

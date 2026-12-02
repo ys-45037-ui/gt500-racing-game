@@ -1453,7 +1453,7 @@
     return normalized;
   }
   function getCockpitBuffer(car){
-    const key='gt500-driver-cockpit-v2|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
+    const key='gt500-driver-cockpit-v3-wide-screen|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
     if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
     const d=[],dark='#10171e',carbon='#202b34',soft='#303a42',screen='#050b10';
     const metal='#aebbc1',accent=car.accent||'#d6dce0';
@@ -1523,13 +1523,13 @@
       beam([side*.84,.72,-.62],[side*.84,.91,.78],.075,.075,dark);
     }
     // Real windscreen opening: visible upper header and swept A-pillars, with no opaque glass plane.
-    beam([-1.02,.94,1.18],[-.78,1.80,.91],.092,.085,carbon);
-    beam([1.02,.94,1.18],[.78,1.80,.91],.092,.085,carbon);
-    boxData(d,[0,1.815,.91],[1.66,.105,.115],dark);
-    boxData(d,[0,1.755,.925],[1.60,.018,.018],accent);
+    beam([-1.16,.94,1.18],[-.91,1.80,.91],.092,.085,carbon);
+    beam([1.16,.94,1.18],[.91,1.80,.91],.092,.085,carbon);
+    boxData(d,[0,1.815,.91],[1.88,.105,.115],dark);
+    boxData(d,[0,1.755,.925],[1.82,.018,.018],accent);
     // Roof-side rails and rear roll-cage crossbar close the cabin without blocking the view.
     for(const side of [-1,1]){
-      beam([side*.72,1.80,.91],[side*.79,1.47,-.66],.065,.065,metal);
+      beam([side*.84,1.80,.91],[side*.88,1.47,-.66],.065,.065,metal);
       beam([side*.79,1.47,-.66],[side*.79,1.30,-.86],.07,.07,carbon);
     }
     beam([-.79,1.30,-.79],[.79,1.30,-.79],.065,.065,metal);

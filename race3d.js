@@ -66,7 +66,7 @@
     precision mediump float;
     uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
-    uniform vec4 uGlbBaseColor; uniform float uGlbPaint; uniform float uGlbWheelMask;
+    uniform vec4 uGlbBaseColor; uniform float uGlbPaint; uniform float uGlbWheelMask; uniform float uGlbHighDetail;
     uniform sampler2D uVehicleLivery; uniform float uVehicleLiveryEnabled; uniform float uVehicleLiveryType;
     uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
     uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
@@ -218,6 +218,22 @@
         decalWeight*=1.0-taillampSurface*0.96;
         vec4 decal=texture2D(uVehicleLivery,decalUv);
         paintColor.rgb=mix(paintColor.rgb,decal.rgb,decal.a*decalWeight*0.96);
+      }
+      // Distant cars keep their imported mesh and team artwork but skip costly micro-surface PBR.
+      if(uGlbHighDetail<0.5){
+        vec3 distantNormal=normalize(vNormal),distantLight=normalize(uLightDirection);
+        vec3 distantView=normalize(-vViewPosition);
+        float distantDiffuse=max(dot(distantNormal,distantLight),0.0);
+        float distantHemi=clamp(distantNormal.y*.5+.5,0.0,1.0);
+        vec3 distantColor=srgbToLinear(paintColor.rgb)*(.60+.20*distantHemi+.34*distantDiffuse);
+        float distantSpec=pow(max(dot(reflect(-distantLight,distantNormal),distantView),0.0),18.0);
+        distantColor+=vec3(.09,.105,.12)*distantSpec;
+        float distantFog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
+        distantColor=mix(distantColor,srgbToLinear(uFogColor),distantFog);
+        distantColor=acesToneMap(distantColor);
+        distantColor=pow(distantColor,vec3(1.0/2.2));
+        gl_FragColor=vec4(distantColor,paintColor.a);
+        return;
       }
       vec3 n=normalize(vNormal), l=normalize(uLightDirection), v=normalize(-vViewPosition);
       float ndl=max(dot(n,l),0.0), ndv=max(dot(n,v),0.001);
@@ -555,14 +571,16 @@
       light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
       fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
       glbBaseColor:gl.getUniformLocation(program,'uGlbBaseColor'),glbPaint:gl.getUniformLocation(program,'uGlbPaint'),
-      glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),vehicleLivery:gl.getUniformLocation(program,'uVehicleLivery'),
+      glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),glbHighDetail:gl.getUniformLocation(program,'uGlbHighDetail'),
+      vehicleLivery:gl.getUniformLocation(program,'uVehicleLivery'),
       vehicleLiveryEnabled:gl.getUniformLocation(program,'uVehicleLiveryEnabled'),vehicleLiveryType:gl.getUniformLocation(program,'uVehicleLiveryType'),
       vehicleSideLowerRect:gl.getUniformLocation(program,'uVehicleSideLowerRect'),vehicleSideUpperRect:gl.getUniformLocation(program,'uVehicleSideUpperRect'),
       vehicleHoodRect:gl.getUniformLocation(program,'uVehicleHoodRect'),vehicleRoofRect:gl.getUniformLocation(program,'uVehicleRoofRect'),
       vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect'),vehicleFrontRect:gl.getUniformLocation(program,'uVehicleFrontRect'),
       vehicleRearRect:gl.getUniformLocation(program,'uVehicleRearRect')
     };
-    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.glbHighDetail,1);
+    gl.uniform1f(loc.vehicleLiveryEnabled,0);
     restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
     courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
@@ -2754,13 +2772,14 @@
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
   }
-  function drawImportedVehicleBody(mesh,car,position,yaw){
+  function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
     gl.useProgram(program);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
     gl.uniform4fv(loc.glbBaseColor,parseHex(importedBodyColor(car)));
     gl.uniform1f(loc.glbPaint,1);
+    gl.uniform1f(loc.glbHighDetail,highDetail?1:0);
     gl.uniform1f(loc.glbWheelMask,1);
     const texture=ensureLiveryTexture(car),livery=importedLiveryConfig(car);
     gl.uniform1f(loc.vehicleLiveryEnabled,texture?1:0);
@@ -2776,6 +2795,7 @@
     gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_INT,0);
     gl.uniform1f(loc.glbWheelMask,0);
     gl.uniform1f(loc.glbPaint,0);
+    gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
   }
   function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
@@ -4552,7 +4572,7 @@
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const imported=getImportedVehicleMesh(car);
     if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawImportedVehicleBody(imported,car,[x,baseY,z],yaw);
+    drawImportedVehicleBody(imported,car,[x,baseY,z],yaw,detailed);
     // The chassis shell is 100% the supplied GLB. Only independently animated tyre
     // assemblies are generated by the renderer.
     drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
@@ -4770,7 +4790,7 @@
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const imported=getImportedVehicleMesh(car);
     if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawImportedVehicleBody(imported,car,p,yaw);
+    drawImportedVehicleBody(imported,car,p,yaw,detail);
     drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
@@ -5204,8 +5224,9 @@
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);
-    const fogColor=currentCourse.id==='motegi'?[.68,.78,.72]:currentCourse.id==='fuji'?[.72,.81,.89]:[.73,.81,.86];
-    gl.uniform3f(loc.fog,fogColor[0],fogColor[1],fogColor[2]);
+    if(currentCourse.id==='motegi')gl.uniform3f(loc.fog,.68,.78,.72);
+    else if(currentCourse.id==='fuji')gl.uniform3f(loc.fog,.72,.81,.89);
+    else gl.uniform3f(loc.fog,.73,.81,.86);
     gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;

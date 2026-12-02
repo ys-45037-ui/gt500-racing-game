@@ -645,7 +645,7 @@ function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touch
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
 function resolvePlayerCarContacts(player,dt){
-  if(!game?.is3d||!player||!Array.isArray(game.ai)||!game.ai.length)return;
+  if(!game?.is3d||!player||!Array.isArray(game.ai))return;
   const halfLength=2.34,halfWidth=1.18;
   const py=Number.isFinite(player.roadY)?player.roadY:0;
   const ph=Number.isFinite(player.headingWorld)?player.headingWorld:0;

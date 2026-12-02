@@ -1016,11 +1016,12 @@
           // Fine transverse ribs break up the perfectly smooth kerb top.
           if(i%2===0){
             const t=.5,along=len*.026,centerX=a[0]+dx*t,centerZ=a[2]+dz*t;
-            const centerY=a[1]+(b[1]-a[1])*t+lift+.094;
-            const p0=[centerX-rx*(half+.66)*side-(dx/len*along),centerY,centerZ-rz*(half+.66)*side];
-            const p1=[centerX-rx*(half-.18)*side-(dx/len*along),centerY,centerZ-rz*(half-.18)*side];
-            const p2=[centerX+rx*(half-.18)*side+(dx/len*along),centerY,centerZ+rz*(half-.18)*side];
-            const p3=[centerX+rx*(half+.66)*side+(dx/len*along),centerY,centerZ+rz*(half+.66)*side];
+            const baseY=a[1]+(b[1]-a[1])*t+lift+.094;
+            const outer=side*(half+.66),inner=side*(half-.18),bank=(bankA+bankB)*.5;
+            const p0=[centerX+rx*outer-dx/len*along,baseY+bank*outer,centerZ+rz*outer-dz/len*along];
+            const p1=[centerX+rx*inner-dx/len*along,baseY+bank*inner,centerZ+rz*inner-dz/len*along];
+            const p2=[centerX+rx*inner+dx/len*along,baseY+bank*inner,centerZ+rz*inner+dz/len*along];
+            const p3=[centerX+rx*outer+dx/len*along,baseY+bank*outer,centerZ+rz*outer+dz/len*along];
             pushQuad(data,p0,p1,p2,p3,kerbRib);
           }
         }
@@ -1251,8 +1252,28 @@
         orientedBox(data,q,[.7,10,.7],p.forward,'#64747c');
       }
       const roof=[base[0]+p.right[0]*side*6,p.y+10,base[2]+p.right[1]*side*6];
-      orientedBox(data,roof,[30*scale, .8, 98*scale],p.forward,'#454f55');
-      orientedBox(data,[roof[0],roof[1]+.5,roof[2]],[30*scale,.22,98*scale],p.forward,'#adb5b4');
+      orientedBox(data,roof,[30*scale,.8,98*scale],p.forward,'#454f55');
+      orientedBox(data,[roof[0],roof[1]-.43,roof[2]],[29.2*scale,.12,97.2*scale],p.forward,'#303b41');
+      orientedBox(data,[roof[0],roof[1]+.5,roof[2]],[30.8*scale,.22,98.8*scale],p.forward,'#adb5b4');
+      // Exposed roof trusses, front columns and underside beams add real grandstand depth.
+      for(const along of [-.40,-.20,0,.20,.40]){
+        const beam=[base[0]+p.forward[0]*98*scale*along+p.right[0]*side*6,
+          roof[1]-.53,
+          base[2]+p.forward[1]*98*scale*along+p.right[1]*side*6];
+        orientedBox(data,beam,[29.2*scale,.20,.52],p.forward,'#6d7a80');
+      }
+      const supportBottom=p.y+2.9,supportTop=roof[1]-.55,supportHeight=Math.max(1.2,supportTop-supportBottom);
+      for(const along of [-.40,-.13,.13,.40])for(const outer of [-1,1]){
+        const support=[base[0]+p.forward[0]*98*scale*along+p.right[0]*outer*15.8*scale,
+          supportBottom+supportHeight*.5,
+          base[2]+p.forward[1]*98*scale*along+p.right[1]*outer*15.8*scale];
+        orientedBox(data,support,[.52,supportHeight,.62],p.forward,'#66747a');
+        orientedBox(data,[support[0],supportBottom+.26,support[2]],[.9,.26,1.0],p.forward,'#89969a');
+      }
+      const fascia=[base[0]-p.right[0]*side*15.7*scale,p.y+5.2,
+        base[2]-p.right[1]*side*15.7*scale];
+      orientedBox(data,fascia,[1.0,.86,91*scale],p.forward,'#263a44');
+      orientedBox(data,[fascia[0],fascia[1]+.47,fascia[2]],[1.1,.12,92*scale],p.forward,'#b7c0bd');
       sign(distance-22,side,12,3.4,'SUZUKA','#182a34','#f1f0e8');
     };
     // Main straight: pit complex, grandstand, control tower and timing/leader boards.
@@ -1498,9 +1519,32 @@
           spectatorFigure(data,seatPos,forward,right,side,seat+row*seatCount+Math.floor(d*3));
         }
       }
-      const roofCenter=[c[0]+right[0]*side*5,p.y+(isMotegi?5.6:7.3),c[2]+right[1]*side*5];
+      const roofHeight=isMotegi?5.6:7.3;
+      const roofCenter=[c[0]+right[0]*side*5,p.y+roofHeight,c[2]+right[1]*side*5];
       orientedBox(data,roofCenter,[standWidth+4,.55,standLength+4],forward,'#414e55');
+      orientedBox(data,[roofCenter[0],roofCenter[1]-.31,roofCenter[2]],[standWidth+3.4,.12,standLength+3.4],forward,'#303c42');
       orientedBox(data,[roofCenter[0],roofCenter[1]+.31,roofCenter[2]],[standWidth+4.6,.12,standLength+4.6],forward,'#aeb7b3');
+      // Steel roof purlins and cross-bracing give the canopy a visible structural depth.
+      for(const along of [-.42,-.14,.14,.42]){
+        const beam=[c[0]+forward[0]*standLength*along+right[0]*side*5,
+          roofCenter[1]-.52,
+          c[2]+forward[1]*standLength*along+right[1]*side*5];
+        orientedBox(data,beam,[standWidth+3.2,.22,.46],forward,'#718087');
+      }
+      const supportBottom=p.y+2.75,supportTop=roofCenter[1]-.42,supportHeight=Math.max(1.2,supportTop-supportBottom);
+      for(const along of [-.41,-.14,.14,.41])for(const outerSide of [-1,1]){
+        const support=[c[0]+forward[0]*standLength*along+right[0]*outerSide*(standWidth*.5+1.3),
+          supportBottom+supportHeight*.5,
+          c[2]+forward[1]*standLength*along+right[1]*outerSide*(standWidth*.5+1.3)];
+        orientedBox(data,support,[.48,supportHeight,.58],forward,'#66747a');
+        orientedBox(data,[support[0],supportBottom+.28,support[2]],[.86,.28,.92],forward,'#879397');
+      }
+      // Track-facing fascia and a narrow roof-edge cap make the stand read as a real venue.
+      const fascia=[c[0]-right[0]*side*(standWidth*.5+1.9),p.y+4.7,
+        c[2]-right[1]*side*(standWidth*.5+1.9)];
+      orientedBox(data,fascia,[1.05,.92,standLength*.92],forward,'#273b45');
+      const fasciaLip=[fascia[0],fascia[1]+.49,fascia[2]];
+      orientedBox(data,fasciaLip,[1.15,.12,standLength*.94],forward,'#b7c0bd');
       if(isMotegi){
         for(const along of [-.44,.44])for(const lateral of [-.43,.43]){
           const q=[c[0]+forward[0]*standLength*along+right[0]*standWidth*lateral,
@@ -1573,7 +1617,15 @@
           planeRect(data,reflection,pit.forward,baySpan*.34,.12,'#93acb4',1);
           planeRect(data,[center[0],y-.73,center[2]],pit.forward,baySpan*.82,.09,'#8b999c',1);
         }
+        // Narrow aluminium mullions and balcony lips stop the windows reading as flat decals.
+        for(let bay=0;bay<=bays;bay++){
+          const along=(bay-bays*.5)*baySpan;
+          const mullion=[face[0]+pit.forward[0]*along,y,face[2]+pit.forward[1]*along];
+          planeRect(data,mullion,pit.forward,.105,1.48,'#aab5b6',1);
+        }
         planeRect(data,[face[0],y-1.0,face[2]],pit.forward,length,.10,'#d2d7d4',1);
+        const balcony=[face[0]-pit.right[0]*.17,y-.80,face[2]-pit.right[1]*.17];
+        orientedBox(data,balcony,[.16,.13,length+.8],pit.forward,'#6e7d82');
       }
       // Roof plant, ventilation housings and service walkways break up the long roof silhouette.
       for(let unit=0;unit<7;unit++){

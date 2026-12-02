@@ -1849,7 +1849,11 @@
         const z=2.43-4.86*u,p=profileAt(z);
         const y=.275+Math.max(.18,p.top-.015-.275)*v;
         return sampleShellSidePoint(bodyRings,side,z,y);
-      },(v,u)=>[sideUV[0]+(sideUV[2]-sideUV[0])*u,sideUV[1]+(sideUV[3]-sideUV[1])*v],
+      },(v,u)=>{
+        // Mirror the side artwork on the opposite flank so lettering is readable from both sides.
+        const panelU=side<0?1-u:u;
+        return [sideUV[0]+(sideUV[2]-sideUV[0])*panelU,sideUV[1]+(sideUV[3]-sideUV[1])*v];
+      },
       (v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
         const y=.275+Math.max(.18,p.top-.015-.275)*v;
@@ -1858,10 +1862,10 @@
     }
     // Hood and roof artwork follow the actual crown curvature of the body/canopy.
     emitGrid(17,49,(v,u)=>{
-      const p=sampleShellTopPoint(bodyRings,2.43-.633*v,.035+.93*u);p[1]+=.009;return p;
+      const p=sampleShellTopPoint(bodyRings,2.43-.633*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[hoodUV[0]+(hoodUV[2]-hoodUV[0])*u,hoodUV[1]+(hoodUV[3]-hoodUV[1])*v]);
     emitGrid(21,49,(v,u)=>{
-      const p=sampleShellTopPoint(canopyRings,.76-1.325*v,.035+.93*u);p[1]+=.009;return p;
+      const p=sampleShellTopPoint(canopyRings,.76-1.325*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
     // Front and rear fascia artwork remains a separate panel, fitted to each cap.
     const quad=(a,b,c,d,uv)=>{
@@ -3030,7 +3034,9 @@
         for(let row=0;row<rowCount;row++){
           const z=zStart+(zEnd-zStart)*row/(rowCount-1);
           for(let col=0;col<colCount;col++){
-            const across=.025+.95*col/(colCount-1);
+            // The shell sampler traverses its crown from vehicle-right to vehicle-left;
+            // invert that coordinate so artwork reads left-to-right on the physical panel.
+            const across=1-(.025+.95*col/(colCount-1));
             const point=sampleShellTopPoint(surfaceRings,z,across);
             // Follow the real crown of each panel; only a 12 mm safety lift remains.
             point[1]+=.012;

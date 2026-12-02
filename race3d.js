@@ -4225,9 +4225,14 @@
       if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,hereAI.yaw);
       const lookAI=sampleAt(a.progress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
-      const steer=Math.max(-.42,Math.min(.42,headingDelta*1.25));
+      // Turn the rendered body slightly into lateral lane motion instead of visually
+      // sliding sideways while the AI moves to an overtaking line.
+      const laneRate=Math.max(-8,Math.min(8,Number(a.laneVelocity)||0));
+      const laneHeading=Math.max(-.14,Math.min(.14,
+        Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
+      const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,a.progress,lane,0,0,spin,steer,hereAI);
+      drawVehicle(a.car,a.progress,lane,laneHeading,0,spin,steer,hereAI);
       if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,hereAI.yaw);
     }
     // Remote online players use normalized lap progress + lateral offset.

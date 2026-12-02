@@ -1304,11 +1304,11 @@
     }
   }
   function getWheelBuffer(car,front=false){
-    // 2025 GT500 regulation envelope: front max 336 mm / 685 mm, rear max 356 mm / 712 mm.
-    // These are regulatory maxima, used here as the rendered tyre envelope.
+    // 2025 GT500 nominal slick sizes: front 300/680 R18, rear 330/710 R18.
+    // Keep the axle-specific diameter and section width true to the published car specification.
     const rimColor=car?.wheelColor||'#c5cdd0';
-    const radius=front?.3425:.356,width=front?.336:.356,lateral=width/.34,radial=radius/.405;
-    const key='gt500-wheel-'+String(rimColor).toLowerCase()+(front?'-front685':'-rear712');
+    const radius=front?.340:.355,width=front?.300:.330,lateral=width/.34,radial=radius/.405;
+    const key='gt500-wheel-'+String(rimColor).toLowerCase()+(front?'-front680':'-rear710');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
     cylinderX(d,0,0,0,radius,width,'#080c10');
@@ -1351,8 +1351,8 @@
     }
   }
   function advanceWheelSpin(key,speed,delta){
-    // Average rolling radius from the 2025 regulation maximum diameters.
-    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.34925)%(Math.PI*2);
+    // Average rolling radius from the 2025 GT500 nominal front and rear tyre diameters.
+    const phase=((wheelSpinPhases.get(key)||0)+(Number(speed)||0)*delta/.3475)%(Math.PI*2);
     const normalized=(phase+Math.PI*2)%(Math.PI*2);
     wheelSpinPhases.set(key,normalized);
     return normalized;

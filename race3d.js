@@ -3247,7 +3247,8 @@
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
     carBuffers.clear();cockpitBuffers.clear();steeringWheelBuffers.clear();
-    brakeLightBuffers.clear();wheelBuffers.clear();wheelSpinPhases.clear();
+    brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
+    wheelBuffers.clear();wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
     courseBuffer=null;vertexCount=0;
     particleBuffer=null;skidMarkBuffer=null;
@@ -3256,7 +3257,7 @@
   }
   function releaseTransientGpuResourcesForCourse(){
     const deleteBuffer=buffer=>{if(buffer&&gl)try{gl.deleteBuffer(buffer);}catch{}};
-    for(const map of [carBuffers,cockpitBuffers,steeringWheelBuffers,brakeLightBuffers,wheelBuffers]){
+    for(const map of [carBuffers,cockpitBuffers,steeringWheelBuffers,brakeLightBuffers,headlightGlowBuffers,brakeCaliperBuffers,wheelBuffers]){
       for(const resource of map.values())deleteBuffer(resource?.buffer);
       map.clear();
     }

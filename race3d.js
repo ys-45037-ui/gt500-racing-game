@@ -174,6 +174,10 @@
       if(paintMask>0.001)flakeField=pow(noise21(vWorldPosition.xz*155.0),16.0);
       float flakeHighlight=pow(max(dot(reflect(-l,n),v),0.0),36.0);
       color+=albedo*flakeField*flakeHighlight*paintMask*.085;
+      // A broad, soft clear-coat glint rolls across painted panels as the view angle changes.
+      // This adds depth to the team liveries without extra textures, passes or draw calls.
+      float broadPaintGlint=pow(max(dot(reflect(-l,n),v),0.0),20.0);
+      color+=vec3(0.72,0.82,0.94)*broadPaintGlint*paintMask*.052;
       float redLamp=smoothstep(0.42,0.78,vColor.r)*smoothstep(0.10,0.36,vColor.r-vColor.g)*smoothstep(0.08,0.30,vColor.r-vColor.b);
       float whiteLamp=step(0.78,hi)*step(0.72,lo);
       color+=vec3(1.0,0.025,0.018)*redLamp*0.42+vec3(0.72,0.86,1.0)*whiteLamp*0.18;
@@ -4067,7 +4071,34 @@
   }
   function render(game, peers, cameraMode) {
     if(!gl||!currentCourse||!game)return;
-    const p=game.player, here=sampleAt(p.progress), playerY=Number.isFinite(p.roadY)?p.roadY:here.pos[1], aspect=canvas.width/Math.max(1,canvas.height);
+    const livePlayer=game.player;
+    // Interpolate between the two latest 120 Hz simulation poses. The renderer can
+    // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
+    const renderAlpha=Math.max(0,Math.min(1,(Number(game.physicsAccumulator)||0)*120));
+    const mix=(a,b,t)=>a+(b-a)*t;
+    const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+    const mixProgress=(a,b,t)=>{
+      let delta=b-a;
+      if(delta<-.5)delta+=1;
+      else if(delta>.5)delta-=1;
+      return (a+delta*t+1)%1;
+    };
+    const playerPrevX=Number.isFinite(livePlayer.renderPrevX)?livePlayer.renderPrevX:livePlayer.x;
+    const playerPrevZ=Number.isFinite(livePlayer.renderPrevZ)?livePlayer.renderPrevZ:livePlayer.z;
+    const playerPrevYaw=Number.isFinite(livePlayer.renderPrevYaw)?livePlayer.renderPrevYaw:livePlayer.headingWorld;
+    const playerPrevProgress=Number.isFinite(livePlayer.renderPrevProgress)?livePlayer.renderPrevProgress:livePlayer.progress;
+    const playerPrevRoadY=livePlayer.renderPrevRoadYValid&&Number.isFinite(livePlayer.renderPrevRoadY)
+      ?livePlayer.renderPrevRoadY:livePlayer.roadY;
+    const p={
+      ...livePlayer,
+      x:mix(playerPrevX,livePlayer.x,renderAlpha),
+      z:mix(playerPrevZ,livePlayer.z,renderAlpha),
+      progress:mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha),
+      headingWorld:mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha),
+      roadY:Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
+        ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha):livePlayer.roadY
+    };
+    const here=sampleAt(p.progress),playerY=Number.isFinite(p.roadY)?p.roadY:here.pos[1],aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(p.headingWorld)?p.headingWorld:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
@@ -4219,11 +4250,15 @@
     wheelFrameTime=frameNow;
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
-      const hereAI=sampleAt(a.progress),lane=Number(a.lane)||0;
+      const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
+      const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
+      const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
+      const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
+      const hereAI=sampleAt(aiProgress);
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
       if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,hereAI.yaw);
-      const lookAI=sampleAt(a.progress+.0035);
+      const lookAI=sampleAt(aiProgress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       // Turn the rendered body slightly into lateral lane motion instead of visually
       // sliding sideways while the AI moves to an overtaking line.
@@ -4232,7 +4267,7 @@
         Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,a.progress,lane,laneHeading,0,spin,steer,hereAI);
+      drawVehicle(a.car,aiProgress,lane,laneHeading,0,spin,steer,hereAI);
       if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,hereAI.yaw);
     }
     // Remote online players use normalized lap progress + lateral offset.

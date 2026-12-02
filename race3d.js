@@ -5066,12 +5066,15 @@
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     activeProjection=projection;activeView=view;
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    // Procedural daylight sky: layered atmospheric gradient, soft cloud field and sun glow.
-    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);
-    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
-    gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
-    gl.uniform1f(skyLoc.time,performance.now()*0.000035);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    // A missing sky attribute object must never abort the vehicle/circuit frame.
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+    if(skyProgram&&skyBuffer&&skyLoc&&skyLoc.position!==undefined&&skyLoc.time!==undefined){
+      gl.useProgram(skyProgram);
+      gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
+      gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
+      gl.uniform1f(skyLoc.time,performance.now()*0.000035);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
     gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
@@ -5281,11 +5284,14 @@
   }
   function drawShowroomSky(now){
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.useProgram(skyProgram);
-    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
-    gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
-    gl.uniform1f(skyLoc.time,now*0.000035);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+    if(skyProgram&&skyBuffer&&skyLoc&&skyLoc.position!==undefined&&skyLoc.time!==undefined){
+      gl.useProgram(skyProgram);
+      gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
+      gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
+      gl.uniform1f(skyLoc.time,now*0.000035);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
   }
   function renderShowroomFrame(now){

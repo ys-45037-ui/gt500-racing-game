@@ -1453,7 +1453,7 @@
     return normalized;
   }
   function getCockpitBuffer(car){
-    const key='gt500-driver-cockpit-v3-wide-screen|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
+    const key='gt500-driver-cockpit-v4-roof-framed-screen|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
     if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
     const d=[],dark='#10171e',carbon='#202b34',soft='#303a42',screen='#050b10';
     const metal='#aebbc1',accent=car.accent||'#d6dce0';
@@ -1527,6 +1527,10 @@
     beam([1.16,.94,1.18],[.91,1.80,.91],.092,.085,carbon);
     boxData(d,[0,1.815,.91],[1.88,.105,.115],dark);
     boxData(d,[0,1.755,.925],[1.82,.018,.018],accent);
+    // A solid GT500 roof/headliner sits directly behind the windscreen header,
+    // so the sky and track scenery remain framed by the actual glass opening.
+    boxData(d,[0,1.765,-.015],[1.82,.055,1.84],'#151d24');
+    boxData(d,[0,1.733,-.025],[1.68,.012,1.66],'#26323a');
     // Roof-side rails and rear roll-cage crossbar close the cabin without blocking the view.
     for(const side of [-1,1]){
       beam([side*.84,1.80,.91],[side*.88,1.47,-.66],.065,.065,metal);
@@ -4514,7 +4518,7 @@
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
-    let fov=80;
+    let fov=68;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
@@ -4528,7 +4532,7 @@
         const driverEyeHeight=1.58;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
         target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
-        fogNear=28;fogFar=1150;fov=80;
+        fogNear=28;fogFar=1150;fov=68;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
         eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];

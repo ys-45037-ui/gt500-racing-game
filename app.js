@@ -1179,7 +1179,7 @@ function loop(now){
     drawRace();
     if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
-      send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0}});
+      send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,brake:Number(p.controls?.brake)||0}});
     }
     if(game.finished)return;
     requestAnimationFrame(loop);

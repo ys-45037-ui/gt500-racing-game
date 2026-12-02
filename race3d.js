@@ -1278,10 +1278,10 @@
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0,showroomLastRender=0;
   let showroomGround=null,showroomPlatform=null;
-  function wheelSidewall(data,side){
-    const x=side*.174,segments=64;
-    const point=(radius,angle)=>[x,Math.sin(angle)*radius,Math.cos(angle)*radius];
-    // Two subtle machined rings on the outer sidewall, plus embossed circumferential ticks.
+  function wheelSidewall(data,side,radius,width){
+    const radial=radius/.405,lateral=width/.34,x=side*.174*lateral,segments=64;
+    const point=(r,angle)=>[x,Math.sin(angle)*r*radial,Math.cos(angle)*r*radial];
+    // Fine sidewall moulding follows the axle-specific 680/710 mm tyre diameter.
     for(const [inner,outer,color] of [[.315,.323,'#333b40'],[.374,.383,'#30373c'],[.391,.397,'#242b30']]){
       for(let i=0;i<segments;i++){
         const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
@@ -1295,42 +1295,40 @@
       const shade=i%4===0?'#515a60':'#252c31';
       if(side>0)pushQuad(data,a,b,c,d,parseHex(shade));else pushQuad(data,d,c,b,a,parseHex(shade));
     }
-    // Valve stem and small wheel-fastener details.
-    const valveAngle=Math.PI*.72;
-    const valve=point(.285,valveAngle);
-    boxData(data,[side*.183,valve[1],valve[2]],[.018,.042,.028],'#b9c1c2');
+    const valve=point(.285,Math.PI*.72);
+    boxData(data,[side*.183*lateral,valve[1],valve[2]],[.018*lateral,.042,.028],'#b9c1c2');
     for(let i=0;i<5;i++){
-      const a=i*Math.PI*2/5,r=.105;
-      const stud=point(r,a);
-      const studCenter=[side*.186,stud[1],stud[2]];
-      boxData(data,studCenter,[.018,.028,.028],'#d6dadd');
+      const stud=point(.105,i*Math.PI*2/5);
+      boxData(data,[side*.186*lateral,stud[1],stud[2]],[.018*lateral,.028,.028],'#d6dadd');
     }
   }
-  function getWheelBuffer(car){
-    // Share tyre and brake geometry while allowing a team-specific rim finish.
+  function getWheelBuffer(car,front=false){
+    // 2025 GT500 slicks: front 300/680 R18, rear 330/710 R18.
+    // Keep the brake/rim package shared, while matching tyre diameter and section width by axle.
     const rimColor=car?.wheelColor||'#c5cdd0';
-    const key='gt500-wheel-'+String(rimColor).toLowerCase();
+    const radius=front?.340:.355,width=front?.300:.330,lateral=width/.34,radial=radius/.405;
+    const key='gt500-wheel-'+String(rimColor).toLowerCase()+(front?'-front680':'-rear710');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
-    cylinderX(d,0,0,0,.405,.34,'#080c10');
-    cylinderX(d,0,0,0,.375,.346,'#151b20');
-    cylinderX(d,0,0,0,.295,.355,'#252e35');
-    cylinderX(d,0,0,0,.245,.37,'#59666e');
-    cylinderX(d,0,0,0,.218,.365,'#7b858a');
-    cylinderX(d,0,0,0,.195,.372,'#30383d');
+    cylinderX(d,0,0,0,radius,width,'#080c10');
+    cylinderX(d,0,0,0,radius*.926,width*1.018,'#151b20');
+    cylinderX(d,0,0,0,.295*radial,.355*lateral,'#252e35');
+    cylinderX(d,0,0,0,.245,.37*lateral,'#59666e');
+    cylinderX(d,0,0,0,.218,.365*lateral,'#7b858a');
+    cylinderX(d,0,0,0,.195,.372*lateral,'#30383d');
     // Cross-drilled rotor holes follow the rotating disc, while the caliper stays fixed to the chassis.
     for(const side of [-1,1])for(let hole=0;hole<18;hole++){
       const angle=hole*Math.PI*2/18;
       const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
-      cylinderX(d,side*.187,hy,hz,.010,.012,'#20292e');
+      cylinderX(d,side*.187*lateral,hy,hz,.010,.012,'#20292e');
     }
-    cylinderX(d,0,0,0,.195,.37,rimColor);
-    cylinderX(d,0,0,0,.105,.385,'#5a6871');
-    wheelSidewall(d,-1);wheelSidewall(d,1);
+    cylinderX(d,0,0,0,.195,.37*lateral,rimColor);
+    cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
+    wheelSidewall(d,-1,radius,width);wheelSidewall(d,1,radius,width);
     wheelSpokes(d,0,0,0,rimColor);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const result={buffer,count:arr.length/10,data:arr};wheelBuffers.set(key,result);return result;
+    const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;
   }
   function wheelModelMatrix(p,yaw,spin){
     const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin),m=wheelMatrixScratch;
@@ -1341,12 +1339,12 @@
     return m;
   }
   function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0){
-    const mesh=getWheelBuffer(car),cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
-      const front=wz>0,turn=front?steer:0;
+      const front=wz>0,mesh=getWheelBuffer(car,front),turn=front?steer:0;
+      bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-        x+wx*cosYaw+wz*sinYaw,y+.38,z-wx*sinYaw+wz*cosYaw
+        x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw
       ],yaw+turn,spin));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }

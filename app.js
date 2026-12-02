@@ -639,6 +639,13 @@ function resolvePlayerCarContacts(player,dt){
       rival.speed=Math.max(0,(Number(rival.speed)||0)-Math.min(5,Math.abs(relNormal)*.10));
     }
     player.collisionPulse=Math.max(Number(player.collisionPulse)||0,Math.min(1,Math.abs(relNormal)/18));
+    if(relNormal< -1.5&&(Number(player.collisionFxCooldown)||0)<=0){
+      player.collisionFxPending=true;
+      // The effect normal points from the car toward the struck object.
+      player.collisionFxNX=-nx;player.collisionFxNZ=-nz;
+      player.collisionFxStrength=Math.min(1,Math.abs(relNormal)/24);
+      player.collisionFxCooldown=.14;
+    }
   }
   player.speed=Math.min(93,Math.hypot(player.vx,player.vz));
 }
@@ -646,6 +653,8 @@ function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
     if(p.finish)return;
+    p.collisionFxCooldown=Math.max(0,(Number(p.collisionFxCooldown)||0)-dt);
+    p.collisionPulse=Math.max(0,(Number(p.collisionPulse)||0)-dt*3.8);
     const steer=(inp.left?1:0)-(inp.right?1:0);
     p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress).yaw;
     if(!Number.isFinite(p.vx)||!Number.isFinite(p.vz)){
@@ -752,6 +761,10 @@ function updatePlayer(dt){
         p.vx-=nx*outward*(1.35+.18*impact);
         p.vz-=nz*outward*(1.35+.18*impact);
         p.collisionPulse=Math.max(Number(p.collisionPulse)||0,impact);
+        if(outward>1.5&&(Number(p.collisionFxCooldown)||0)<=0){
+          p.collisionFxPending=true;p.collisionFxNX=nx;p.collisionFxNZ=nz;
+          p.collisionFxStrength=Math.min(1,outward/24);p.collisionFxCooldown=.14;
+        }
       }
       p.speed=Math.hypot(p.vx,p.vz);
       projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);

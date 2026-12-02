@@ -20,6 +20,7 @@
   const LIVERY_SIDE_ROWS=17,LIVERY_SIDE_COLS=81;
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
+  const liveryConfigCache=new Map();
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -92,6 +93,23 @@
       return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
     }
     void main(){
+      // Static track geometry uses compact lighting; the imported GT500 shell keeps full PBR.
+      if(uGlbPaint<0.5){
+        vec3 fastNormal=normalize(vNormal),fastLight=normalize(uLightDirection);
+        vec3 fastView=normalize(-vViewPosition);
+        float fastDiffuse=max(dot(fastNormal,fastLight),0.0);
+        float fastHemi=clamp(fastNormal.y*.5+.5,0.0,1.0);
+        vec3 fastAlbedo=srgbToLinear(vColor.rgb);
+        vec3 fastColor=fastAlbedo*(.59+.22*fastHemi+.37*fastDiffuse);
+        float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),24.0);
+        fastColor+=vec3(.10,.115,.13)*fastSpec;
+        float fastFog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
+        fastColor=mix(fastColor,srgbToLinear(uFogColor),fastFog);
+        fastColor=acesToneMap(fastColor);
+        fastColor=pow(fastColor,vec3(1.0/2.2));
+        gl_FragColor=vec4(fastColor,vColor.a);
+        return;
+      }
       vec3 localNormal=normalize(vLocalNormal);
       float importedDetail=step(0.5,uGlbPaint);
       float importedGlassMask=importedDetail*(1.0-smoothstep(0.04,0.78,vColor.a));
@@ -357,6 +375,7 @@
     precision mediump float;
     varying vec2 vUv;
     uniform float uTime;
+    uniform float uTrackStyle;
     float hash21(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=vec2(dot(p,p+vec2(45.32)));
@@ -393,6 +412,30 @@
       float horizonDelta=(h-0.16)*8.0;
       float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
       sky+=vec3(0.95,0.83,0.70)*horizonGlow;
+      // Fuji: a distant mountain with a snow cap; Motegi: wooded ridgelines; Suzuka: low Mie skyline.
+      if(uTrackStyle>.5&&uTrackStyle<1.5){
+        float mtX=(vUv.x-.72)/.235;
+        float mtProfile=pow(max(0.0,1.0-abs(mtX)),.78);
+        float mtTop=.155+.325*mtProfile;
+        float mtMask=(1.0-smoothstep(mtTop-.002,mtTop+.002,h))*step(.001,mtProfile);
+        vec3 mtColor=mix(vec3(.27,.35,.43),vec3(.105,.17,.25),clamp(mtProfile*.72,0.0,1.0));
+        sky=mix(sky,mtColor,mtMask);
+        float snowBase=.155+.225*mtProfile;
+        float snowMask=mtMask*smoothstep(snowBase-.008,snowBase+.008,h)
+          *(1.0-smoothstep(.78,.98,abs(mtX)));
+        sky=mix(sky,vec3(.91,.94,.95),snowMask*.96);
+      }else if(uTrackStyle>1.5){
+        float farRidge=.205+.018*sin(vUv.x*10.5+.8)+.012*sin(vUv.x*22.0);
+        float farMask=1.0-smoothstep(farRidge-.002,farRidge+.002,h);
+        sky=mix(sky,vec3(.27,.38,.35),farMask*.92);
+        float nearRidge=.176+.018*sin(vUv.x*15.0+1.4)+.012*sin(vUv.x*31.0+.3);
+        float nearMask=1.0-smoothstep(nearRidge-.002,nearRidge+.002,h);
+        sky=mix(sky,vec3(.16,.29,.22),nearMask*.96);
+      }else{
+        float lowTown=.167+.010*sin(vUv.x*9.0)+.006*sin(vUv.x*25.0+.5);
+        float townMask=1.0-smoothstep(lowTown-.002,lowTown+.002,h);
+        sky=mix(sky,vec3(.34,.43,.46),townMask*.75);
+      }
       gl_FragColor=vec4(clamp(sky,0.0,1.0),1.0);
     }
   `;
@@ -500,7 +543,8 @@
     gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,SKY_FRAG));
     gl.linkProgram(skyProgram);
     if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
-    skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime')};
+    skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
+      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle')};
     skyBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
@@ -557,7 +601,7 @@
     if(!program||!loc||loc.projection===undefined||loc.view===undefined
       ||!liveryProgram||!liveryLoc||liveryLoc.projection===undefined
       ||!particleProgram||!particleLoc||particleLoc.projection===undefined
-      ||!skyProgram||!skyLoc||skyLoc.position===undefined){
+      ||!skyProgram||!skyLoc||skyLoc.position===undefined||skyLoc.trackStyle===undefined){
       throw new Error('3D描画シェーダーの初期化が完了していません。');
     }
     rendererReady=true;
@@ -1012,6 +1056,28 @@
     // outside both carriageways. Remove the former guessed overhead bridges at
     // the start line, West Straight and chicane, which were not reliably located.
     addSuzukaRaceOverpass();
+    // The real Hairpin spectator view includes an infield pond on the inside of the corner.
+    {
+      const pond=at(2660,-1,half+48);
+      const center=[pond.pos[0],pond.y-(.48+Math.min(4.4,48*.026))+.018,pond.pos[2]];
+      const point=(u,v,y=center[1])=>[
+        center[0]+pond.right[0]*u+pond.forward[0]*v,y,
+        center[2]+pond.right[1]*u+pond.forward[1]*v
+      ];
+      const segments=32,outerRx=19,outerRz=13,waterRx=16,waterRz=10;
+      const waterColor=parseHex('#315b60'),bankColor=parseHex('#626f50');
+      for(let k=0;k<segments;k++){
+        const a=k*Math.PI*2/segments,b=(k+1)*Math.PI*2/segments;
+        const outerA=point(Math.cos(a)*outerRx,Math.sin(a)*outerRz,center[1]-.035);
+        const outerB=point(Math.cos(b)*outerRx,Math.sin(b)*outerRz,center[1]-.035);
+        const waterA=point(Math.cos(a)*waterRx,Math.sin(a)*waterRz);
+        const waterB=point(Math.cos(b)*waterRx,Math.sin(b)*waterRz);
+        pushQuad(data,outerA,outerB,waterB,waterA,bankColor);
+        pushTriangle(data,center,waterA,waterB,waterColor);
+      }
+      pushQuad(data,point(-5.5,1.8,center[1]+.003),point(5.0,2.5,center[1]+.003),
+        point(3.8,3.2,center[1]+.003),point(-5.0,2.7,center[1]+.003),parseHex('#6b9290'));
+    }
     grandstand(255,-1,1.05);
     grandstand(660,1,.78);
     grandstand(2750,-1,.68);
@@ -1195,6 +1261,8 @@
         orientedBox(data,[c[0]+right[0]*side*7,p.y+2.8,c[2]+right[1]*side*7],[standWidth+1,.24,standLength],forward,'#d0d4d0');
       }
     };
+    const forestPalette=['#345a43','#3d6749','#466f4c','#31513d'].map(parseHex);
+    const forestBase=parseHex('#2d4c39');
     const tree=(d,side,h=8,lateral=23)=>{
       const p=at(d,side,half+lateral),c=p.pos,seed=Math.sin(d*0.017+side*2.1);
       orientedBox(data,[c[0],p.y+h*.28,c[2]],[.46,h*.56,.46],p.forward,'#514334');
@@ -1210,10 +1278,9 @@
           const p1=[cx+Math.cos(a)*r,baseY,cz+Math.sin(a)*r];
           const p2=[cx+Math.cos(b)*r,baseY,cz+Math.sin(b)*r];
           const tip=[cx+Math.cos((a+b)*.5)*radius*.045,tipY,cz+Math.sin((a+b)*.5)*radius*.045];
-          const palette=['#345a43','#3d6749','#466f4c','#31513d'];
-          const shade=(k+layer+(d|0))%palette.length;
-          pushTriangle(data,p1,p2,tip,parseHex(palette[shade]));
-          if(layer===0)pushTriangle(data,[cx,baseY-.22,cz],p1,p2,parseHex('#2d4c39'));
+          const shade=(k+layer+(d|0))%forestPalette.length;
+          pushTriangle(data,p1,p2,tip,forestPalette[shade]);
+          if(layer===0)pushTriangle(data,[cx,baseY-.22,cz],p1,p2,forestBase);
         }
       }
     };
@@ -1294,6 +1361,12 @@
         tree(d,side,7+(d%3),27);
         if(d%310<155)tree(d+27,side,6.5+(d%4),45);
       }
+      // A second, more distant tree line breaks the flat horizon without another render pass.
+      for(let d=820;d<4450;d+=118){
+        const side=(Math.floor(d/118)%2===0)?1:-1;
+        tree(d,side,8.2+(d%3)*.55,76);
+        if(d%236<118)tree(d+38,side,7.0+(d%4)*.35,112);
+      }
     }else{
       // Motegi's official start/finish is on the pit straight just before distance zero.
       // The pit entry is published at 4,486.9 m, so the garage frontage is anchored there.
@@ -1328,6 +1401,13 @@
         const side=d%2?1:-1;
         tree(d,side,7+(d%4),26);
         if(d%470<235)tree(d+31,side,6.2+(d%3),47);
+      }
+      // Motegi's wooded resort setting: staggered forest rows on both sides of the circuit.
+      for(let d=520;d<4560;d+=145){
+        for(const side of [-1,1]){
+          tree(d,side,8.0+(d%4)*.55,36);
+          if(Math.floor(d/145)%2===0)tree(d+38,side,7.1+(d%3)*.4,78);
+        }
       }
     }
     // Trackside floodlight masts, camera platforms and layered catch fencing.
@@ -2614,7 +2694,8 @@
   }
   function rectFromSvg(x0,y0,x1,y1,width,height){return [x0/width,1-y0/height,x1/width,1-y1/height];}
   function importedLiveryConfig(car){
-    const no=String(car?.no||''),maker=vehicleMakerKey(car);
+    const no=String(car?.no||''),maker=vehicleMakerKey(car),cacheKey=maker+':'+no;
+    const cached=liveryConfigCache.get(cacheKey);if(cached)return cached;
     const zero=[0,0,0,0];let type=0,lower=zero,upper=zero,hood=zero,roof=zero,deck=zero,front=zero,rear=zero;
     if(maker==='toyota'&&SUPRA_LIVERY_NUMBERS.has(no)){
       // Each Supra team has its own complete SVG, so the same panel layout is
@@ -2666,7 +2747,9 @@
         rear=rectFromSvg(teamX+263,teamY+382,teamX+585,teamY+432,1200,1344);
       }
     }
-    return {type,lower,upper,hood,roof,deck,front,rear,teamNo:no};
+    const config={type,lower,upper,hood,roof,deck,front,rear,teamNo:no};
+    liveryConfigCache.set(cacheKey,config);
+    return config;
   }
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
@@ -4306,7 +4389,8 @@
         const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
         const depth=dx*forwardX+dz*forwardZ;
         if(depth+chunk.radius< -10)continue;
-        if(Math.hypot(dx,dy,dz)-chunk.radius>far+35)continue;
+        const farLimit=far+35+chunk.radius;
+        if(dx*dx+dy*dy+dz*dz>farLimit*farLimit)continue;
         const side=Math.abs(dx*rightX+dz*rightZ);
         const visibleHalf=Math.max(9,Math.max(0,depth+chunk.radius)*halfWidth+5);
         if(side-chunk.radius>visibleHalf)continue;
@@ -5114,11 +5198,15 @@
       gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
       gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
       gl.uniform1f(skyLoc.time,performance.now()*0.000035);
+       gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
-    gl.uniform3f(loc.light,-.38,.91,.27);gl.uniform3f(loc.fog,.73,.81,.86);gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
+    gl.uniform3f(loc.light,-.38,.91,.27);
+    const fogColor=currentCourse.id==='motegi'?[.68,.78,.72]:currentCourse.id==='fuji'?[.72,.81,.89]:[.73,.81,.86];
+    gl.uniform3f(loc.fog,fogColor[0],fogColor[1],fogColor[2]);
+    gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
     const cameraHalfWidth=Math.tan(fov*Math.PI/360)*aspect;

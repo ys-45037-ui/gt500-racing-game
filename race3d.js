@@ -1815,8 +1815,9 @@
     const sideUV=[.012,1-.211,.988,1-.023],
       hoodUV=[.02,1-.264,.645,1-.555],
       roofUV=[.713,1-.264,.98,1-.555],
-      frontUV=[.02,1-.961,.469,1-.615],
-      rearUV=[.518,1-.961,.98,1-.615];
+      // Fascia quads are authored top-edge first, so keep the source artwork upright.
+      frontUV=[.02,1-.615,.469,1-.961],
+      rearUV=[.518,1-.615,.98,1-.961];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -4065,7 +4066,9 @@
   }
   function drawLiveryPanel(corners,uvRect){
     const [u0,v0,u1,v1]=uvRect,[a,b,c,d]=corners,v=LIVERY_PANEL_UPLOAD;
-    v.set([...a,u0,v0,...b,u1,v0,...c,u1,v1,...a,u0,v0,...c,u1,v1,...d,u0,v1]);
+    // Panel corners are ordered top-left, top-right, bottom-right, bottom-left.
+    // Keep the artwork upright by mapping the top edge to the upper V coordinate.
+    v.set([...a,u0,v1,...b,u1,v1,...c,u1,v0,...a,u0,v1,...c,u1,v0,...d,u0,v0]);
     uploadLiveryVertices(v,6);
   }
   function drawLiverySide(points,uvRect,reverse=false,rows=LIVERY_SIDE_ROWS,cols=LIVERY_SIDE_COLS){
@@ -4114,10 +4117,15 @@
           (teamX+x0)/1200,1-(teamY+y1)/2496,
           (teamX+x1)/1200,1-(teamY+y0)/2496
         ];
+        // Top panels run from the front edge to the rear edge, unlike vertical side bands.
+        const cropTop=(x0,y0,x1,y1)=>[
+          (teamX+x0)/1200,1-(teamY+y0)/2496,
+          (teamX+x1)/1200,1-(teamY+y1)/2496
+        ];
         // Keep the upper-body artwork separate; the lower half uses one continuous side wrap.
-        drawLiverySide(mesh.hoodLivery,crop(15,232,245,375),false,17,49);
-        drawLiverySide(mesh.roofLivery,crop(270,232,424,375),false,17,49);
-        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(436,232,586,375),false,17,49);
+        drawLiverySide(mesh.hoodLivery,cropTop(15,232,245,375),false,17,49);
+        drawLiverySide(mesh.roofLivery,cropTop(270,232,424,375),false,17,49);
+        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,cropTop(436,232,586,375),false,17,49);
         if(mesh.nissanMiddleSideLivery){
           const middleAtlasX=(no==='12'||no==='24')?600:0;
           const middleAtlasY=(no==='23'||no==='24')?1056:896;
@@ -4163,12 +4171,16 @@
           (teamX+x0)/1200,1-(teamY+y1)/1344,
           (teamX+x1)/1200,1-(teamY+y0)/1344
         ];
+        const cropTop=(x0,y0,x1,y1)=>[
+          (teamX+x0)/1200,1-(teamY+y0)/1344,
+          (teamX+x1)/1200,1-(teamY+y1)/1344
+        ];
         const sideUV=[teamX/1200,1-(teamY+160)/1344,(teamX+600)/1200,1-teamY/1344];
         drawLiverySide(mesh.sideLivery[0],sideUV,true);
         drawLiverySide(mesh.sideLivery[1],sideUV,false);
-        drawLiverySide(mesh.hoodLivery,crop(15,214,245,372),false,17,49);
-        drawLiverySide(mesh.roofLivery,crop(265,214,420,372),false,17,49);
-        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,crop(435,214,585,372),false,17,49);
+        drawLiverySide(mesh.hoodLivery,cropTop(15,214,245,372),false,17,49);
+        drawLiverySide(mesh.roofLivery,cropTop(265,214,420,372),false,17,49);
+        if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,cropTop(435,214,585,372),false,17,49);
         // Small front and rear cap wraps use the matching nose/deck artwork.
         drawLiveryPanel([[-.63,.72,2.468],[.63,.72,2.468],[.63,.18,2.468],[-.63,.18,2.468]],crop(15,382,245,432));
         drawLiveryPanel([[.66,.78,-2.428],[-.66,.78,-2.428],[-.66,.18,-2.428],[.66,.18,-2.428]],crop(263,382,585,432));

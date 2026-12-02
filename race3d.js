@@ -1809,8 +1809,14 @@
     // Conform the original artwork to the sculpted Supra skin. UVs remain in
     // the source atlas' native rectangles; only the receiving 3D surface bends.
     const out=[];
-    const sideUV=[.012,.023,.988,.211],hoodUV=[.02,.264,.645,.555],
-      roofUV=[.713,.264,.98,.555],frontUV=[.02,.615,.469,.961],rearUV=[.518,.615,.98,.961];
+    // SVG artwork is authored from a top-left origin, while the uploaded WebGL texture
+    // is flipped vertically (UNPACK_FLIP_Y_WEBGL). Map each panel with the matching
+    // bottom-origin V coordinates, preserving the intended front/rear and top/bottom order.
+    const sideUV=[.012,1-.211,.988,1-.023],
+      hoodUV=[.02,1-.264,.645,1-.555],
+      roofUV=[.713,1-.264,.98,1-.555],
+      frontUV=[.02,1-.961,.469,1-.615],
+      rearUV=[.518,1-.961,.98,1-.615];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -1971,7 +1977,10 @@
     // glazing, frames and aero remain independent parts above the painted shell.
     const bodyRings=createLiveryShellRings(bodySections);
     const canopyRings=createLiveryShellRings(canopySections);
-    // All painted exterior areas are supplied by the flat image panels below.
+    // Carry each team's accent bands over the cowl between the main hood artwork
+    // and windshield so the upper body has no unpainted interruption.
+    addSupraBonnetContinuation(data,bodyRings,car);
+    // Main identity graphics are supplied by the correctly aligned exterior image panels.
     // Do not add curved color bands beneath or between the sticker panels.
     // Windscreen and rear screen are separate glass panels; side windows are
     // sampled from the canopy's actual curved shell rather than placed at a
@@ -3977,11 +3986,10 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,baseY,z],yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Paint, glazing and small aero details are reserved for cars inside the visual detail radius.
-    if(detailed){
-      drawCarLiveryDecals(car,[x,baseY,z],yaw);
-      drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
-    }
+    // Team livery is a primary identity feature, so keep it visible on every
+    // rendered car even when distant mechanical/glass details use a lower LOD.
+    drawCarLiveryDecals(car,[x,baseY,z],yaw);
+    if(detailed)drawSupraInteriorAndGlass(mesh,[x,baseY,z],yaw);
     drawVehicleWheels(car,x,baseY,z,yaw,spin,steer,detailed);
     if(detailed){drawBrakeCalipers(car,[x,baseY,z],yaw);drawHeadlightGlow(car,[x,baseY,z],yaw);}
   }
@@ -4195,11 +4203,10 @@
     }
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(p,yaw));gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    if(detail){
-      // Team artwork, glazing, calipers and lighting are reserved for nearby cars.
-      drawCarLiveryDecals(car,p,yaw);
-      drawSupraInteriorAndGlass(mesh,p,yaw);
-    }
+    // Keep full team colours and logos on every visible AI/online/player car.
+    // Only cockpit glazing and small mechanical details are distance-limited.
+    drawCarLiveryDecals(car,p,yaw);
+    if(detail)drawSupraInteriorAndGlass(mesh,p,yaw);
     drawVehicleWheels(car,p[0],p[1],p[2],yaw,spin,steer,detail);
     if(detail){
       drawBrakeCalipers(car,p,yaw);

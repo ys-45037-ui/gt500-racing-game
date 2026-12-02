@@ -1303,6 +1303,7 @@ let lastRaceHudUpdate=0;
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
   const viewMode=$('camera-mode').value;
+  $('race-canvas')?.closest('.game-frame')?.classList.toggle('driver-view-active',viewMode==='driver');
   window.GT500Race3D.render(game,peerStates,viewMode);
   const p=game.player;
   drawCockpitOverlay(false,p);

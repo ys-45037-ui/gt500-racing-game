@@ -1106,12 +1106,36 @@ function drawTrackMiniMap(){
   ctx.strokeStyle='#3c484e';ctx.lineWidth=6;ctx.stroke();
   ctx.strokeStyle='#d9e1dc';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
   const dot=(x,z,color,r)=>{const q=xy(x,z);ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();};
+  // AI opponents stay amber; connected online rivals use a bright cyan marker.
   for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress);dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
+  if(peerStates&&typeof peerStates.values==='function'){
+    for(const peer of peerStates.values()){
+      if(!peer||now-(peer.received||0)>4500)continue;
+      let x=Number(peer.x),z=Number(peer.z);
+      if(!Number.isFinite(x)||!Number.isFinite(z)){
+        if(!Number.isFinite(peer.progress))continue;
+        const sample=window.GT500Race3D.sampleAt(peer.progress);
+        const lane=Number(peer.lane)||0;
+        x=sample.pos[0]+sample.tangent[1]*lane;
+        z=sample.pos[2]-sample.tangent[0]*lane;
+      }
+      const q=xy(x,z);
+      // Dark outer ring and light inner ring keep online markers distinct on every surface.
+      ctx.save();
+      ctx.shadowColor='#38dfff';
+      ctx.shadowBlur=7;
+      ctx.beginPath();ctx.arc(q[0],q[1],4.1,0,Math.PI*2);
+      ctx.fillStyle='#28d9f2';ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.strokeStyle='#e8fbff';ctx.lineWidth=1.25;ctx.stroke();
+      ctx.restore();
+    }
+  }
   if(Number.isFinite(game.player.x)&&Number.isFinite(game.player.z)){
     const p=game.player,q=xy(p.x,p.z),angle=Math.atan2(-Math.cos(p.headingWorld||0),Math.sin(p.headingWorld||0))+Math.PI/2;
     ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(angle);ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(-4.5,5);ctx.lineTo(4.5,5);ctx.closePath();ctx.fillStyle='#ff5454';ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
   }
-  map.title='コース全体図：赤い矢印が自車、橙がAI';
+  map.title='コース全体図：赤い矢印=自車、橙=AI、水色=オンライン参加者';
 }
 let cockpitOverlayReady=false;
 function drawCockpitOverlay(enabled,player){

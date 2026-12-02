@@ -271,7 +271,7 @@ async function startRace(fromOnline){
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
-      offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null,finishOrderCounter:0};
+      finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
     $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速しますが、コースアウトによるタイムペナルティはありません。';
@@ -368,7 +368,7 @@ function raceDistanceUnits(entry){
 }
 function officialFinishTime(entry){
   if(!Number.isFinite(entry.finishTime))return Infinity;
-  // Track limits never add time: off-track excursions do not affect classification.
+  // Off-track excursions never alter race time or classification.
   return entry.finishTime;
 }
 function getRaceStandings(){
@@ -409,11 +409,6 @@ function updateRaceHud(){
   $('best-lap-value').textContent=game.bestLap?formatTime(game.bestLap):'--:--.---';
   if(previousRacePosition!==null&&player&&player.position<previousRacePosition)notifyRaceEvent(`OVERTAKE  ·  POSITION ${player.position}`,'success');
   if(player)previousRacePosition=player.position;
-}
-function updateTrackLimitPenalty(player){
-  // Deliberately disabled: leaving the racing surface must never add a time penalty.
-  if(player)player.trackLimitsActive=false;
-  if(game){game.offTrackEvents=0;game.penaltySeconds=0;}
 }
 function recordPlayerSector(progressBefore,progressAfter){
   if(!game||progressAfter<=progressBefore)return;
@@ -508,7 +503,7 @@ function saveCareerResult(results){
     if(player.position===1)careerRecords.wins=(careerRecords.wins||0)+1;
     if(player.position<=3)careerRecords.podiums=(careerRecords.podiums||0)+1;
   }
-  if((game.offTrackEvents||0)===0)careerRecords.cleanRaces=(careerRecords.cleanRaces||0)+1;
+  careerRecords.cleanRaces=(careerRecords.cleanRaces||0)+1;
   if(Number.isFinite(game.bestLap)){
     const old=careerRecords.bestLapByTrack[game.track.id];
     if(!old||game.bestLap<old.time)careerRecords.bestLapByTrack[game.track.id]={time:game.bestLap,car:game.player.car?.name||''};
@@ -536,8 +531,8 @@ function renderRaceResults(results){
     }
     item.append(rank,identity,time);list.append(item);
   }
-  const player=results.find(entry=>entry.isPlayer),penalty=game.penaltySeconds||0,record=game.bestLap?formatTime(game.bestLap):'未計測';
-  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}  ·  ペナルティなし（コースアウト減点なし）`;
+  const player=results.find(entry=>entry.isPlayer),record=game.bestLap?formatTime(game.bestLap):'未計測';
+  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}`;
   const lapHistory=game.lapTimes?.length?`LAP TIMES  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
   const sectorHistory=(game.bestSectors||[]).map((time,index)=>`S${index+1} ${Number.isFinite(time)?formatTime(time):'--:--.---'}`).join('   ·   ');
   $('results-best-lap').textContent=lapHistory+`   |   BEST SECTORS  ${sectorHistory}`;
@@ -820,7 +815,6 @@ function updatePlayer(dt){
     }else{
       p.offTrack=Math.max(0,(p.offTrack||0)-dt*2.2);
     }
-    updateTrackLimitPenalty(p);
     if(old>.90&&p.progress<.10&&p.speed>5){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
     return;
   }
@@ -828,7 +822,7 @@ function updatePlayer(dt){
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
   const steer=(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
   const nearAfter=nearestOnTrack(p.x,p.y,game.track);const onAfter=nearAfter.d<game.track.width*.56;if(!onAfter){speed*=Math.pow(.78,dt*60);p.offTrack=Math.min(1,p.offTrack+dt);}else p.offTrack=Math.max(0,p.offTrack-dt*2);
-  p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);updateTrackLimitPenalty(p);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
+  p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
 }
 function resolveAICarContacts(){

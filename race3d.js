@@ -1523,10 +1523,10 @@
       beam([side*.84,.72,-.62],[side*.84,.91,.78],.075,.075,dark);
     }
     // Real windscreen opening: visible upper header and swept A-pillars, with no opaque glass plane.
-    beam([-.91,.94,1.18],[-.70,1.80,.91],.092,.085,carbon);
-    beam([.91,.94,1.18],[.70,1.80,.91],.092,.085,carbon);
-    boxData(d,[0,1.815,.91],[1.48,.105,.115],dark);
-    boxData(d,[0,1.755,.925],[1.42,.018,.018],accent);
+    beam([-1.02,.94,1.18],[-.78,1.80,.91],.092,.085,carbon);
+    beam([1.02,.94,1.18],[.78,1.80,.91],.092,.085,carbon);
+    boxData(d,[0,1.815,.91],[1.66,.105,.115],dark);
+    boxData(d,[0,1.755,.925],[1.60,.018,.018],accent);
     // Roof-side rails and rear roll-cage crossbar close the cabin without blocking the view.
     for(const side of [-1,1]){
       beam([side*.72,1.80,.91],[side*.79,1.47,-.66],.065,.065,metal);
@@ -4514,7 +4514,7 @@
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
     let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
-    let fov=68;
+    let fov=80;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
       eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
@@ -4524,11 +4524,11 @@
       if(cameraMode==='driver'){
         // GT500 helmet-eye position: low behind the wheel, centred in the windscreen aperture.
         const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
-        const driverEyeLongitudinal=-.34;
+        const driverEyeLongitudinal=-.14;
         const driverEyeHeight=1.58;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
         target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
-        fogNear=32;fogFar=1050;fov=68;
+        fogNear=28;fogFar=1150;fov=80;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
         eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
@@ -4798,7 +4798,7 @@
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
       // The cockpit-facing wheel axis is mirrored relative to the vehicle yaw basis.
       // Invert only this visual angle so the rendered rim turns the same way as the input.
-      const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));
+      const wheelSteer=Math.max(-.62,Math.min(.62,(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;

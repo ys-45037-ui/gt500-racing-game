@@ -685,7 +685,7 @@
       return {pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],road:[x,y,z],forward,right,y,side};
     };
     const sign=(distance,side,width,height,label,bg='#172a35',fg='#f4f2df')=>{
-      const p=at(distance,side,half+6.8),base=p.y+.25;
+      const p=at(distance,side,half+9.6),base=p.y+.25;
       for(const s of [-1,1]){
         const q=[p.pos[0]+p.forward[0]*s*(width*.46),base+height*.48,p.pos[2]+p.forward[1]*s*(width*.46)];
         orientedBox(data,q,[.22,height,.22],p.forward,'#737f83');
@@ -695,18 +695,74 @@
       const scale=Math.min(.22,width/Math.max(12,label.length*6.2));
       bitmapText(data,[face[0],face[1]-.02,face[2]],p.forward,label,scale,fg,side);
     };
-    const bridge=(distance,label)=>{
-      const p=at(distance,1,0),span=course.width+18,center=p.road,baseY=p.y;
-      for(const side of [-1,1]){
-        const q=[center[0]+p.right[0]*side*(half+5.3),baseY+4.25,center[2]+p.right[1]*side*(half+5.3)];
-        orientedBox(data,q,[.8,8.5,.9],p.forward,'#626d72');
-        orientedBox(data,[q[0],baseY+8.2,q[2]],[1.25,1.1,1.25],p.forward,'#9ca5a5');
+    const addSuzukaRaceOverpass=()=>{
+      // Locate the single genuine grade-separated racing-surface crossing from the
+      // centreline itself. Decorative pedestrian bridges are not substitutes for it.
+      let crossing=null;
+      for(let i=0;i<n;i++){
+        const a=pts[i],b=pts[(i+1)%n],rx=b[0]-a[0],rz=b[2]-a[2];
+        for(let j=i+8;j<n;j++){
+          if(i===0&&j>n-8)continue;
+          const c=pts[j],d=pts[(j+1)%n],sx=d[0]-c[0],sz=d[2]-c[2];
+          const denominator=rx*sz-rz*sx;
+          if(Math.abs(denominator)<1e-7)continue;
+          const qx=c[0]-a[0],qz=c[2]-a[2];
+          const t=(qx*sz-qz*sx)/denominator,u=(qx*rz-qz*rx)/denominator;
+          if(t<.04||t>.96||u<.04||u>.96)continue;
+          const ya=a[1]+(b[1]-a[1])*t,yb=c[1]+(d[1]-c[1])*u,gap=Math.abs(ya-yb);
+          // A 4–8 m separation identifies an actual bridge deck; near-level
+          // self-intersections are deliberately not turned into additional bridges.
+          if(gap<4.0||gap>8.0)continue;
+          const score=Math.abs(gap-5.6);
+          if(!crossing||score<crossing.score){
+            const ix=a[0]+rx*t,iz=a[2]+rz*t;
+            crossing={i,j,t,u,ix,iz,ya,yb,score,
+              upper:{y:ya>=yb?ya:yb,dx:ya>=yb?rx:sx,dz:ya>=yb?rz:sz},
+              lower:{y:ya<yb?ya:yb,dx:ya<yb?rx:sx,dz:ya<yb?rz:sz}};
+          }
+        }
       }
-      orientedBox(data,[center[0],baseY+8.55,center[2]],[span,1.15,4.4],p.forward,'#626e73');
-      const face=[center[0],baseY+9.65,center[2]];
-      planeRect(data,face,p.right,span-1.5,2.0,'#162631',-1);
-      bitmapText(data,[face[0],face[1]-.02,face[2]],p.right,label,.22,'#f2f2e8',-1);
-      orientedBox(data,[center[0],baseY+10.85,center[2]],[span, .22, .55],p.forward,'#d4d8d3');
+      if(!crossing)return;
+      const upperLen=Math.hypot(crossing.upper.dx,crossing.upper.dz)||1;
+      const lowerLen=Math.hypot(crossing.lower.dx,crossing.lower.dz)||1;
+      const forward=[crossing.upper.dx/upperLen,crossing.upper.dz/upperLen];
+      const lowerForward=[crossing.lower.dx/lowerLen,crossing.lower.dz/lowerLen];
+      const right=[forward[1],-forward[0]],lowerRight=[lowerForward[1],-lowerForward[0]];
+      const sinCross=Math.abs(forward[0]*lowerForward[1]-forward[1]*lowerForward[0]);
+      const supportOffset=Math.max(half+4.2,(half+2.65)/Math.max(.45,sinCross));
+      const upperY=crossing.upper.y+.48,lowerY=crossing.lower.y+.48;
+      const undersideY=upperY-.82,supportBottom=lowerY+.25;
+      const supportHeight=undersideY-supportBottom;
+      if(supportHeight<1.0)return;
+      const center=[crossing.ix,upperY,crossing.iz];
+      // The concrete deck and longitudinal steel girders sit below the upper road.
+      // The road itself is redrawn by the path-based asphalt overlay.
+      orientedBox(data,[center[0],upperY-.66,center[2]],
+        [course.width+2.0,.48,34],'#66757b');
+      for(const side of [-1,1]){
+        const edge=[center[0]+right[0]*side*(half-.48),upperY-.56,
+          center[2]+right[1]*side*(half-.48)];
+        orientedBox(data,edge,[.62,.72,34],forward,'#495a63');
+        const parapet=[center[0]+right[0]*side*(half+.18),upperY+.62,
+          center[2]+right[1]*side*(half+.18)];
+        orientedBox(data,parapet,[.34,1.18,34],forward,'#8b979a');
+        const pier=[center[0]+right[0]*side*supportOffset,
+          (supportBottom+undersideY)*.5,
+          center[2]+right[1]*side*supportOffset];
+        const lowerClearance=Math.abs((pier[0]-crossing.ix)*lowerRight[0]+
+          (pier[2]-crossing.iz)*lowerRight[1]);
+        // Never put a pier inside either racing corridor, even at the crossing.
+        if(supportOffset>half+2.0&&lowerClearance>half+2.0){
+          orientedBox(data,pier,[1.35,supportHeight,2.0],forward,'#65747a');
+          orientedBox(data,[pier[0],undersideY-.12,pier[2]],
+            [1.75,.34,2.3],forward,'#aab3b5');
+        }
+      }
+      for(const along of [-12,0,12]){
+        const beam=[center[0]+forward[0]*along,upperY-.91,
+          center[2]+forward[1]*along];
+        orientedBox(data,beam,[course.width+2.0,.34,1.05],forward,'#7d898e');
+      }
     };
     const grandstand=(distance,side,scale=1)=>{
       const p=at(distance,side,half+17),base=p.pos;
@@ -786,21 +842,29 @@
     const towerFace=[tower.pos[0]-tower.right[0]*6.2,tower.y+20.7,tower.pos[2]-tower.right[1]*6.2];
     planeRect(data,towerFace,tower.forward,13,3,'#8db0b8',1);
     sign(48,-1,7,12,'LEADER','#15222d','#efefdf');
-    bridge(28,'SUZUKA CIRCUIT');
+    // Build the actual racing-surface crossover once, with all support columns
+    // outside both carriageways. Remove the former guessed overhead bridges at
+    // the start line, West Straight and chicane, which were not reliably located.
+    addSuzukaRaceOverpass();
     grandstand(255,-1,1.05);
     grandstand(660,1,.78);
     grandstand(2750,-1,.68);
     grandstand(4550,1,.62);
     // Landmark boards are deliberately spaced so they can be read on approach.
+    // Landmark order follows the operator's four-wheel course guide:
+    // First/Second → S Curves → Gyaku Bank → NIPPO → Degner → Hairpin
+    // → 200R/Spoon → West Straight → 130R → Astemo Chicane → Last Curve.
     sign(610,-1,10,3.6,'1 CORNER');
-    sign(950,1,10,3.6,'S CURVE');
-    sign(1510,-1,10,3.6,'NIPPO');
-    sign(2040,1,10,3.6,'DEGNER');
-    sign(2735,-1,11,3.8,'HAIRPIN');
-    sign(3180,1,10,3.6,'SPOON');
-    sign(3990,-1,9,3.8,'130R','#182a34','#f5e6c5');
-    sign(4540,1,11,3.8,'ASTEMO');
-    sign(5090,-1,10,3.6,'LAST');
+    sign(1030,1,10,3.6,'S CURVE');
+    sign(1510,-1,12,3.6,'GYAKU BANK');
+    sign(1900,1,10,3.6,'NIPPO');
+    sign(2380,-1,10,3.6,'DEGNER');
+    sign(2920,-1,11,3.8,'HAIRPIN');
+    sign(3650,1,10,3.6,'SPOON');
+    sign(4300,-1,12,3.6,'WEST STRAIGHT');
+    sign(4660,1,9,3.8,'130R','#182a34','#f5e6c5');
+    sign(5200,1,11,3.8,'ASTEMO');
+    sign(5570,-1,10,3.6,'LAST');
     // Permanent circuit-side advertising boards, based on the Suzuka signboard map.
     sign(360,-1,15,3.2,'HONDA','#c91f2b','#ffffff');
     sign(475,-1,15,3.2,'DENSO','#f0f1ed','#cf202b');
@@ -812,8 +876,6 @@
     sign(4140,-1,13,3.2,'NGK','#172e58','#ffffff');
     sign(4725,1,15,3.2,'ASTEMO','#172b35','#ffffff');
     sign(5250,-1,13,3.2,'LEON','#20242a','#f2f2e9');
-    bridge(3650,'WEST STRAIGHT');
-    bridge(4440,'ASTEMO CHICANE');
     // 100 m / 50 m braking boards near the main braking zones.
     for(const d of [545,595,2630,2680,3890,3940,4450,4500]){
       sign(d,d%2?1:-1,2.5,2.6,d%100>65?'50':'100','#f2f1e8','#1a252a');

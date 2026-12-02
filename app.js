@@ -675,6 +675,8 @@ function updatePlayer(dt){
     }
     const speedNow=Math.hypot(p.vx,p.vz);
     const previousSpeed=speedNow;
+    // Define speed ratio before steering response uses it (avoid temporal-dead-zone errors).
+    const speedRatio=Math.min(1,speedNow/93);
     // Keyboard and touch are binary inputs; ease the pedal commands over a short,
     // frame-rate-independent ramp so launch, lift-off and braking are not abrupt.
     const smoothCommand=(current,target,rate)=>current+(target-current)*(1-Math.exp(-dt*rate));
@@ -735,7 +737,6 @@ function updatePlayer(dt){
     const sn=Math.sin(p.headingWorld),cs=Math.cos(p.headingWorld);
     let forward=p.vx*sn+p.vz*cs;
     let lateral=p.vx*cs-p.vz*sn;
-    const speedRatio=Math.min(1,speedNow/93);
     const engine=11.2*p.car.speed*(1-.38*speedRatio)*(1+draftFactor)*p.throttleCommand;
     const braking=19.5*p.brakeCommand;
     const handBrake=15*p.handbrakeCommand;

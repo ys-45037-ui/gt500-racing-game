@@ -713,6 +713,7 @@ function updatePlayer(dt){
     forward=Math.max(0,Math.min(93,forward+(engine-braking-handBrake-rollingDrag)*dt));
 
     const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
+    p.roadY=Number.isFinite(before.y)?before.y:p.roadY;
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
     const slipAngle=Math.atan2(Math.abs(lateral),Math.max(8,Math.abs(forward)));

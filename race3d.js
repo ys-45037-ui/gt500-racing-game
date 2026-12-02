@@ -3562,32 +3562,79 @@
     const pts=course.path,n=pts.length;if(n<100)return null;
     let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
     for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
-    const margin=230,steps=88;
+    const margin=230,steps=96;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
-    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[];
-    const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n],bankA:Number(course.roadCross?.[i])||0,bankB:Number(course.roadCross?.[(i+1)%n])||0}));
+    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearestGrid=[];
+    const routeDistance=new Float64Array(n+1);
+    for(let i=0;i<n;i++){
+      const a=pts[i],b=pts[(i+1)%n];
+      routeDistance[i+1]=routeDistance[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+    }
+    const crossings=(course.gradeSeparatedCrossings||[]).map(c=>({
+      lower:Number(c.lowerDistance),upper:Number(c.upperDistance)
+    })).filter(c=>Number.isFinite(c.lower)&&Number.isFinite(c.upper));
+    const inRange=(value,center,radius)=>Math.abs(value-center)<=radius;
+    const segments=pts.map((p,i)=>{
+      const along=routeDistance[i];
+      return {
+        a:p,b:pts[(i+1)%n],
+        bankA:Number(course.roadCross?.[i])||0,
+        bankB:Number(course.roadCross?.[(i+1)%n])||0,
+        crossingLower:crossings.some(c=>inRange(along,c.lower,150)),
+        crossingUpper:crossings.some(c=>inRange(along,c.upper,150))
+      };
+    });
     for(let iz=0;iz<=steps;iz++){
-      const row=[],z=minZ+iz*dz;
+      const row=[],distanceRow=[],z=minZ+iz*dz;
       for(let ix=0;ix<=steps;ix++){
         const x=minX+ix*dx;
-        let bestD2=Infinity,bestSurface=0,bestLateral=0,lowSurface=Infinity,lowLateral=0,lowD2=Infinity;
+        let bestD2=Infinity,bestSurface=0,bestLateral=0,bestIsUpper=false;
+        let lowSurface=Infinity,lowLateral=0,lowD2=Infinity;
         for(const seg of segments){
           const vx=seg.b[0]-seg.a[0],vz=seg.b[2]-seg.a[2],len2=vx*vx+vz*vz||1;
           const t=Math.max(0,Math.min(1,((x-seg.a[0])*vx+(z-seg.a[2])*vz)/len2));
           const px=seg.a[0]+vx*t,pz=seg.a[2]+vz*t,ex=x-px,ez=z-pz,d2=ex*ex+ez*ez;
-          if(d2>625&&d2>bestD2+100)continue;
+          if(d2>625&&d2>bestD2+100&&!seg.crossingLower)continue;
           const len=Math.sqrt(len2),rx=vz/len,rz=-vx/len,lateral=ex*rx+ez*rz;
           const roadY=seg.a[1]+(seg.b[1]-seg.a[1])*t,bank=seg.bankA+(seg.bankB-seg.bankA)*t;
           const surface=roadY+lateral*bank;
-          if(d2<bestD2){bestD2=d2;bestSurface=surface;bestLateral=lateral;}
-          // Under the crossover, terrain follows the lower NIPPO surface.
-          if(d2<18*18&&surface<lowSurface){lowD2=d2;lowSurface=surface;lowLateral=lateral;}
+          if(d2<bestD2){bestD2=d2;bestSurface=surface;bestLateral=lateral;bestIsUpper=seg.crossingUpper;}
+          if(seg.crossingLower&&d2<110*110&&d2<lowD2){
+            lowD2=d2;lowSurface=surface;lowLateral=lateral;
+          }
         }
-        if(lowD2<Infinity&&bestSurface-lowSurface>3&&bestD2<18*18){bestSurface=lowSurface;bestLateral=lowLateral;}
+        // The West Straight/130R bridge is elevated above the Degner exit.
+        // Shape the ground from the lower route beneath and around the bridge,
+        // then fade back to the normal terrain field rather than creating a hill.
+        if(bestIsUpper&&lowD2<110*110&&bestSurface-lowSurface>3){
+          const distance=Math.sqrt(lowD2);
+          const t=Math.max(0,Math.min(1,(distance-22)/58));
+          const smooth=t*t*(3-2*t);
+          const blend=1-smooth;
+          bestSurface+=(lowSurface-bestSurface)*blend;
+          bestLateral+=(lowLateral-bestLateral)*blend;
+        }
         const outside=Math.max(0,Math.abs(bestLateral)-half);
-        row.push([x,bestSurface-(.22+Math.min(3.8,outside*.022)),z]);
+        row.push([x,bestSurface-(.48+Math.min(4.4,outside*.026)),z]);
+        distanceRow.push(bestD2);
       }
-      grid.push(row);
+      grid.push(row);nearestGrid.push(distanceRow);
+    }
+    // Gently relax the coarse terrain field outside the racing corridor.
+    // Keep the immediate road shoulder anchored, while removing isolated peaks
+    // and pits caused by switching between nearby path segments.
+    const rawHeights=grid.map(row=>row.map(p=>p[1]));
+    for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
+      const distance=Math.sqrt(nearestGrid[iz][ix]);
+      const blendT=Math.max(0,Math.min(1,(distance-(half+8))/46));
+      if(blendT<=0)continue;
+      const blend=(blendT*blendT*(3-2*blendT))*.58;
+      let sum=0,weight=0;
+      for(let oz=-1;oz<=1;oz++)for(let ox=-1;ox<=1;ox++){
+        const w=(ox===0?2:1)*(oz===0?2:1);
+        sum+=rawHeights[iz+oz][ix+ox]*w;weight+=w;
+      }
+      grid[iz][ix][1]=rawHeights[iz][ix]*(1-blend)+(sum/weight)*blend;
     }
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){

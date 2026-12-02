@@ -216,7 +216,27 @@ function handleServerMessage(m){
   }
   if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
   if(m.type==='race:started'){room=m.room;renderLobby();if(!game)startRace(true);return;}
-  if(m.type==='race:finish'){return;}
+  if(m.type==='race:finish'){
+    const peerId=m.playerId;
+    if(typeof peerId!=='string'||peerId===myPlayerId)return;
+    const previous=peerStates.get(peerId)||{};
+    const roomPlayer=room?.players?.find(p=>p.id===peerId);
+    const result=m.result||{};
+    const finishTime=Number(result.time);
+    const finishLap=Number(result.lap);
+    const received=performance.now();
+    peerStates.set(peerId,{
+      ...previous,id:peerId,
+      name:m.player?.name||roomPlayer?.name||previous.name||'ONLINE',
+      carId:m.player?.carId||roomPlayer?.carId||previous.carId||cars[0]?.id,
+      progress:Number.isFinite(previous.progress)?previous.progress:0,
+      lap:Number.isFinite(finishLap)?finishLap:Math.max(Number(previous.lap)||1,(game?.laps||5)+1),
+      finished:true,
+      finishTime:Number.isFinite(finishTime)?finishTime:previous.finishTime,
+      received,renderPrev:null,renderPrevReceived:received
+    });
+    return;
+  }
 }
 function renderLobby(){
   const online=!!room,players=Array.isArray(room?.players)?room.players:[];
@@ -393,10 +413,12 @@ function getRaceStandings(){
     progress:ai.progress,speed:ai.speed,finish:!!ai.finish,finishTime:ai.finishTime,raceDistance:raceDistanceUnits(ai)});
   const peerNow=performance.now();
   for(const peer of peerStates.values()){
-    if(peerNow-(peer.received||0)>5000||!Number.isFinite(peer.progress))continue;
+    const finished=peer.finished===true||Number(peer.lap)>game.laps;
+    // Keep official finishers in the classification after they stop transmitting.
+    if(!Number.isFinite(peer.progress)||(!finished&&peerNow-(peer.received||0)>10000))continue;
     const car=cars.find(c=>c.id===peer.carId)||cars[0];
     entries.push({id:peer.id||peer.carId,name:peer.name||'ONLINE',car,lap:peer.lap,progress:peer.progress,
-      speed:peer.speed,finish:Number(peer.lap)>game.laps,finishTime:peer.finishTime,raceDistance:raceDistanceUnits(peer),isOnline:true});
+      speed:peer.speed,finish:finished,finishTime:peer.finishTime,raceDistance:raceDistanceUnits(peer),isOnline:true});
   }
   entries.sort((a,b)=>{
     if(a.finish&&b.finish){
@@ -567,8 +589,14 @@ function checkRaceFinishPhase(now){
   const elapsed=now-(game.finishPhaseStartedAt||now);
   const aiDone=(game.ai||[]).every(entry=>entry.finish&&(!game.is3d||entry.finishPresentation?.complete));
   const playerParked=!game.is3d||!!game.player.finishPresentation?.complete;
-  const peersDone=[...peerStates.values()].every(peer=>Number(peer.lap)>game.laps);
-  if((aiDone&&playerParked&&peersDone&&elapsed>=3600)||elapsed>=18000)finalizeRace();
+  const expectedPeers=(game.fromOnline?(room?.players||[]).filter(entry=>entry.id!==myPlayerId):[]);
+  const peersDone=expectedPeers.every(entry=>{
+    const peer=peerStates.get(entry.id);
+    return !!peer&&(peer.finished===true||Number(peer.lap)>game.laps);
+  });
+  // Give every connected online driver time to cross the line; disconnected
+  // drivers are removed from the room roster and no longer hold up classification.
+  if((aiDone&&playerParked&&peersDone&&elapsed>=3600)||elapsed>=45000)finalizeRace();
 }
 
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
@@ -672,6 +700,60 @@ function resolvePlayerCarContacts(player,dt){
       player.collisionFxNX=-nx;player.collisionFxNZ=-nz;
       player.collisionFxStrength=Math.min(1,Math.max(Math.abs(relNormal)/24,minOverlap/1.5));
       player.collisionFxCooldown=.14;
+    }
+  }
+  // Online opponents are remote replicated cars, not members of game.ai.
+  // Test their oriented GT500 body volumes against the local player's body too.
+  if(game.fromOnline&&peerStates&&typeof peerStates.values==='function'){
+    const now=performance.now();
+    for(const peer of peerStates.values()){
+      if(!peer||peer.finished===true||Number(peer.lap)>game.laps)continue;
+      if(now-(peer.received||0)>1800||!Number.isFinite(peer.x)||!Number.isFinite(peer.z))continue;
+      const peerProgress=Number.isFinite(peer.progress)?peer.progress:player.progress;
+      const road=window.GT500Race3D.sampleAt(peerProgress);
+      if(Math.abs(py-road.pos[1])>1.35)continue;
+      const yaw=Number.isFinite(peer.headingWorld)?peer.headingWorld:road.yaw;
+      const rfx=Math.sin(yaw),rfz=Math.cos(yaw),rrx=Math.cos(yaw),rrz=-Math.sin(yaw);
+      let dx=player.x-peer.x,dz=player.z-peer.z,minOverlap=Infinity,nx=0,nz=0,separated=false;
+      const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
+      for(let i=0;i<4;i++){
+        const ax=axes[i][0],az=axes[i][1];
+        const distance=dx*ax+dz*az;
+        const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
+        const peerRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);
+        const overlap=playerRadius+peerRadius-Math.abs(distance);
+        if(overlap<=0){separated=true;break;}
+        if(overlap<minOverlap){
+          minOverlap=overlap;
+          const sign=distance<0?-1:1;
+          nx=ax*sign;nz=az*sign;
+        }
+      }
+      if(separated||!Number.isFinite(minOverlap))continue;
+      // Push the local authoritative car out of the remote car's volume.
+      player.x+=nx*(minOverlap+.035);
+      player.z+=nz*(minOverlap+.035);
+      const peerSpeed=Math.max(0,Number(peer.speed)||0);
+      const peerVx=Number.isFinite(peer.vx)?peer.vx:rfx*peerSpeed;
+      const peerVz=Number.isFinite(peer.vz)?peer.vz:rfz*peerSpeed;
+      const relNormal=(player.vx-peerVx)*nx+(player.vz-peerVz)*nz;
+      if(relNormal<0){
+        const impulse=-relNormal*1.28;
+        player.vx+=nx*impulse;
+        player.vz+=nz*impulse;
+        const tangentX=-nz,tangentZ=nx;
+        const relTangent=(player.vx-peerVx)*tangentX+(player.vz-peerVz)*tangentZ;
+        player.vx-=tangentX*relTangent*.045;
+        player.vz-=tangentZ*relTangent*.045;
+      }
+      const impact=Math.min(1,Math.max(Math.abs(relNormal)/18,minOverlap/1.5));
+      player.collisionPulse=Math.max(Number(player.collisionPulse)||0,impact);
+      if(minOverlap>.06&&(Math.abs(relNormal)>1.2||Math.hypot(player.vx,player.vz)>18)&&(Number(player.collisionFxCooldown)||0)<=0){
+        player.collisionFxPending=true;
+        player.collisionFxNX=-nx;player.collisionFxNZ=-nz;
+        player.collisionFxStrength=Math.min(1,Math.max(Math.abs(relNormal)/24,minOverlap/1.5));
+        player.collisionFxCooldown=.14;
+      }
     }
   }
   player.speed=Math.min(93,Math.hypot(player.vx,player.vz));
@@ -1270,7 +1352,14 @@ function loop(now){
     drawRace();
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
-      send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,brake:Number(p.controls?.brake)||0}});
+      send({type:'player:state',state:{
+        x:p.x||0,y:Number.isFinite(p.roadY)?p.roadY:(p.y||0),z:p.z||0,
+        vx:Number(p.vx)||0,vz:Number(p.vz)||0,
+        angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,
+        lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,
+        brake:Number(p.controls?.brake)||0,
+        finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
+      }});
     }
     if(game.finished)return;
     requestAnimationFrame(loop);

@@ -788,8 +788,8 @@ function resolveAICarContacts(){
   for(let i=0;i<game.ai.length;i++){
     const a=game.ai[i];
     if(!a||a.finish||!Number.isFinite(a.progress))continue;
-    const sa=window.GT500Race3D.sampleAt(a.progress);
-    const afx=sa.tangent[0],afz=sa.tangent[1],arx=sa.tangent[1],arz=-sa.tangent[0];
+    let sa=window.GT500Race3D.sampleAt(a.progress);
+    let afx=sa.tangent[0],afz=sa.tangent[1],arx=sa.tangent[1],arz=-sa.tangent[0];
     for(let j=i+1;j<game.ai.length;j++){
       const b=game.ai[j];
       if(!b||b.finish||!Number.isFinite(b.progress))continue;
@@ -821,6 +821,8 @@ function resolveAICarContacts(){
         a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
         b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
       }
+      sa=window.GT500Race3D.sampleAt(a.progress);
+      afx=sa.tangent[0];afz=sa.tangent[1];arx=sa.tangent[1];arz=-sa.tangent[0];
     }
   }
 }

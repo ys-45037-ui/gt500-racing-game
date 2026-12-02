@@ -2239,8 +2239,8 @@
     // Civic's long-roof hatchback mass, and Supra's compact two-seat fastback.
     const bodySections=isArta ? [
       // ARTA #8: slightly broader wheel shoulders, squarer front and fuller rear haunches.
-      {z:2.46,w:1.36,tw:.74,bottom:.14,shoulder:.58,top:.75},
-      {z:2.08,w:1.70,tw:1.09,bottom:.14,shoulder:.72,top:.90},
+      {z:2.46,w:1.72,tw:.91,bottom:.14,shoulder:.66,top:.82},
+      {z:2.08,w:1.82,tw:1.14,bottom:.14,shoulder:.76,top:.94},
       {z:1.35,w:2.02,tw:1.38,bottom:.14,shoulder:.87,top:1.07},
       {z:.55,w:2.10,tw:1.49,bottom:.14,shoulder:.90,top:1.10},
       {z:-.72,w:2.13,tw:1.50,bottom:.14,shoulder:.90,top:1.10},
@@ -2248,8 +2248,8 @@
       {z:-2.12,w:1.86,tw:1.22,bottom:.16,shoulder:.78,top:.98},
       {z:-2.42,w:1.42,tw:.90,bottom:.16,shoulder:.65,top:.85}
     ] : isHonda ? [
-      {z:2.46,w:1.32,tw:.72,bottom:.14,shoulder:.56,top:.73},
-      {z:2.08,w:1.65,tw:1.05,bottom:.14,shoulder:.70,top:.88},
+      {z:2.46,w:1.78,tw:.93,bottom:.14,shoulder:.68,top:.83},
+      {z:2.08,w:1.84,tw:1.16,bottom:.14,shoulder:.77,top:.94},
       {z:1.35,w:1.96,tw:1.34,bottom:.14,shoulder:.84,top:1.04},
       {z:.55,w:2.04,tw:1.43,bottom:.14,shoulder:.88,top:1.08},
       {z:-.72,w:2.08,tw:1.46,bottom:.14,shoulder:.88,top:1.08},
@@ -2257,8 +2257,8 @@
       {z:-2.12,w:1.82,tw:1.18,bottom:.16,shoulder:.76,top:.96},
       {z:-2.42,w:1.40,tw:.88,bottom:.16,shoulder:.64,top:.84}
     ] : isNissan ? [
-      {z:2.50,w:1.08,tw:.63,bottom:.14,shoulder:.52,top:.68},
-      {z:2.08,w:1.52,tw:.95,bottom:.14,shoulder:.68,top:.86},
+      {z:2.50,w:1.70,tw:.91,bottom:.14,shoulder:.66,top:.79},
+      {z:2.08,w:1.78,tw:1.11,bottom:.14,shoulder:.75,top:.93},
       {z:1.38,w:1.91,tw:1.27,bottom:.14,shoulder:.80,top:1.00},
       {z:.48,w:2.00,tw:1.39,bottom:.14,shoulder:.84,top:1.04},
       {z:-.88,w:2.04,tw:1.43,bottom:.14,shoulder:.85,top:1.05},
@@ -2266,8 +2266,8 @@
       {z:-2.18,w:1.68,tw:1.04,bottom:.16,shoulder:.69,top:.89},
       {z:-2.42,w:1.34,tw:.78,bottom:.16,shoulder:.59,top:.79}
     ] : [
-      {z:2.44,w:1.12,tw:.62,bottom:.14,shoulder:.55,top:.75},
-      {z:1.98,w:1.60,tw:1.00,bottom:.14,shoulder:.71,top:.93},
+      {z:2.44,w:1.58,tw:.84,bottom:.14,shoulder:.65,top:.84},
+      {z:1.98,w:1.78,tw:1.08,bottom:.14,shoulder:.76,top:.94},
       {z:1.28,w:1.94,tw:1.32,bottom:.14,shoulder:.82,top:1.02},
       {z:.42,w:2.02,tw:1.40,bottom:.14,shoulder:.85,top:1.05},
       {z:-.78,w:2.06,tw:1.43,bottom:.14,shoulder:.86,top:1.05},
@@ -2642,20 +2642,9 @@
     }
     // Small roof race number is laid flat on the roof plane, not upright through it.
     vehicleTopText(data,0,1.279,-.02,String(car.no||''),.075,'#f7f5ee',.34);
-    // Front intake and rear undertray add-ons are disabled on the simplified Civic.
-    if(!isHonda){
-      if(isNissan)boxData(data,[0,.48,2.18],[1.16,.22,.18],'#171b20');
-      else boxData(data,[0,.43,2.18],[1.32,.12,.20],car.secondary||'#20262d');
-      boxData(data,[0,.535,2.285],[1.38,.245,.075],'#0b1117');
-      for(let vane=0;vane<7;vane++){
-        const x=-.55+vane*.183;
-        boxData(data,[x,.535,2.326],[.022,.155,.018],'#758188');
-      }
-      boxData(data,[0,.405,2.33],[2.30,.045,.16],'#151d23');
-      boxData(data,[0,.365,2.38],[2.42,.035,.11],secondary);
-      boxData(data,[0,.39,-2.355],[.19,.11,.035],'#a41722');
-      boxData(data,[0,.39,-2.375],[.115,.035,.018],'#ff4249');
-    }
+    // The front grille and lamp clusters are built once in the dedicated nose
+    // assembly below. Removing these earlier overlapping blocks prevents the
+    // layered "double bumper" appearance seen in head-on views.
     // Detailed GT500 lighting, mirrors, brake hardware and underbody aero.
     const frontZ=isNissan?2.53:2.49,rearZ=-2.45;
     for(const side of [-1,1]){
@@ -2666,42 +2655,8 @@
       // Simplified Civic keeps its long sill but has no projecting front canard.
       if(!isHonda)boxData(data,[side*.99,.49,1.92],[.34,.075,.32],car.secondary||'#20262d');
       boxData(data,[side*.88,.15,-.10],[.15,.18,3.05],'#111820');
-      // Only the Civic loses these bolt-on end lamp clusters; restore the original
-      // Nissan and Supra optical geometry unchanged.
-      if(!isHonda){
-        if(isNissan){
-          boxData(data,[side*.54,.66,frontZ-.055],[.49,.16,.10],'#111820');
-          pushQuad(data,[side*.30,.625,frontZ],[side*.78,.625,frontZ],[side*.78,.705,frontZ],[side*.30,.705,frontZ],parseHex('#788b95'));
-          for(const projector of [-1,1]){
-            cylinderZ(data,side*(.54+projector*.115),.666,frontZ+.028,.064,.032,'#eaf4f5');
-            cylinderZ(data,side*(.54+projector*.115),.666,frontZ+.047,.025,.012,'#ffffff');
-          }
-          boxData(data,[side*.54,.618,frontZ+.035],[.38,.012,.012],accent);
-        }else{
-          boxData(data,[side*.53,.665,frontZ-.055],[.43,.17,.10],'#111820');
-          pushQuad(data,[side*.53-.215,.615,frontZ],[side*.53+.18,.625,frontZ],
-            [side*.53+.145,.715,frontZ],[side*.53-.18,.695,frontZ],light);
-          for(let led=0;led<4;led++){
-            const x=side*(.40+led*.075),y=.637+led*.018;
-            boxData(data,[x,y,frontZ+.012],[.038,.012,.014],'#f5fbf8');
-          }
-        }
-        const tx=side*.58;
-        if(isNissan){
-          boxData(data,[tx,.68,rearZ+.045],[.57,.16,.10],'#111820');
-          for(const lampX of [-.16,.16]){
-            cylinderZ(data,tx+lampX,.68,rearZ-.006,.071,.026,'#e4313c');
-            cylinderZ(data,tx+lampX,.68,rearZ-.024,.040,.018,'#ff6970');
-          }
-          boxData(data,[tx,.626,rearZ-.017],[.36,.018,.014],'#a71927');
-        }else{
-          boxData(data,[tx,.68,rearZ+.045],[.60,.17,.10],'#111820');
-          pushQuad(data,[tx-.265,.625,rearZ],[tx+.265,.625,rearZ],[tx+.265,.735,rearZ],[tx-.265,.735,rearZ],tail);
-          boxData(data,[tx,.665,rearZ-.012],[.43,.025,.012],'#ff5960');
-          boxData(data,[tx,.705,rearZ-.012],[.34,.018,.012],'#a71927');
-        }
-        boxData(data,[tx+side*.19,.65,rearZ-.028],[.075,.035,.014],'#f0eee6');
-      }
+      // Manufacturer-specific headlamps are placed on the nose mesh below;
+      // this loop now only supplies mirrors, side panels and cooling outlets.
       // Rear quarter panels, wheel arch highlights and side air outlets.
       boxData(data,[side*.96,.61,1.20],[.13,.28,.88],car.color);
       boxData(data,[side*.97,.61,-1.28],[.13,.28,.82],car.color);

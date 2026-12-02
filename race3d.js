@@ -1812,12 +1812,14 @@
     // SVG artwork is authored from a top-left origin, while the uploaded WebGL texture
     // is flipped vertically (UNPACK_FLIP_Y_WEBGL). Map each panel with the matching
     // bottom-origin V coordinates, preserving the intended front/rear and top/bottom order.
-    const sideUV=[.012,1-.211,.988,1-.023],
-      hoodUV=[.02,1-.264,.645,1-.555],
-      roofUV=[.713,1-.264,.98,1-.555],
-      // Fascia quads map their lower edge first and upper edge second.
-      frontUV=[.02,1-.961,.469,1-.615],
-      rearUV=[.518,1-.961,.98,1-.615];
+    // The six Supra SVGs are now 1024 x 1200: original side/bonnet/roof/fascia
+    // regions retain their pixel coordinates, with a dedicated lower rear-deck region.
+    const sideUV=[.012,1-216/1200,.988,1-24/1200],
+      hoodUV=[.02,1-270/1200,.645,1-568/1200],
+      roofUV=[.713,1-270/1200,.98,1-568/1200],
+      frontUV=[.02,1-984/1200,.469,1-630/1200],
+      rearUV=[.518,1-984/1200,.98,1-630/1200],
+      deckUV=[.02,1-1016/1200,.98,1-1192/1200];
     const emitGrid=(rows,cols,pointAt,uvAt,skipCell=null)=>{
       const grid=[];
       for(let r=0;r<rows;r++){
@@ -1868,13 +1870,37 @@
     emitGrid(21,49,(v,u)=>{
       const p=sampleShellTopPoint(canopyRings,.93-1.27*v,1-(.035+.93*u));p[1]+=.009;return p;
     },(v,u)=>[roofUV[0]+(roofUV[2]-roofUV[0])*u,roofUV[1]+(roofUV[3]-roofUV[1])*v]);
-    // Front and rear fascia artwork remains a separate panel, fitted to each cap.
-    const quad=(a,b,c,d,uv)=>{
-      addAtlasTriangle(out,a,[uv[0],uv[1]],b,[uv[2],uv[1]],c,[uv[2],uv[3]]);
-      addAtlasTriangle(out,a,[uv[0],uv[1]],c,[uv[2],uv[3]],d,[uv[0],uv[3]]);
-    };
-    quad([-.375,.16,2.455],[.375,.16,2.455],[.23,.73,2.455],[-.23,.73,2.455],frontUV);
-    quad([.381,.30,-2.455],[-.381,.30,-2.455],[-.381,.869,-2.455],[.381,.869,-2.455],rearUV);
+    // Full-width boot/deck livery follows the actual rear body crown from the
+    // rear-window seal to the tail, eliminating the large unwrapped upper surface.
+    emitGrid(25,49,(v,u)=>{
+      const z=-1.10-1.28*v;
+      const p=sampleShellTopPoint(bodyRings,z,.045+.91*u);
+      p[1]+=.014;
+      return p;
+    },(v,u)=>[
+      deckUV[0]+(deckUV[2]-deckUV[0])*u,
+      deckUV[1]+(deckUV[3]-deckUV[1])*v
+    ]);
+    // Wrap both end caps over their real tapered cross-sections instead of flat,
+    // oversized rectangles. Each cap now meets the adjacent side panels cleanly.
+    emitGrid(21,41,(v,u)=>{
+      const y=.16+(.73-.16)*v;
+      const right=sampleShellSidePoint(bodyRings,1,2.44,y);
+      const left=sampleShellSidePoint(bodyRings,-1,2.44,y);
+      return [right[0]+(left[0]-right[0])*u,y+.003*Math.sin(Math.PI*u),2.449];
+    },(v,u)=>[
+      frontUV[0]+(frontUV[2]-frontUV[0])*u,
+      frontUV[1]+(frontUV[3]-frontUV[1])*v
+    ]);
+    emitGrid(21,41,(v,u)=>{
+      const y=.17+(.72-.17)*v;
+      const right=sampleShellSidePoint(bodyRings,1,-2.43,y);
+      const left=sampleShellSidePoint(bodyRings,-1,-2.43,y);
+      return [right[0]+(left[0]-right[0])*u,y+.003*Math.sin(Math.PI*u),-2.449];
+    },(v,u)=>[
+      rearUV[0]+(rearUV[2]-rearUV[0])*u,
+      rearUV[1]+(rearUV[3]-rearUV[1])*v
+    ]);
     return new Float32Array(out);
   }
   function sampleShellTopPoint(rings,z,across){
@@ -2081,32 +2107,22 @@
     }
     // The canopy's sculpted cross-section forms the double-bubble roof and fastback;
     // keep its surface clear so the team roof artwork remains fully visible.
-    // Sculpted GT500 bumper shoulders and fascia fillers bridge the image panels
-    // into the wider wheel arches. The livery artwork itself remains flat and undistorted.
+    // Carefully restrained GT500 aero details: one outer intake, one dive plane,
+    // and rear bumper vents. The end caps themselves are now UV-mapped to their shell.
     for(const side of [-1,1]){
-      // The front atlas now follows the tapered nose; the former oversized shoulder fillers are removed.
-      pushQuad(data,[side*.381,.30,-2.455],[side*.74,.30,-2.455],
-        [side*.74,.869,-2.455],[side*.381,.869,-2.455],body);
-      // Front corner intake, brake duct and two-stage dive plane.
-      pushQuad(data,[side*.23,.37,2.465],[side*.35,.37,2.465],
-        [side*.35,.55,2.465],[side*.23,.55,2.465],dark);
-      pushQuad(data,[side*.25,.40,2.472],[side*.33,.40,2.472],
-        [side*.33,.45,2.472],[side*.25,.45,2.472],trim);
+      pushQuad(data,[side*.215,.31,2.475],[side*.355,.32,2.475],
+        [side*.342,.515,2.475],[side*.228,.495,2.475],dark);
       pushQuad(data,[side*.78,.39,2.20],[side*1.04,.35,2.08],
         [side*.99,.43,1.93],[side*.76,.49,2.04],accent);
-      // Rear bumper vent and lower diffuser shoulder.
       pushQuad(data,[side*.43,.47,-2.462],[side*.67,.47,-2.462],
         [side*.67,.63,-2.462],[side*.43,.63,-2.462],dark);
       pushQuad(data,[side*.69,.22,-2.27],[side*.99,.18,-2.15],
         [side*.96,.22,-1.94],[side*.68,.27,-2.04],secondary);
     }
-    // Flat shoulder bridges connect the hood panel to the side skin without stretching its artwork.
-    for(const side of [-1,1]){
-      pushQuad(data,[side*.68,.755,1.797],[side*1.075,.755,1.797],
-        [side*1.075,.755,2.43],[side*.68,.755,2.43],body);
-    }
+    // The hood and side atlas skins now meet on the sculpted shoulder; no flat,
+    // body-colour filler plates interrupt the continuous team wrap.
     // Full-width front splitter, side skirts and a shaped rear diffuser.
-    boxData(data,[0,.16,2.22],[2.28,.10,.42],'#111820');
+    boxData(data,[0,.145,2.22],[2.10,.075,.34],'#111820');
     for(const side of [-1,1]){
       boxData(data,[side*1.02,.205,-.08],[.13,.14,2.75],'#111820');
       boxData(data,[side*1.065,.145,-.08],[.035,.025,2.58],car.accent);
@@ -2127,10 +2143,15 @@
     }
     // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
     for(const side of [-1,1]){
-      boxData(data,[side*.255,.70,2.455],[.20,.12,.045],dark);
-      boxData(data,[side*.255,.715,2.481],[.15,.035,.018],'#dcebf0');
-      boxData(data,[side*.245,.68,-2.445],[.20,.12,.045],dark);
-      boxData(data,[side*.245,.69,-2.472],[.15,.028,.018],'#e4313c');
+      // Thin, angled LED headlamps and rear lamps sit flush with the fascia.
+      pushQuad(data,[side*.17,.688,2.466],[side*.325,.682,2.466],
+        [side*.355,.638,2.466],[side*.195,.642,2.466],dark);
+      pushQuad(data,[side*.195,.669,2.473],[side*.315,.665,2.473],
+        [side*.338,.646,2.473],[side*.216,.650,2.473],'#dcebf0');
+      pushQuad(data,[side*.245,.685,-2.445],[side*.445,.685,-2.445],
+        [side*.445,.655,-2.445],[side*.245,.655,-2.445],dark);
+      pushQuad(data,[side*.265,.674,-2.452],[side*.425,.674,-2.452],
+        [side*.425,.662,-2.452],[side*.265,.662,-2.452],'#e4313c');
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
       for(let step=0;step<14;step++){
         const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;
@@ -4018,7 +4039,7 @@
     // Force browsers to fetch the corrected team art instead of reusing an older cached copy.
     const asset=isNissan?assetPath+'?v=nissan-sponsor-detail-20261202'
       :isHonda?assetPath+'?v=honda-sponsor-detail-20261202'
-      :assetPath+'?v=supra-sponsor-detail-20261202';
+      :assetPath+'?v=supra-rear-deck-wrap-front-cleanup-20261202';
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){

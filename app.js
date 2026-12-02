@@ -636,9 +636,14 @@ function resolvePlayerCarContacts(player,dt){
       const relTangent=(player.vx-aiVx)*tangentX+(player.vz-aiVz)*tangentZ;
       player.vx-=tangentX*relTangent*.035;
       player.vz-=tangentZ*relTangent*.035;
-      rival.speed=Math.max(0,(Number(rival.speed)||0)-Math.min(5,Math.abs(relNormal)*.10));
+      const transferredSpeed=Math.min(5,Math.abs(relNormal)*.10);
+      // If the AI is ahead, pass a little momentum into it; if it rear-ends the player,
+      // let the AI lose speed instead.
+      if(rfx*nx+rfz*nz<0)rival.speed=Math.min(93,(Number(rival.speed)||0)+transferredSpeed);
+      else rival.speed=Math.max(0,(Number(rival.speed)||0)-transferredSpeed);
     }
-    player.collisionPulse=Math.max(Number(player.collisionPulse)||0,Math.min(1,Math.abs(relNormal)/18));
+    player.collisionPulse=Math.max(Number(player.collisionPulse)||0,
+      Math.min(1,Math.max(Math.abs(relNormal)/18,minOverlap/1.5)));
     const contactSpeed=Math.hypot(player.vx,player.vz);
     if(minOverlap>.06&&(Math.abs(relNormal)>1.2||contactSpeed>18)&&(Number(player.collisionFxCooldown)||0)<=0){
       player.collisionFxPending=true;

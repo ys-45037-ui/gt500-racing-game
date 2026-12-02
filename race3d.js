@@ -108,7 +108,7 @@
       vec4 paintColor=vColor;
       paintColor.rgb=mix(paintColor.rgb,uGlbBaseColor.rgb,uGlbPaint*paintColor.a);
       paintColor.a=mix(paintColor.a,1.0,uGlbPaint);
-      if(uVehicleLiveryEnabled>0.5&&uGlbPaint>0.5&&paintColor.a>0.5){
+      if(uVehicleLiveryEnabled>0.5&&uGlbPaint>0.5&&vColor.a>0.5){
         vec2 decalUv=vec2(0.0); float decalWeight=0.0;
         float sideFacing=smoothstep(0.40,0.72,abs(localNormal.x));
         float sideHeight=clamp((vLocalPosition.y-0.20)/0.82,0.0,1.0);

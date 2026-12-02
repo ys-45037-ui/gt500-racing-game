@@ -3096,7 +3096,13 @@
       const hondaCarbon=parseHex('#0b1117');
       const hondaDark=parseHex('#111820');
       const hondaFrontZ=2.535,hondaRearZ=-2.505;
-      // Low, wide front bumper: a broad center intake with two recessed corner ducts.
+      // The Civic nose is broad and comparatively flat: a narrow upper grille,
+      // centered Honda badge, long LED clusters and a single deep lower aperture.
+      pushQuad(data,[-.55,.646,hondaFrontZ+.018],[.55,.646,hondaFrontZ+.018],
+        [.49,.612,hondaFrontZ+.018],[-.49,.612,hondaFrontZ+.018],hondaCarbon);
+      cylinderZ(data,0,.650,hondaFrontZ+.050,.057,.024,'#c9d1d4');
+      cylinderZ(data,0,.650,hondaFrontZ+.068,.039,.014,'#151b20');
+      boxData(data,[0,.650,hondaFrontZ+.080],[.052,.009,.010],'#e7ecee');
       pushQuad(data,[-.78,.59,hondaFrontZ],[.78,.59,hondaFrontZ],
         [.70,.36,hondaFrontZ+.018],[-.70,.36,hondaFrontZ+.018],hondaDark);
       for(let vane=0;vane<9;vane++){
@@ -3104,24 +3110,25 @@
         boxData(data,[x,.475,hondaFrontZ+.038],[.022,.145,.022],'#718087');
       }
       for(const side of [-1,1]){
-        boxData(data,[side*.91,.505,hondaFrontZ],[.27,.235,.085],hondaCarbon);
-        pushQuad(data,[side*.80,.43,hondaFrontZ+.052],[side*1.015,.43,hondaFrontZ+.052],
-          [side*.985,.585,hondaFrontZ+.052],[side*.835,.585,hondaFrontZ+.052],parseHex('#26343d'));
+        // Recessed outer brake duct follows the fender edge without protruding past it.
+        boxData(data,[side*.84,.505,hondaFrontZ],[.19,.225,.060],hondaCarbon);
+        pushQuad(data,[side*.77,.43,hondaFrontZ+.040],[side*.94,.43,hondaFrontZ+.040],
+          [side*.92,.585,hondaFrontZ+.040],[side*.80,.585,hondaFrontZ+.040],parseHex('#26343d'));
         for(let l=0;l<3;l++){
-          boxData(data,[side*(.855+l*.060),.505,hondaFrontZ+.078],[.018,.13,.016],'#8c989e');
+          boxData(data,[side*(.815+l*.047),.505,hondaFrontZ+.060],[.014,.13,.014],'#8c989e');
         }
-        // Slim, low-set headlamp units with a tapered LED signature.
-        boxData(data,[side*.70,.705,hondaFrontZ-.008],[.59,.135,.075],hondaCarbon);
-        pushQuad(data,[side*.43,.675,hondaFrontZ+.038],[side*.985,.655,hondaFrontZ+.038],
-          [side*.91,.732,hondaFrontZ+.038],[side*.48,.748,hondaFrontZ+.038],light);
-        for(let led=0;led<5;led++){
-          const x=side*(.51+led*.088),y=.682+led*.009;
-          boxData(data,[x,y,hondaFrontZ+.058],[.026,.022,.018],'#f6ffff');
+        // Long, thin FL5-inspired headlamp: restrained housing, four clear LED cells.
+        boxData(data,[side*.68,.705,hondaFrontZ-.008],[.48,.112,.060],hondaCarbon);
+        pushQuad(data,[side*.445,.675,hondaFrontZ+.032],[side*.905,.662,hondaFrontZ+.032],
+          [side*.87,.728,hondaFrontZ+.032],[side*.49,.744,hondaFrontZ+.032],light);
+        for(let led=0;led<4;led++){
+          const x=side*(.505+led*.078),y=.686+led*.008;
+          boxData(data,[x,y,hondaFrontZ+.050],[.022,.018,.014],'#f6ffff');
         }
         // Front corner dive-plane and vertical end fence.
-        pushTriangle(data,[side*.79,.43,2.505],[side*1.19,.23,2.38],[side*1.10,.52,2.47],car.accent);
-        pushQuad(data,[side*1.10,.17,2.29],[side*1.17,.17,2.29],
-          [side*1.17,.43,2.51],[side*1.10,.48,2.51],hondaCarbon);
+        pushTriangle(data,[side*.82,.43,2.505],[side*1.12,.23,2.38],[side*1.04,.52,2.47],car.accent);
+        pushQuad(data,[side*1.04,.17,2.29],[side*1.11,.17,2.29],
+          [side*1.11,.43,2.51],[side*1.04,.48,2.51],hondaCarbon);
       }
       // Deep, nearly full-width carbon splitter and its stepped outer lips.
       pushQuad(data,[-1.20,.155,2.55],[1.20,.155,2.55],
@@ -4197,10 +4204,9 @@
           drawLiverySide(mesh.nissanUpperSideLivery[0],upperSideUV,false);
           drawLiverySide(mesh.nissanUpperSideLivery[1],upperSideUV,true);
         }
-        // Add a separate upper-nose team identity band directly above the lower fascia strip.
-        drawLiveryPanel([[-.48,.555,2.545],[.48,.555,2.545],[.48,.315,2.545],[-.48,.315,2.545]],crop(15,393,245,425));
-        // Preserve the existing custom lower front bumper strip.
-        drawLiveryPanel([[-.54,.315,2.545],[.54,.315,2.545],[.54,.215,2.545],[-.54,.215,2.545]],crop(15,378,245,393));
+        // Team identity now spans the full upper bumper and the center-lower lip.
+        drawLiveryPanel([[-.73,.565,2.545],[.73,.565,2.545],[.73,.315,2.545],[-.73,.315,2.545]],crop(15,393,245,425));
+        drawLiveryPanel([[-.65,.315,2.545],[.65,.315,2.545],[.65,.215,2.545],[-.65,.215,2.545]],crop(15,378,245,393));
         // Restore the previous rear-end team panel as part of the full-body wrap.
         drawLiveryPanel([[.72,.75,-2.422],[-.72,.75,-2.422],[-.72,.29,-2.422],[.72,.29,-2.422]],crop(263,378,585,440));
       }else if(isHondaAtlas){
@@ -4220,8 +4226,8 @@
         drawLiverySide(mesh.hoodLivery,cropTop(15,214,245,372),false,17,49);
         drawLiverySide(mesh.roofLivery,cropTop(265,214,420,372),false,17,49);
         if(mesh.deckLivery)drawLiverySide(mesh.deckLivery,cropTop(435,214,585,372),false,17,49);
-        // Small front and rear cap wraps use the matching nose/deck artwork.
-        drawLiveryPanel([[-.63,.72,2.468],[.63,.72,2.468],[.63,.18,2.468],[-.63,.18,2.468]],crop(15,382,245,432));
+        // Front wrap now spans the broadened nose and meets both headlamp shoulders.
+        drawLiveryPanel([[-.82,.76,2.468],[.82,.76,2.468],[.82,.17,2.468],[-.82,.17,2.468]],crop(15,382,245,432));
         drawLiveryPanel([[.66,.78,-2.428],[-.66,.78,-2.428],[-.66,.18,-2.428],[.66,.18,-2.428]],crop(263,382,585,432));
       }else{
         const sideUV=[.015,.785,.985,.98],hoodUV=[.02,.435,.66,.755],

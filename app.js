@@ -193,20 +193,25 @@ function handleServerMessage(m){
   if(m.type==='room:update'){room=m.room;isHost=room?.hostId===myPlayerId||room?.players?.some(p=>p.id===myPlayerId&&p.isHost);renderLobby();return;}
   if(m.type==='room:left'){room=null;isHost=false;renderLobby();lobbyNotice('ルームから退出しました。');setMode(mode);return;}
   if(m.type==='player:state'){
-    if(game&&m.state.id!==myPlayerId){
-      const received=performance.now();
-      const previous=peerStates.get(m.state.id);
-      // Retain the previous network pose so the renderer can interpolate packet-to-packet
-      // instead of visibly snapping remote cars at the network update frequency.
-      const renderPrev=previous?{
-        x:previous.x,z:previous.z,progress:previous.progress,
-        headingWorld:previous.headingWorld,heading:previous.heading,lane:previous.lane
-      }:null;
-      peerStates.set(m.state.id,{
-        ...m.state,received,renderPrev,
-        renderPrevReceived:previous?.received??received
-      });
-    }
+    const state=m.state;
+    if(!state||typeof state.id!=='string'||state.id===myPlayerId)return;
+    const hasProgress=Number.isFinite(Number(state.progress));
+    const hasWorldPosition=Number.isFinite(Number(state.x))&&Number.isFinite(Number(state.z));
+    if(!hasProgress&&!hasWorldPosition)return;
+    const received=performance.now();
+    const previous=peerStates.get(state.id);
+    // Keep packets even while this client is still loading the 3D course.
+    // Interpolate only across closely spaced packets; after a load/resume gap,
+    // snap to the fresh authoritative pose instead of blending from an old race pose.
+    const canInterpolate=previous&&received-(previous.received||0)<500;
+    const renderPrev=canInterpolate?{
+      x:previous.x,z:previous.z,progress:previous.progress,
+      headingWorld:previous.headingWorld,heading:previous.heading,lane:previous.lane
+    }:null;
+    peerStates.set(state.id,{
+      ...state,received,renderPrev,
+      renderPrevReceived:canInterpolate?previous.received:received
+    });
     return;
   }
   if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
@@ -281,7 +286,12 @@ async function startRace(fromOnline){
     await window.GT500Race3D.prepareCars?.(cars,selectedCar);
     $('race-canvas')?.classList.remove('hidden');
 
-    peerStates.clear();paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+    const peerNow=performance.now();
+    for(const [peerId,peer] of peerStates){
+      if(peerNow-(peer.received||0)>4500)peerStates.delete(peerId);
+      else{peer.renderPrev=null;peer.renderPrevReceived=peer.received;}
+    }
+    paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=mode==='timeattack'?0:(fromOnline&&room?Math.max(0,15-room.players.length):14);
     const startProgress=.001,gridLane=2.1,trackLength=window.GT500Race3D.length;
@@ -1258,7 +1268,7 @@ function loop(now){
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);
     drawRace();
-    if(game.fromOnline&&game.raceActive&&now-lastBroadcast>50){
+    if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{x:p.x||0,y:p.y||0,z:p.z||0,angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,brake:Number(p.controls?.brake)||0}});
     }

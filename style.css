@@ -224,3 +224,12 @@
 .btn-ready.is-ready{border-color:#526879;background:#263747;color:#d9e7ef}
 .lobby-footer .btn-primary:disabled{opacity:.52}
 @media(max-width:640px){.lobby-footer{align-items:stretch}.lobby-footer-actions{display:grid;grid-template-columns:1fr 1fr}.lobby-footer>.btn-primary{width:100%}}
+
+/* First-person GT500 cockpit layout: keep telemetry at the windscreen corners. */
+.game-frame.driver-view-active .race-telemetry{width:126px;padding:8px 10px;background:rgba(5,12,18,.78);border-color:#647983}
+.game-frame.driver-view-active .game-frame canvas.track-minimap{opacity:.88}
+.game-frame.driver-view-active .canvas-help{left:auto;right:12px;bottom:12px;opacity:.68;font-size:9px}
+@media(max-width:640px){
+  .game-frame.driver-view-active .race-telemetry{width:104px;padding:6px 7px}
+  .game-frame.driver-view-active .canvas-help{right:8px;bottom:8px;font-size:8px}
+}

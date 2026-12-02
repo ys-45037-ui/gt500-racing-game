@@ -190,7 +190,23 @@ function handleServerMessage(m){
   if(m.type==='room:created'||m.type==='room:joined'){room=m.room;isHost=!!m.host;setMode('online');renderLobby();$('lobby-info').textContent=m.type==='room:created'?'ルームを作成しました。コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。';return;}
   if(m.type==='room:update'){room=m.room;renderLobby();return;}
   if(m.type==='room:left'){room=null;isHost=false;renderLobby();setMode(mode);return;}
-  if(m.type==='player:state'){if(game&&m.state.id!==myPlayerId)peerStates.set(m.state.id,{...m.state,received:performance.now()});return;}
+  if(m.type==='player:state'){
+    if(game&&m.state.id!==myPlayerId){
+      const received=performance.now();
+      const previous=peerStates.get(m.state.id);
+      // Retain the previous network pose so the renderer can interpolate packet-to-packet
+      // instead of visibly snapping remote cars at the network update frequency.
+      const renderPrev=previous?{
+        x:previous.x,z:previous.z,progress:previous.progress,
+        headingWorld:previous.headingWorld,heading:previous.heading,lane:previous.lane
+      }:null;
+      peerStates.set(m.state.id,{
+        ...m.state,received,renderPrev,
+        renderPrevReceived:previous?.received??received
+      });
+    }
+    return;
+  }
   if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
   if(m.type==='race:started'){room=m.room;renderLobby();if(!game)startRace(true);return;}
   if(m.type==='race:finish'){return;}

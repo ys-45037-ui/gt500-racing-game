@@ -72,7 +72,7 @@
     uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
     uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
     uniform vec4 uVehicleFrontRect; uniform vec4 uVehicleRearRect;
-    uniform sampler2D uEnvironmentSharp; uniform sampler2D uEnvironmentSoft;
+    uniform sampler2D uEnvironmentSharp; uniform sampler2D uEnvironmentSoft; uniform float uEnvironmentEnabled;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     varying vec3 vLocalPosition; varying vec3 vLocalNormal;
     float hash21(vec2 p){
@@ -327,13 +327,17 @@
       vec3 reflectedDirection=reflect(-v,n);
       float envLongitude=atan(reflectedDirection.z,reflectedDirection.x);
       float envLatitude=asin(clamp(reflectedDirection.y,-1.0,1.0));
-      vec2 environmentUv=vec2(envLongitude*0.159154943+0.5,envLatitude*0.318309886+0.5);
-      // A real panoramic lighting probe replaces the old flat blue reflection gradient.
-      // A separately blurred probe gives rough paint, carbon and glass distinct response.
-      vec3 environmentSharp=srgbToLinear(texture2D(uEnvironmentSharp,environmentUv).rgb);
-      vec3 environmentSoft=srgbToLinear(texture2D(uEnvironmentSoft,environmentUv).rgb);
-      float environmentBlur=clamp(roughness*1.72,0.0,1.0);
-      vec3 environmentTint=mix(environmentSharp,environmentSoft,environmentBlur);
+      vec3 environmentTint=mix(vec3(0.105,0.13,0.16),vec3(0.54,0.68,0.82),
+        clamp(reflectedDirection.y*0.5+0.5,0.0,1.0));
+      if(uEnvironmentEnabled>0.5){
+        // A real panoramic lighting probe replaces the old flat blue reflection gradient.
+        // A separately blurred probe gives rough paint, carbon and glass distinct response.
+        vec2 environmentUv=vec2(envLongitude*0.159154943+0.5,envLatitude*0.318309886+0.5);
+        vec3 environmentSharp=srgbToLinear(texture2D(uEnvironmentSharp,environmentUv).rgb);
+        vec3 environmentSoft=srgbToLinear(texture2D(uEnvironmentSoft,environmentUv).rgb);
+        float environmentBlur=clamp(roughness*1.72,0.0,1.0);
+        environmentTint=mix(environmentSharp,environmentSoft,environmentBlur);
+      }
       // Broad sky reflections and a restrained grazing-angle Fresnel response give the
       // painted bodywork more depth without adding another texture or render pass.
       float viewFresnel=pow(1.0-ndv,5.0);
@@ -726,7 +730,8 @@
       vehicleHoodRect:gl.getUniformLocation(program,'uVehicleHoodRect'),vehicleRoofRect:gl.getUniformLocation(program,'uVehicleRoofRect'),
       vehicleDeckRect:gl.getUniformLocation(program,'uVehicleDeckRect'),vehicleFrontRect:gl.getUniformLocation(program,'uVehicleFrontRect'),
       vehicleRearRect:gl.getUniformLocation(program,'uVehicleRearRect'),
-      environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft')
+      environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft'),
+      environmentEnabled:gl.getUniformLocation(program,'uEnvironmentEnabled')
     };
     const environmentTextures=buildRacingEnvironmentTextures();
     environmentTextureSharp=environmentTextures?.sharp||null;
@@ -735,6 +740,7 @@
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSharp);
     gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSoft);
     gl.uniform1i(loc.environmentSharp,1);gl.uniform1i(loc.environmentSoft,2);
+    gl.uniform1f(loc.environmentEnabled,environmentTextureSharp&&environmentTextureSoft?1:0);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);

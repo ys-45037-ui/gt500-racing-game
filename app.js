@@ -883,12 +883,12 @@ function updatePlayer(dt){
     p.roadY=Number.isFinite(before.y)?before.y:p.roadY;
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
-    // Blend in gravel resistance as the car leaves the asphalt. Deep dirt is
-    // capped at 90% of normal top speed, with reduced drive and extra rolling drag.
-    const dirtAmount=Math.min(1,offBefore/Math.max(1,width*.28));
-    const dirtSpeedLimit=93*(1-.10*dirtAmount);
-    const dirtEngine=engine*(1-.08*dirtAmount);
-    const dirtRollingResistance=dirtAmount*(.85+speedNow*.025);
+    // A thin layer of dirt should cost a little speed immediately, while
+    // deeper gravel progressively adds drag without making shallow run-off feel sticky.
+    const dirtAmount=Math.min(1,offBefore/Math.max(1,width*.42));
+    const dirtSpeedLimit=93*(1-.14*dirtAmount);
+    const dirtEngine=engine*(1-.10*dirtAmount);
+    const dirtRollingResistance=dirtAmount*(.95+speedNow*.028);
     forward=Math.max(0,Math.min(dirtSpeedLimit,
       forward+(dirtEngine-braking-handBrake-rollingDrag-dirtRollingResistance)*dt));
     const slipAngle=Math.atan2(Math.abs(lateral),Math.max(8,Math.abs(forward)));

@@ -782,6 +782,48 @@ function updatePlayer(dt){
   p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);updateTrackLimitPenalty(p);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
 }
+function resolveAICarContacts(){
+  if(!game?.is3d||!Array.isArray(game.ai)||game.ai.length<2)return;
+  const halfLength=2.34,halfWidth=1.18,length=window.GT500Race3D.length;
+  for(let i=0;i<game.ai.length;i++){
+    const a=game.ai[i];
+    if(!a||a.finish||!Number.isFinite(a.progress))continue;
+    const sa=window.GT500Race3D.sampleAt(a.progress);
+    const afx=sa.tangent[0],afz=sa.tangent[1],arx=sa.tangent[1],arz=-sa.tangent[0];
+    for(let j=i+1;j<game.ai.length;j++){
+      const b=game.ai[j];
+      if(!b||b.finish||!Number.isFinite(b.progress))continue;
+      const sb=window.GT500Race3D.sampleAt(b.progress);
+      if(Math.abs(sa.pos[1]-sb.pos[1])>1.35)continue;
+      const bfx=sb.tangent[0],bfz=sb.tangent[1],brx=sb.tangent[1],brz=-sb.tangent[0];
+      let dx=sa.pos[0]+arx*(Number(a.lane)||0)-sb.pos[0]-brx*(Number(b.lane)||0);
+      let dz=sa.pos[2]+arz*(Number(a.lane)||0)-sb.pos[2]-brz*(Number(b.lane)||0);
+      const axes=[[afx,afz],[arx,arz],[bfx,bfz],[brx,brz]];
+      let minOverlap=Infinity,nx=0,nz=0,separated=false;
+      for(let k=0;k<4;k++){
+        const ax=axes[k][0],az=axes[k][1],distance=dx*ax+dz*az;
+        const ra=halfLength*Math.abs(afx*ax+afz*az)+halfWidth*Math.abs(arx*ax+arz*az);
+        const rb=halfLength*Math.abs(bfx*ax+bfz*az)+halfWidth*Math.abs(brx*ax+brz*az);
+        const overlap=ra+rb-Math.abs(distance);
+        if(overlap<=0){separated=true;break;}
+        if(overlap<minOverlap){const sign=distance<0?-1:1;minOverlap=overlap;nx=ax*sign;nz=az*sign;}
+      }
+      if(separated||!Number.isFinite(minOverlap))continue;
+      const shift=(minOverlap+.018)*.5,shax=nx*shift,shaz=nz*shift;
+      a.progress=(a.progress+(shax*afx+shaz*afz)/length+1)%1;
+      a.lane=(Number(a.lane)||0)+shax*arx+shaz*arz;
+      b.progress=(b.progress+(-shax*bfx-shaz*bfz)/length+1)%1;
+      b.lane=(Number(b.lane)||0)-shax*brx-shaz*brz;
+      const av=Number(a.speed)||0,bv=Number(b.speed)||0;
+      const relative=(av*afx-bv*bfx)*nx+(av*afz-bv*bfz)*nz;
+      if(relative<0){
+        const impulse=-relative*.59;
+        a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
+        b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
+      }
+    }
+  }
+}
 function updateAI(dt){
   if(game?.is3d){
     const length=window.GT500Race3D.length;
@@ -847,6 +889,8 @@ function updateAI(dt){
       if(old>.90&&a.progress<.10)a.lap++;
       if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;beginFinishPresentation(a);}
     }
+    // Resolve AI-to-AI body contact after all opponents have advanced this frame.
+    resolveAICarContacts();
     return;
   }
   for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}

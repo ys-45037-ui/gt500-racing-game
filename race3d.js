@@ -4798,7 +4798,7 @@
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
       // The cockpit-facing wheel axis is mirrored relative to the vehicle yaw basis.
       // Invert only this visual angle so the rendered rim turns the same way as the input.
-      const wheelSteer=Math.max(-.62,Math.min(.62,(Number(p.controls?.steer)||0)*.58));
+      const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;

@@ -804,16 +804,24 @@ function updatePlayer(dt){
 function resolveAICarContacts(){
   if(!game?.is3d||!Array.isArray(game.ai)||game.ai.length<2)return;
   const halfLength=2.34,halfWidth=1.18,length=window.GT500Race3D.length;
+  // Cache each opponent's current road frame once per contact pass. The cache is
+  // refreshed only for cars moved by a collision, avoiding repeated sampleAt work
+  // for the same opponents during the all-pairs SAT checks.
+  const samples=game.ai.map(entry=>
+    entry&&!entry.finish&&Number.isFinite(entry.progress)
+      ?window.GT500Race3D.sampleAt(entry.progress):null
+  );
   for(let i=0;i<game.ai.length;i++){
     const a=game.ai[i];
     if(!a||a.finish||!Number.isFinite(a.progress))continue;
-    let sa=window.GT500Race3D.sampleAt(a.progress);
+    let sa=samples[i];
+    if(!sa)continue;
     let afx=sa.tangent[0],afz=sa.tangent[1],arx=sa.tangent[1],arz=-sa.tangent[0];
     for(let j=i+1;j<game.ai.length;j++){
       const b=game.ai[j];
       if(!b||b.finish||!Number.isFinite(b.progress))continue;
-      const sb=window.GT500Race3D.sampleAt(b.progress);
-      if(Math.abs(sa.pos[1]-sb.pos[1])>1.35)continue;
+      const sb=samples[j];
+      if(!sb||Math.abs(sa.pos[1]-sb.pos[1])>1.35)continue;
       const bfx=sb.tangent[0],bfz=sb.tangent[1],brx=sb.tangent[1],brz=-sb.tangent[0];
       let dx=sa.pos[0]+arx*(Number(a.lane)||0)-sb.pos[0]-brx*(Number(b.lane)||0);
       let dz=sa.pos[2]+arz*(Number(a.lane)||0)-sb.pos[2]-brz*(Number(b.lane)||0);
@@ -840,22 +848,24 @@ function resolveAICarContacts(){
         a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
         b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
       }
+      // Refresh both samples immediately after positional correction. These same
+      // values also anchor any collision sparks, so each road projection is reused.
+      sa=window.GT500Race3D.sampleAt(a.progress);
+      const correctedB=window.GT500Race3D.sampleAt(b.progress);
+      samples[i]=sa;samples[j]=correctedB;
       if(minOverlap>.06&&(Math.abs(relative)>1.2||Math.max(av,bv)>18)){
         const energy=Math.min(1,Math.max(Math.abs(relative)/24,minOverlap/1.5));
         if((Number(a.collisionFxCooldown)||0)<=0){
-          const centerA=window.GT500Race3D.sampleAt(a.progress);
-          a.collisionFxPending=true;a.collisionFxX=centerA.pos[0]+centerA.tangent[1]*(Number(a.lane)||0);
-          a.collisionFxZ=centerA.pos[2]-centerA.tangent[0]*(Number(a.lane)||0);
+          a.collisionFxPending=true;a.collisionFxX=sa.pos[0]+sa.tangent[1]*(Number(a.lane)||0);
+          a.collisionFxZ=sa.pos[2]-sa.tangent[0]*(Number(a.lane)||0);
           a.collisionFxNX=-nx;a.collisionFxNZ=-nz;a.collisionFxStrength=energy;a.collisionFxCooldown=.14;
         }
         if((Number(b.collisionFxCooldown)||0)<=0){
-          const centerB=window.GT500Race3D.sampleAt(b.progress);
-          b.collisionFxPending=true;b.collisionFxX=centerB.pos[0]+centerB.tangent[1]*(Number(b.lane)||0);
-          b.collisionFxZ=centerB.pos[2]-centerB.tangent[0]*(Number(b.lane)||0);
+          b.collisionFxPending=true;b.collisionFxX=correctedB.pos[0]+correctedB.tangent[1]*(Number(b.lane)||0);
+          b.collisionFxZ=correctedB.pos[2]-correctedB.tangent[0]*(Number(b.lane)||0);
           b.collisionFxNX=nx;b.collisionFxNZ=nz;b.collisionFxStrength=energy;b.collisionFxCooldown=.14;
         }
       }
-      sa=window.GT500Race3D.sampleAt(a.progress);
       afx=sa.tangent[0];afz=sa.tangent[1];arx=sa.tangent[1];arz=-sa.tangent[0];
     }
   }

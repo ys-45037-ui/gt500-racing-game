@@ -1981,9 +1981,10 @@
     // Dedicated Supra GT body profile: wider shoulders, a lower nose and a
     // pronounced rear haunch. The paint and panels are generated from this shape.
     const bodySections=[
-      // The nose is narrowed to match the 460:354 front-sticker aspect.
-      {z:2.44,w:.75,tw:.46,bottom:.15,shoulder:.53,top:.73},
-      {z:2.12,w:1.52,tw:.94,bottom:.14,shoulder:.68,top:.88},
+      // The actual 2025 Supra has a broad, low front face with the headlights
+      // carried out toward the fenders; avoid the old narrow pointed "snout".
+      {z:2.44,w:1.66,tw:1.34,bottom:.15,shoulder:.67,top:.82},
+      {z:2.12,w:1.80,tw:1.45,bottom:.14,shoulder:.76,top:.93},
       {z:1.62,w:1.98,tw:1.27,bottom:.13,shoulder:.86,top:.99},
       {z:1.02,w:2.18,tw:1.48,bottom:.13,shoulder:.93,top:1.07},
       {z:.35,w:2.14,tw:1.49,bottom:.13,shoulder:.92,top:1.09},
@@ -2110,8 +2111,11 @@
     // Carefully restrained GT500 aero details: one outer intake, one dive plane,
     // and rear bumper vents. The end caps themselves are now UV-mapped to their shell.
     for(const side of [-1,1]){
-      pushQuad(data,[side*.215,.31,2.475],[side*.355,.32,2.475],
-        [side*.342,.515,2.475],[side*.228,.495,2.475],dark);
+      // Recessed outer brake duct sits below each lamp, aligned to the widened nose.
+      pushQuad(data,[side*.79,.325,2.475],[side*1.015,.34,2.475],
+        [side*.99,.545,2.475],[side*.82,.525,2.475],dark);
+      pushQuad(data,[side*.825,.36,2.482],[side*.975,.37,2.482],
+        [side*.955,.405,2.482],[side*.84,.40,2.482],trim);
       pushQuad(data,[side*.78,.39,2.20],[side*1.04,.35,2.08],
         [side*.99,.43,1.93],[side*.76,.49,2.04],accent);
       pushQuad(data,[side*.43,.47,-2.462],[side*.67,.47,-2.462],
@@ -2141,17 +2145,60 @@
       pushQuad(data,[side*1.14,1.02,-2.38],[side*1.22,1.02,-2.38],
         [side*1.22,1.43,-2.12],[side*1.14,1.43,-2.12],accent);
     }
-    // Compact headlamp housings and tail lamps sit just outside the atlas-covered caps.
+    // One coherent Supra front fascia: thin outer lamps, large central lower
+    // intake, Toyota roundel, hood extraction slots and restrained corner inlets.
+    const fasciaZ=2.512;
+    pushQuad(data,[-.70,.565,fasciaZ],[.70,.565,fasciaZ],
+      [.595,.285,fasciaZ],[-.595,.285,fasciaZ],dark);
+    for(let slat=0;slat<6;slat++){
+      const y=.335+slat*.034;
+      boxData(data,[0,y,fasciaZ+.018],[1.12-.10*slat,.012,.018],'#53616a');
+    }
+    boxData(data,[0,.425,fasciaZ+.030],[.035,.205,.022],'#111820');
+    // Narrow upper grille and central Toyota emblem above the main opening.
+    pushQuad(data,[-.47,.612,fasciaZ+.018],[.47,.612,fasciaZ+.018],
+      [.40,.578,fasciaZ+.018],[-.40,.578,fasciaZ+.018],parseHex('#111820'));
+    cylinderZ(data,0,.635,fasciaZ+.048,.065,.025,'#c4cdd0');
+    cylinderZ(data,0,.635,fasciaZ+.066,.045,.016,'#151c22');
+    boxData(data,[0,.635,fasciaZ+.078],[.060,.010,.012],'#dce5e8');
     for(const side of [-1,1]){
-      // Thin, angled LED headlamps and rear lamps sit flush with the fascia.
-      pushQuad(data,[side*.17,.688,2.466],[side*.325,.682,2.466],
-        [side*.355,.638,2.466],[side*.195,.642,2.466],dark);
-      pushQuad(data,[side*.195,.669,2.473],[side*.315,.665,2.473],
-        [side*.338,.646,2.473],[side*.216,.650,2.473],'#dcebf0');
-      pushQuad(data,[side*.245,.685,-2.445],[side*.445,.685,-2.445],
-        [side*.445,.655,-2.445],[side*.245,.655,-2.445],dark);
-      pushQuad(data,[side*.265,.674,-2.452],[side*.425,.674,-2.452],
-        [side*.425,.662,-2.452],[side*.265,.662,-2.452],'#e4313c');
+      // Wide but very shallow GT500 headlight signature, tapering toward the wheel arch.
+      pushQuad(data,[side*.45,.653,fasciaZ+.025],[side*.885,.648,fasciaZ+.025],
+        [side*.83,.738,fasciaZ+.025],[side*.53,.755,fasciaZ+.025],parseHex('#0b1218'));
+      pushQuad(data,[side*.50,.672,fasciaZ+.045],[side*.84,.668,fasciaZ+.045],
+        [side*.80,.721,fasciaZ+.045],[side*.56,.734,fasciaZ+.045],parseHex('#dce8e9'));
+      for(let led=0;led<4;led++){
+        const x=side*(.57+led*.075);
+        boxData(data,[x,.696+led*.004,fasciaZ+.066],[.028,.020,.016],'#ffffff');
+      }
+      // Outer vertical cooling slot and a small bumper-edge blade.
+      pushQuad(data,[side*.89,.555,fasciaZ+.02],[side*1.015,.535,fasciaZ+.02],
+        [side*.99,.315,fasciaZ+.02],[side*.88,.325,fasciaZ+.02],parseHex('#090f14'));
+      pushQuad(data,[side*.86,.30,fasciaZ+.055],[side*1.12,.245,fasciaZ+.10],
+        [side*1.08,.31,fasciaZ+.10],[side*.91,.355,fasciaZ+.055],accent);
+    }
+    // Sculpted twin bonnet vents follow the crown rather than floating as decals.
+    const supraTopPoint=(x,z)=>{
+      let tw=bodySections[0].tw;
+      for(let n=0;n<bodySections.length-1;n++){
+        const a=bodySections[n],b=bodySections[n+1];
+        if(a.z>=z&&z>=b.z){
+          const t=(a.z-z)/(a.z-b.z);
+          tw=a.tw+(b.tw-a.tw)*t;
+          break;
+        }
+      }
+      const p=sampleShellTopPoint(bodyRings,z,.5-x/Math.max(.2,tw));
+      p[1]+=.018;
+      return p;
+    };
+    for(const side of [-1,1]){
+      pushQuad(data,supraTopPoint(side*.31,1.75),supraTopPoint(side*.54,1.77),
+        supraTopPoint(side*.55,2.02),supraTopPoint(side*.33,2.04),dark);
+      pushQuad(data,supraTopPoint(side*.35,1.80),supraTopPoint(side*.39,1.80),
+        supraTopPoint(side*.40,1.99),supraTopPoint(side*.36,1.99),parseHex('#39464e'));
+    }
+    for(const side of [-1,1]){
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
       for(let step=0;step<14;step++){
         const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;
@@ -2166,7 +2213,6 @@
     }
     boxData(data,[0,.30,-2.44],[.22,.10,.025],'#111820');
     for(const side of [-1,1]){
-      boxData(data,[side*.89,.255,2.31],[.08,.07,.16],accent);
       boxData(data,[side*.48,.24,-2.40],[.11,.06,.045],'#b9c3c7');
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite)){

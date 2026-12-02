@@ -25,7 +25,7 @@ Reference: [Official course guide](https://www.mr-motegi.jp/course_m/) and [offi
 
 ## Elevation and rendering notes
 
-The source GPX does not include elevation values. The game path therefore uses an approximate profile digitized from the elevation graph in the official course PDF. The 30.4 m total vertical difference is retained, and piecewise-linear interpolation keeps the generated segment grades within the published +4.916% / -4.650% longitudinal gradient limits. This is a visual interpretation of the published profile, not a point-by-point survey or GSI DEM extraction.
+The source GPX does not include elevation values. The game path uses a piecewise-linear interpretation digitized from the official elevation graph and normalized to the sampled route's local minimum. Its sampled vertical range is 30.394 m, close to the published 30.4 m. The discrete approximately 4 m path samples produce maximum local gradients of about +4.92% and -4.65%, close to the published +4.916% / -4.650% limits. This is a visual interpretation of the published profile, not a point-by-point survey or GSI DEM extraction.
 
 The renderer skips the old diagram-traced Motegi mesh and generates the asphalt ribbon, terrain heightfield, runoff, kerbs, outer barriers, pit complex, stands and trees from the new route. The road ribbon uses a 13.5 m average width within the official 12–15 m range. Crossfall, exact kerb polygons, pit-lane surface geometry and off-track topography remain procedural approximations.
 

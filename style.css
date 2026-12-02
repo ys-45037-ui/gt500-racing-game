@@ -233,3 +233,12 @@
   .game-frame.driver-view-active .race-telemetry{width:104px;padding:6px 7px}
   .game-frame.driver-view-active .canvas-help{right:8px;bottom:8px;font-size:8px}
 }
+
+
+/* Browser-local high-detail standard GT500 model registration */
+.vehicle-model-panel{display:flex;align-items:center;justify-content:space-between;gap:24px;margin:10px 0 16px;padding:18px 20px;border:1px solid #3b5964;border-radius:4px;background:linear-gradient(120deg,#132832,#101922)}
+.vehicle-model-controls{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:8px;width:min(650px,58%);flex-shrink:0}
+.vehicle-model-controls label{display:block;color:#b6c8d0;font-size:9px;font-weight:800;line-height:1.5}
+.vehicle-model-controls input{display:block;width:100%;min-width:0;margin-top:5px;padding:7px 5px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#e9f1f2;font:600 9px var(--font)}
+.vehicle-model-controls p{grid-column:1/-1;margin:2px 0 0;color:#8fb6b4;font-size:9px;line-height:1.6}
+@media(max-width:760px){.vehicle-model-panel{align-items:stretch;flex-direction:column;gap:13px;padding:15px}.vehicle-model-controls{width:100%;grid-template-columns:1fr}}

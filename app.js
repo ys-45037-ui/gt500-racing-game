@@ -1051,7 +1051,7 @@ function updateAI(dt){
           ));
           const curvature=Math.abs(headingDelta)/segmentDistance;
           if(step<2)localCurvature=Math.max(localCurvature,curvature);
-          const cornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,curvature));
+          const cornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,curvature))*.96;
           // Use the same 19.5 m/s² braking strength as the player's brake model.
           // The 6 m margin accounts for the sampled segment and vehicle length.
           const brakingDistance=Math.max(0,step*lookAheadStep-6);
@@ -1059,7 +1059,7 @@ function updateAI(dt){
           brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
         }
         a.aiCurvature=localCurvature;
-        a.aiCornerSpeed=Math.sqrt((2.65*9.81)/Math.max(.00018,localCurvature));
+        a.aiCornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
         a.aiBrakeSpeed=brakeSafeSpeed;
       }
       const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
@@ -1071,7 +1071,7 @@ function updateAI(dt){
       const aiTireTempGrip=Math.max(.82,1-Math.max(0,Math.abs(a.tireTemp-88)-7)*.0032);
       const aiTireWearGrip=Math.max(.78,1-a.tireWear*.38);
       a.tireGrip=aiTireTempGrip*aiTireWearGrip*aiCarGrip;
-      // Corner speed is a tyre/grip limit, not an AI difficulty bonus.
+      // Corner speed is a conservative tyre/grip limit, with a 4% reserve for sampling and line variation.
       // Skill changes straight-line pace only; it cannot cancel the physical braking limit.
       const cornerTarget=Math.max(12,Math.min(91,
         a.aiBrakeSpeed*Math.sqrt(aiTireTempGrip*aiTireWearGrip*aiCarGrip)

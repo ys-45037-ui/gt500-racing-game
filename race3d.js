@@ -540,6 +540,14 @@
         else pushQuad(data,p4,p3,p2,p1,parseHex(rimColor));
       }
       cylinderX(data,cx,cy,cz,.058,.405*lateral,rimColor);
+      // GT500 centre-lock hub: layered locknut, retaining ring and six visible fasteners.
+      cylinderX(data,cx+side*.207*lateral,cy,cz,.043,.020,'#59656d');
+      cylinderX(data,cx+side*.220*lateral,cy,cz,.029,.010,'#c0c9ce');
+      cylinderX(data,cx+side*.228*lateral,cy,cz,.014,.008,'#303a41');
+      for(let bolt=0;bolt<6;bolt++){
+        const a=bolt*Math.PI*2/6;
+        cylinderX(data,cx+side*.220*lateral,cy+Math.sin(a)*.047,cz+Math.cos(a)*.047,.006,.010,'#dce2e4');
+      }
     }
   }
   function buildTrackDetails(course){
@@ -1283,6 +1291,33 @@
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0,showroomLastRender=0;
   let showroomGround=null,showroomPlatform=null;
+  function addTireSidewallMark(data,side,radius,width,tireCode){
+    // Tiny embossed supplier marks use the tyre identity already registered for each 2025 entry.
+    const glyphs={
+      B:['110','101','110','101','110'],S:['111','100','111','001','111'],
+      Y:['101','101','010','010','010'],H:['101','101','111','101','101'],
+      D:['110','101','101','101','110'],L:['100','100','100','100','111']
+    };
+    const code=String(tireCode||'BS').toUpperCase().slice(0,2);
+    const patterns=code.split('').map(char=>glyphs[char]||glyphs.B);
+    const cell=.0052,totalCells=patterns.length*4-1,totalWidth=totalCells*cell;
+    const angle=2.18,radial=radius/.405,markRadius=.365*radial,lateral=width/.34;
+    const tangent=[Math.cos(angle),-Math.sin(angle)],outward=[Math.sin(angle),Math.cos(angle)];
+    const x=side*(.174*lateral+.0008);
+    const brandColor=code==='YH'?'#d9dfe2':code==='DL'?'#d5c36a':'#b8c1c5';
+    const point=(u,v)=>[
+      x,
+      Math.sin(angle)*markRadius+tangent[0]*u+outward[0]*v,
+      Math.cos(angle)*markRadius+tangent[1]*u+outward[1]*v
+    ];
+    for(let char=0;char<patterns.length;char++)for(let row=0;row<5;row++)for(let col=0;col<3;col++){
+      if(patterns[char][row][col]!=='1')continue;
+      const u=-totalWidth*.5+(char*4+col+.5)*cell,v=(2-row)*cell;
+      const hu=cell*.39,hv=cell*.39;
+      const a=point(u-hu,v-hv),b=point(u+hu,v-hv),c=point(u+hu,v+hv),d=point(u-hu,v+hv);
+      if(side>0)pushQuad(data,a,b,c,d,brandColor);else pushQuad(data,d,c,b,a,brandColor);
+    }
+  }
   function wheelSidewall(data,side,radius,width){
     const radial=radius/.405,lateral=width/.34,x=side*.174*lateral,segments=64;
     const point=(r,angle)=>[x,Math.sin(angle)*r*radial,Math.cos(angle)*r*radial];
@@ -1312,7 +1347,8 @@
     // Keep the axle-specific diameter and section width true to the published car specification.
     const rimColor=car?.wheelColor||'#c5cdd0';
     const radius=front?.340:.355,width=front?.300:.330,lateral=width/.34,radial=radius/.405;
-    const key='gt500-wheel-'+String(rimColor).toLowerCase()+(front?'-front680':'-rear710');
+    const tireCode=String(car?.tireCode||'BS').toUpperCase();
+    const key='gt500-wheel-'+String(rimColor).toLowerCase()+'-'+tireCode+(front?'-front680':'-rear710');
     if(wheelBuffers.has(key))return wheelBuffers.get(key);
     const d=[];
     cylinderX(d,0,0,0,radius,width,'#080c10');
@@ -1330,6 +1366,7 @@
     cylinderX(d,0,0,0,.195,.37*lateral,rimColor);
     cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
     wheelSidewall(d,-1,radius,width);wheelSidewall(d,1,radius,width);
+    addTireSidewallMark(d,-1,radius,width,tireCode);addTireSidewallMark(d,1,radius,width,tireCode);
     wheelSpokes(d,0,0,0,rimColor,width);
     const arr=new Float32Array(d),buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);

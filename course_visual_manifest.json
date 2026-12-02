@@ -22,20 +22,20 @@
       "web_mesh_bytes": 5069232,
       "bounds_min": [
         -932.3953247070312,
-        -260.0,
+        -260,
         -1372.5634765625
       ],
       "bounds_max": [
         2455.92431640625,
-        1430.0,
+        1430,
         1174.7763671875
       ],
       "camera_center": [
-        0.0,
-        12.0,
-        0.0
+        0,
+        12,
+        0
       ],
-      "camera_span": 2100.0
+      "camera_span": 2100
     },
     {
       "id": "motegi",
@@ -64,24 +64,24 @@
         1105.0980224609375
       ],
       "camera_center": [
-        0.0,
-        5.0,
-        0.0
+        0,
+        5,
+        0
       ],
-      "camera_span": 2100.0
+      "camera_span": 2100
     },
     {
       "id": "suzuka",
       "name": "鈴鹿サーキット",
       "file": "assets/courses/suzuka_course_visual.glb",
       "published_length_m": 5807,
-      "road_width_m_approx": 13.0,
-      "centerline_source": "既存プロトタイプ内のコース図トレース（概略ポリライン）。 (schematic trace expanded to published lap length; terrain elevation is artistic placeholder)",
+      "road_width_m_approx": 13,
+      "centerline_source": "OpenStreetMap relation 284570 centreline, expanded from 1,449 approximately 4 m samples and rescaled to the published 5,807 m four-wheel full-course length",
       "visual_only": true,
       "limitations": [
-        "道路中心線から一定幅で生成した試作道路。実測路端・縁石形状・排水・バンク角ではありません。",
-        "標高はGPX由来（富士）または視覚用の仮起伏です。周辺地形・樹木・建物・観客席・ピットレーンは演出用配置です。",
-        "車両走行・衝突判定・レース物理・正確な測量再現は含みません。"
+        "The racing line and centreline elevation follow public OpenStreetMap and GSI-derived samples; track width, kerbs, runoff and off-track terrain are simulator approximations.",
+        "The grade-separated crossover is generated from the two source-tagged bridge spans and their elevation difference; piers and deck details remain procedural approximations.",
+        "Pit buildings, grandstands, barriers, vegetation and signage are procedural visual assets rather than official 3D facility models."
       ],
       "web_mesh_file": "assets/courses/suzuka_mesh.bin",
       "web_mesh_vertices": 179460,
@@ -97,11 +97,12 @@
         966.8031616210938
       ],
       "camera_center": [
-        0.0,
-        5.0,
-        0.0
+        0,
+        5,
+        0
       ],
-      "camera_span": 2250.0
+      "camera_span": 2250,
+      "elevation_source": "Geospatial Information Authority of Japan (GSI) elevation tiles; per-sample vertical profile, cross-slope and bridge flags retained"
     }
   ]
 }

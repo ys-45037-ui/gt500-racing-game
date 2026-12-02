@@ -556,10 +556,9 @@
   }
   function buildTrackDetails(course){
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
-    const lift=course.id==='motegi'?.85:.48,data=[];
+    const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48,data=[];
     const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
     let travelled=0;
-    const offset=(p,dx,dz,distance,height=.035)=>[p[0]+dx*distance,p[1]+lift+height,p[2]+dz*distance];
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
@@ -567,35 +566,25 @@
       const turn=Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));
       const curvature=turn/Math.max(1,(len+Math.hypot(a[0]-prev[0],a[2]-prev[2]))*.5);
       const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
+      const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
+      const offset=(p,bank,side,distance,height)=>[p[0]+rx*side*distance,p[1]+lift+height+bank*side*distance,p[2]+rz*side*distance];
       for(const side of [-1,1]){
-        // Continuous painted edge line, with red/white rumble strips restricted to corner sections.
         if(curvature>.004){
-          // Raised, two-slope kerbs with a shallow outer face; red/white sections
-          // retain the existing interval pattern, but now catch light like real curbing.
-          const innerA=offset(a,rx*side,rz*side,half-.14,.045);
-          const innerB=offset(b,rx*side,rz*side,half-.14,.045);
-          const crestA=offset(a,rx*side,rz*side,half+.54,.082);
-          const crestB=offset(b,rx*side,rz*side,half+.54,.082);
-          const outerA=offset(a,rx*side,rz*side,half+.72,.035);
-          const outerB=offset(b,rx*side,rz*side,half+.72,.035);
-          const outerBaseA=offset(a,rx*side,rz*side,half+.72,.018);
-          const outerBaseB=offset(b,rx*side,rz*side,half+.72,.018);
-          pushQuad(data,innerA,innerB,crestB,crestA,color);
-          pushQuad(data,crestA,crestB,outerB,outerA,color);
-          pushQuad(data,outerBaseA,outerBaseB,outerB,outerA,parseHex('#737a78'));
+          const ia=offset(a,bankA,side,half-.14,.045),ib=offset(b,bankB,side,half-.14,.045);
+          const ca=offset(a,bankA,side,half+.54,.082),cb=offset(b,bankB,side,half+.54,.082);
+          const oa=offset(a,bankA,side,half+.72,.035),ob=offset(b,bankB,side,half+.72,.035);
+          const ba=offset(a,bankA,side,half+.72,.018),bb=offset(b,bankB,side,half+.72,.018);
+          pushQuad(data,ia,ib,cb,ca,color);pushQuad(data,ca,cb,ob,oa,color);
+          pushQuad(data,ba,bb,ob,oa,parseHex('#737a78'));
         }
-        const lineA=offset(a,rx*side,rz*side,half-.28),lineB=offset(b,rx*side,rz*side,half-.28);
-        const lineA2=offset(a,rx*side,rz*side,half-.17),lineB2=offset(b,rx*side,rz*side,half-.17);
-        pushQuad(data,lineA,lineB,lineB2,lineA2,line);
+        pushQuad(data,offset(a,bankA,side,half-.28,.035),offset(b,bankB,side,half-.28,.035),
+          offset(b,bankB,side,half-.17,.035),offset(a,bankA,side,half-.17,.035),line);
       }
-      // Subtle paired rubbered-in racing lines along the asphalt.
-      if(Math.floor(travelled/13)%3!==0){
-        for(const lane of [-.48,.48]){
-          const ra=offset(a,rx,rz,lane),rb=offset(b,rx,rz,lane);
-          const r1=[ra[0]-.075*rx,ra[1]+.006,ra[2]-.075*rz],r2=[ra[0]+.075*rx,ra[1]+.006,ra[2]+.075*rz];
-          const r3=[rb[0]+.075*rx,rb[1]+.006,rb[2]+.075*rz],r4=[rb[0]-.075*rx,rb[1]+.006,rb[2]-.075*rz];
-          pushQuad(data,r1,r2,r3,r4,parseHex('#34383a'));
-        }
+      if(Math.floor(travelled/13)%3!==0)for(const lane of [-.48,.48]){
+        const ra=[a[0]+rx*lane,a[1]+lift+bankA*lane+.04,a[2]+rz*lane];
+        const rb=[b[0]+rx*lane,b[1]+lift+bankB*lane+.04,b[2]+rz*lane];
+        pushQuad(data,[ra[0]-.075*rx,ra[1]+.006,ra[2]-.075*rz],[ra[0]+.075*rx,ra[1]+.006,ra[2]+.075*rz],
+          [rb[0]+.075*rx,rb[1]+.006,rb[2]+.075*rz],[rb[0]-.075*rx,rb[1]+.006,rb[2]-.075*rz],parseHex('#34383a'));
       }
       travelled+=len;
     }
@@ -696,72 +685,45 @@
       bitmapText(data,[face[0],face[1]-.02,face[2]],p.forward,label,scale,fg,side);
     };
     const addSuzukaRaceOverpass=()=>{
-      // Locate the single genuine grade-separated racing-surface crossing from the
-      // centreline itself. Decorative pedestrian bridges are not substitutes for it.
-      let crossing=null;
-      for(let i=0;i<n;i++){
-        const a=pts[i],b=pts[(i+1)%n],rx=b[0]-a[0],rz=b[2]-a[2];
-        for(let j=i+8;j<n;j++){
-          if(i===0&&j>n-8)continue;
-          const c=pts[j],d=pts[(j+1)%n],sx=d[0]-c[0],sz=d[2]-c[2];
-          const denominator=rx*sz-rz*sx;
-          if(Math.abs(denominator)<1e-7)continue;
-          const qx=c[0]-a[0],qz=c[2]-a[2];
-          const t=(qx*sz-qz*sx)/denominator,u=(qx*rz-qz*rx)/denominator;
-          if(t<.04||t>.96||u<.04||u>.96)continue;
-          const ya=a[1]+(b[1]-a[1])*t,yb=c[1]+(d[1]-c[1])*u,gap=Math.abs(ya-yb);
-          // A 4–8 m separation identifies an actual bridge deck; near-level
-          // self-intersections are deliberately not turned into additional bridges.
-          if(gap<4.0||gap>8.0)continue;
-          const score=Math.abs(gap-5.6);
-          if(!crossing||score<crossing.score){
-            const ix=a[0]+rx*t,iz=a[2]+rz*t;
-            crossing={i,j,t,u,ix,iz,ya,yb,score,
-              upper:{y:ya>=yb?ya:yb,dx:ya>=yb?rx:sx,dz:ya>=yb?rz:sz},
-              lower:{y:ya<yb?ya:yb,dx:ya<yb?rx:sx,dz:ya<yb?rz:sz}};
-          }
+      const ranges=Array.isArray(course.bridgeRanges)?course.bridgeRanges:[];
+      if(ranges.length<2)return;
+      const ordered=ranges.slice().sort((a,b)=>(Number(a.meanY)||0)-(Number(b.meanY)||0));
+      const lowerRange=ordered[0],upperRange=ordered[ordered.length-1];
+      let crossing=null,best=Infinity;
+      for(let lowD=Number(lowerRange.start);lowD<=Number(lowerRange.end);lowD+=4){
+        const low=at(lowD,1,0);
+        for(let highD=Number(upperRange.start);highD<=Number(upperRange.end);highD+=4){
+          const high=at(highD,1,0),dx=high.road[0]-low.road[0],dz=high.road[2]-low.road[2],dist=dx*dx+dz*dz;
+          if(dist<best){best=dist;crossing={highD,low,high};}
         }
       }
-      if(!crossing)return;
-      const upperLen=Math.hypot(crossing.upper.dx,crossing.upper.dz)||1;
-      const lowerLen=Math.hypot(crossing.lower.dx,crossing.lower.dz)||1;
-      const forward=[crossing.upper.dx/upperLen,crossing.upper.dz/upperLen];
-      const lowerForward=[crossing.lower.dx/lowerLen,crossing.lower.dz/lowerLen];
-      const right=[forward[1],-forward[0]],lowerRight=[lowerForward[1],-lowerForward[0]];
-      const sinCross=Math.abs(forward[0]*lowerForward[1]-forward[1]*lowerForward[0]);
-      const supportOffset=Math.max(half+4.2,(half+2.65)/Math.max(.45,sinCross));
-      const upperY=crossing.upper.y+.48,lowerY=crossing.lower.y+.48;
-      const undersideY=upperY-.82,supportBottom=lowerY+.25;
-      const supportHeight=undersideY-supportBottom;
-      if(supportHeight<1.0)return;
-      const center=[crossing.ix,upperY,crossing.iz];
-      // The concrete deck and longitudinal steel girders sit below the upper road.
-      // The road itself is redrawn by the path-based asphalt overlay.
-      orientedBox(data,[center[0],upperY-.66,center[2]],
-        [course.width+2.0,.48,34],'#66757b');
-      for(const side of [-1,1]){
-        const edge=[center[0]+right[0]*side*(half-.48),upperY-.56,
-          center[2]+right[1]*side*(half-.48)];
-        orientedBox(data,edge,[.62,.72,34],forward,'#495a63');
-        const parapet=[center[0]+right[0]*side*(half+.18),upperY+.62,
-          center[2]+right[1]*side*(half+.18)];
-        orientedBox(data,parapet,[.34,1.18,34],forward,'#8b979a');
-        const pier=[center[0]+right[0]*side*supportOffset,
-          (supportBottom+undersideY)*.5,
-          center[2]+right[1]*side*supportOffset];
-        const lowerClearance=Math.abs((pier[0]-crossing.ix)*lowerRight[0]+
-          (pier[2]-crossing.iz)*lowerRight[1]);
-        // Never put a pier inside either racing corridor, even at the crossing.
-        if(supportOffset>half+2.0&&lowerClearance>half+2.0){
-          orientedBox(data,pier,[1.35,supportHeight,2.0],forward,'#65747a');
-          orientedBox(data,[pier[0],undersideY-.12,pier[2]],
-            [1.75,.34,2.3],forward,'#aab3b5');
+      if(!crossing||best>16)return;
+      const upperStart=Number(upperRange.start),upperEnd=Number(upperRange.end);
+      const upperForward=crossing.high.forward,lowerForward=crossing.low.forward;
+      const lowerRight=[lowerForward[1],-lowerForward[0]];
+      const sinCross=Math.abs(upperForward[0]*lowerForward[1]-upperForward[1]*lowerForward[0]);
+      const lowerClearance=half+2.6,supportAlong=lowerClearance/Math.max(.45,sinCross),deckLift=.06;
+      for(let distance=upperStart;distance<upperEnd;distance+=8){
+        const a=at(distance,1,0),b=at(Math.min(upperEnd,distance+8),1,0);
+        const vx=b.road[0]-a.road[0],vz=b.road[2]-a.road[2],segLen=Math.hypot(vx,vz)||8;
+        const forward=[vx/segLen,vz/segLen],right=[forward[1],-forward[0]];
+        const center=[(a.road[0]+b.road[0])*.5,(a.y+b.y)*.5+deckLift-.42,(a.road[2]+b.road[2])*.5];
+        orientedBox(data,center,[course.width+2.0,.78,segLen+.55],forward,'#68777d');
+        for(const side of [-1,1]){
+          const rail=[center[0]+right[0]*side*(half+.35),center[1]+.94,center[2]+right[1]*side*(half+.35)];
+          orientedBox(data,rail,[.34,1.55,segLen+.45],forward,'#89969a');
+          const girder=[center[0]+right[0]*side*(half-.35),center[1]-.52,center[2]+right[1]*side*(half-.35)];
+          orientedBox(data,girder,[.62,.64,segLen+.4],forward,'#48585f');
         }
       }
-      for(const along of [-12,0,12]){
-        const beam=[center[0]+forward[0]*along,upperY-.91,
-          center[2]+forward[1]*along];
-        orientedBox(data,beam,[course.width+2.0,.34,1.05],forward,'#7d898e');
+      for(const sign of [-1,1]){
+        const pillar=at(crossing.highD+sign*supportAlong,1,0);
+        const lateral=Math.abs((pillar.road[0]-crossing.low.road[0])*lowerRight[0]+(pillar.road[2]-crossing.low.road[2])*lowerRight[1]);
+        if(lateral<lowerClearance-.5)continue;
+        const bottom=crossing.low.y-.72,top=pillar.y+deckLift-.81,height=top-bottom;
+        if(height<2)continue;
+        orientedBox(data,[pillar.road[0],(top+bottom)*.5,pillar.road[2]],[2.25,height,2.25],upperForward,'#6a777d');
+        orientedBox(data,[pillar.road[0],top-.12,pillar.road[2]],[course.width+2.8,.42,2.8],upperForward,'#aab3b5');
       }
     };
     const grandstand=(distance,side,scale=1)=>{
@@ -849,22 +811,24 @@
     grandstand(255,-1,1.05);
     grandstand(660,1,.78);
     grandstand(2750,-1,.68);
-    grandstand(4550,1,.62);
+    // Keep spectator structures away from the elevated West Straight crossover.
+    grandstand(4890,1,.62);
     // Landmark boards are deliberately spaced so they can be read on approach.
     // Landmark order follows the operator's four-wheel course guide:
     // First/Second → S Curves → Gyaku Bank → NIPPO → Degner → Hairpin
     // → 200R/Spoon → West Straight → 130R → Astemo Chicane → Last Curve.
-    sign(610,-1,10,3.6,'1 CORNER');
-    sign(1030,1,10,3.6,'S CURVE');
-    sign(1510,-1,12,3.6,'GYAKU BANK');
-    sign(1900,1,10,3.6,'NIPPO');
-    sign(2380,-1,10,3.6,'DEGNER');
-    sign(2920,-1,11,3.8,'HAIRPIN');
-    sign(3650,1,10,3.6,'SPOON');
-    sign(4300,-1,12,3.6,'WEST STRAIGHT');
-    sign(4660,1,9,3.8,'130R','#182a34','#f5e6c5');
-    sign(5200,1,11,3.8,'ASTEMO');
-    sign(5570,-1,10,3.6,'LAST');
+    sign(300,-1,10,3.6,'1 CORNER');
+    sign(820,1,10,3.6,'S CURVE');
+    sign(1230,-1,12,3.6,'GYAKU BANK');
+    sign(1560,1,10,3.6,'NIPPO');
+    sign(1950,-1,10,3.6,'DEGNER 1');
+    sign(2120,1,10,3.6,'DEGNER 2');
+    sign(2600,-1,11,3.8,'HAIRPIN');
+    sign(3600,1,10,3.6,'SPOON');
+    sign(4140,-1,12,3.6,'WEST STRAIGHT');
+    sign(4740,1,9,3.8,'130R','#182a34','#f5e6c5');
+    sign(5140,1,11,3.8,'ASTEMO');
+    sign(5500,-1,10,3.6,'LAST');
     // Permanent circuit-side advertising boards, based on the Suzuka signboard map.
     sign(360,-1,15,3.2,'HONDA','#c91f2b','#ffffff');
     sign(475,-1,15,3.2,'DENSO','#f0f1ed','#cf202b');
@@ -877,7 +841,7 @@
     sign(4725,1,15,3.2,'ASTEMO','#172b35','#ffffff');
     sign(5250,-1,13,3.2,'LEON','#20242a','#f2f2e9');
     // 100 m / 50 m braking boards near the main braking zones.
-    for(const d of [545,595,2630,2680,3890,3940,4450,4500]){
+    for(const d of [430,480,2540,2590,5010,5060]){
       sign(d,d%2?1:-1,2.5,2.6,d%100>65?'50':'100','#f2f1e8','#1a252a');
     }
     // Marshal posts and small service boxes at selected turns.
@@ -1285,7 +1249,7 @@
   function buildStartGrid(course){
     const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
     const tx=dx/len,tz=dz/len,rx=tz,rz=-tx,data=[],white=parseHex('#f3f2e8'),black=parseHex('#20262a');
-    const lift=(course.id==='motegi'?.85:.48)+.15,lineY=p0[1]+lift;
+    const lift=(course.id==='motegi'?.85:course.id==='suzuka'?.06:.48)+.15,lineY=p0[1]+lift;
     const half=course.width*.46,tiles=16,tileWidth=half*2/tiles;
     for(let i=0;i<tiles;i++){
       const lateral=-half+(i+.5)*tileWidth,cx=p0[0]+rx*lateral,cz=p0[2]+rz*lateral;
@@ -3237,7 +3201,7 @@
       requestAnimationFrame(prepareNext);
     });
   }
-  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','regionalScenery'];
+  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','regionalScenery'];
   function clearGlErrors(){
     if(!gl)return;
     for(let i=0;i<16;i++)if(gl.getError()===gl.NO_ERROR)break;
@@ -3308,6 +3272,16 @@
     }
   }
   function uploadMainCourseMesh(course){
+    // The former Suzuka visual mesh contained misplaced buildings and road fragments.
+    // Rebuild its racing surface from the measured centreline and GSI elevation profile.
+    if(course.id==='suzuka'){
+      if(!courseBuffer)courseBuffer=gl.createBuffer();
+      if(!courseBuffer)throw new Error('鈴鹿のコース用GPUバッファを確保できません');
+      clearGlErrors();gl.bindBuffer(gl.ARRAY_BUFFER,courseBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,0,gl.STATIC_DRAW);
+      verifyGlTransfer('鈴鹿の旧コースメッシュ除外');
+      course.vertexCount=0;return;
+    }
     const source=course.meshBytes;
     const bytes=ArrayBuffer.isView(source)
       ?new Uint8Array(source.buffer,source.byteOffset,source.byteLength)
@@ -3501,7 +3475,7 @@
     }
     const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
     const [meshBytes,pathBytes]=await Promise.all([
-      fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
+      id==='suzuka'?Promise.resolve(null):fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
       fetchCourseAsset(pathUrl,'3D走行ライン',bytes=>{
         let parsed;
         try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
@@ -3509,12 +3483,20 @@
         return parsed;
       })
     ]);
-    if(meshBytes.byteLength<28*1000||meshBytes.byteLength%28!==0)
+    if(meshBytes&&(meshBytes.byteLength<28*1000||meshBytes.byteLength%28!==0))
       throw new Error(`${id}の3Dメッシュデータが不完全です（${meshBytes.byteLength.toLocaleString()} bytes）。再読み込みしてください。`);
     const path=pathBytes?.courses?.[id];
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
-    const c={id,meshBytes,vertexCount:meshBytes.byteLength/28,path,width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],spatialIndex:buildCourseSpatialIndex(path)};
+    const metadata=pathBytes?.metadata?.[id]||{};
+    const c={
+      id,meshBytes,vertexCount:meshBytes?meshBytes.byteLength/28:0,path,
+      width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],
+      roadCross:Array.isArray(metadata.crossSlope)?metadata.crossSlope:null,
+      bridgeRanges:Array.isArray(metadata.bridgeRanges)?metadata.bridgeRanges:[],
+      sectionRanges:Array.isArray(metadata.sections)?metadata.sections:[],
+      spatialIndex:buildCourseSpatialIndex(path)
+    };
     switchActiveCourse(c);
     try{
       uploadCourse();
@@ -3537,28 +3519,66 @@
     return out.length>=100?out:pts;
   }
   function buildRoadOverlay(course){
-    const pts=visualPath(course),n=pts.length,halfWidth=course.width*.5,lift=course.id==='motegi'?.85:.48;
+    const pts=visualPath(course),n=pts.length,halfWidth=course.width*.5;
+    const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48;
     const data=[],color=[.27,.29,.31,1];
     const edges=pts.map((p,i)=>{
       const prev=pts[(i+n-1)%n],next=pts[(i+1)%n];
       const dx=next[0]-prev[0],dz=next[2]-prev[2],len=Math.hypot(dx,dz)||1;
-      const rx=dz/len,rz=-dx/len;
+      const rx=dz/len,rz=-dx/len,bank=Number(course.roadCross?.[i])||0;
       return {
-        left:[p[0]-rx*halfWidth,p[1]+lift,p[2]-rz*halfWidth],
-        right:[p[0]+rx*halfWidth,p[1]+lift,p[2]+rz*halfWidth]
+        left:[p[0]-rx*halfWidth,p[1]+lift-bank*halfWidth,p[2]-rz*halfWidth],
+        right:[p[0]+rx*halfWidth,p[1]+lift+bank*halfWidth,p[2]+rz*halfWidth]
       };
     });
-    const vertex=p=>data.push(p[0],p[1],p[2],0,1,0,...color);
+    // Follow the measured vertical profile and cross-slope through every corner.
     for(let i=0;i<n;i++){
       const a=edges[i],b=edges[(i+1)%n];
-      vertex(a.left);vertex(a.right);vertex(b.left);
-      vertex(a.right);vertex(b.right);vertex(b.left);
+      pushQuad(data,a.left,b.left,b.right,a.right,color);
     }
     return uploadStaticCourseMesh(data,'路面メッシュ');
   }
+  function buildSuzukaTerrain(course){
+    const pts=course.path,n=pts.length;if(n<100)return null;
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
+    const margin=230,steps=88;
+    minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
+    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[];
+    const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n],bankA:Number(course.roadCross?.[i])||0,bankB:Number(course.roadCross?.[(i+1)%n])||0}));
+    for(let iz=0;iz<=steps;iz++){
+      const row=[],z=minZ+iz*dz;
+      for(let ix=0;ix<=steps;ix++){
+        const x=minX+ix*dx;
+        let bestD2=Infinity,bestSurface=0,bestLateral=0,lowSurface=Infinity,lowLateral=0,lowD2=Infinity;
+        for(const seg of segments){
+          const vx=seg.b[0]-seg.a[0],vz=seg.b[2]-seg.a[2],len2=vx*vx+vz*vz||1;
+          const t=Math.max(0,Math.min(1,((x-seg.a[0])*vx+(z-seg.a[2])*vz)/len2));
+          const px=seg.a[0]+vx*t,pz=seg.a[2]+vz*t,ex=x-px,ez=z-pz,d2=ex*ex+ez*ez;
+          if(d2>625&&d2>bestD2+100)continue;
+          const len=Math.sqrt(len2),rx=vz/len,rz=-vx/len,lateral=ex*rx+ez*rz;
+          const roadY=seg.a[1]+(seg.b[1]-seg.a[1])*t,bank=seg.bankA+(seg.bankB-seg.bankA)*t;
+          const surface=roadY+lateral*bank;
+          if(d2<bestD2){bestD2=d2;bestSurface=surface;bestLateral=lateral;}
+          // Under the crossover, terrain follows the lower NIPPO surface.
+          if(d2<18*18&&surface<lowSurface){lowD2=d2;lowSurface=surface;lowLateral=lateral;}
+        }
+        if(lowD2<Infinity&&bestSurface-lowSurface>3&&bestD2<18*18){bestSurface=lowSurface;bestLateral=lowLateral;}
+        const outside=Math.max(0,Math.abs(bestLateral)-half);
+        row.push([x,bestSurface-(.22+Math.min(3.8,outside*.022)),z]);
+      }
+      grid.push(row);
+    }
+    const data=[];
+    for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
+      const a=grid[z][x],b=grid[z+1][x],cc=grid[z+1][x+1],d=grid[z][x+1];
+      pushQuad(data,a,b,cc,d,((x*17+z*31)%11)<5?'#35583b':'#3b6241');
+    }
+    return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
+  }
   function buildRunoffAreas(course){
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
-    const lift=course.id==='motegi'?.85:.48,data=[];
+    const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48,data=[];
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n],next=pts[(i+2)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
@@ -3601,6 +3621,7 @@
     if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
     if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
     if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
+    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaTerrain)currentCourse.suzukaTerrain=buildSuzukaTerrain(currentCourse);
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)currentCourse.regionalScenery=buildRegionalScenery(currentCourse);
     cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;
@@ -3654,7 +3675,8 @@
   }
   function projectPosition(x,z,hintProgress=null,allowFullSearch=true) {
     const pts=currentCourse.path,n=pts.length,index=currentCourse.spatialIndex;
-    let bestDistanceSq=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
+    let bestDistanceSq=Infinity,bestScore=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
+    const hint=Number.isFinite(hintProgress)?((hintProgress%1)+1)%1:null;
     let stamp=0;
     if(index){
       stamp=(index.stamp+1)>>>0;
@@ -3668,9 +3690,20 @@
       const len2=dx*dx+dz*dz||1;
       const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
       const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distanceSq=ex*ex+ez*ez;
-      if(distanceSq<bestDistanceSq){
+      const candidateProgress=(i+t)/n;
+      let score=distanceSq;
+      if(hint!==null){
+        let progressGap=Math.abs(candidateProgress-hint);
+        if(progressGap>.5)progressGap=1-progressGap;
+        const alongGap=progressGap*(Number(currentCourse.length)||5807);
+        // Keep vehicles on their current level where the Suzuka road ribbons overlap.
+        score+=alongGap*alongGap*.0015;
+      }
+      if(score<bestScore){
         const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
-        bestDistanceSq=distanceSq;bestProgress=(i+t)/n;bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
+        bestScore=score;bestDistanceSq=distanceSq;
+        bestProgress=candidateProgress>=1?0:candidateProgress;
+        bestLane=ex*rightX+ez*rightZ;bestY=a[1]+(b[1]-a[1])*t;bestX=px;bestZ=pz;
       }
     };
     if(index){
@@ -3972,7 +4005,7 @@
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0){
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
-    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
+    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     drawVehicleShadow(p[0],p[1],p[2],yaw);
     const mesh=getCarBuffer(car);
@@ -4220,7 +4253,7 @@
       if(cameraMode==='driver'){
         // Fixed eye point just behind the steering wheel; no seat geometry is drawn
         // in the forward-facing cockpit view, preventing the seat from entering the image.
-        const roadLift=currentCourse.id==='motegi'?.85:.48;
+        const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
         const driverEyeLongitudinal=-.15;
         const driverEyeHeight=1.62;
         eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
@@ -4317,6 +4350,12 @@
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    if(currentCourse.suzukaTerrain){
+      gl.enable(gl.DEPTH_TEST);
+      bindInterleaved(currentCourse.suzukaTerrain.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+      drawCourseScenery(currentCourse.suzukaTerrain,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+    }
     if(currentCourse.runoffAreas){
       bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
@@ -4385,13 +4424,13 @@
       const laneHeading=Math.max(-.14,Math.min(.14,
         Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
       const renderedYaw=hereAI.yaw+laneHeading;
-      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:.48)+.03,renderedYaw);
+      if(a.collisionFxPending)emitCollisionSparks(a,hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03,renderedYaw);
       const lookAI=sampleAt(aiProgress+.0035);
       const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI);
-      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:.51),aiZ,renderedYaw);
+      if(a.braking)drawBrakeLights(a.car,aiX,hereAI.pos[1]+(currentCourse.id==='motegi'?.88:currentCourse.id==='suzuka'?.09:.51),aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
@@ -4420,7 +4459,7 @@
         :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
       if(!vehicleVisible(peerX,peerZ))continue;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
-      const roadLift=currentCourse.id==='motegi'?.85:.48;
+      const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
       const peerY=peerHasPosition
         ?projectPosition(peerX,peerZ,peerProgress).y+roadLift+.03
         :peerSample.pos[1]+roadLift+.03;
@@ -4434,7 +4473,7 @@
       if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }
     if(cameraMode!=='driver'){
-      const roadY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
+      const roadY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
       const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
       const visualSteerScale=.52*(1-.78*speedRatio);
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
@@ -4463,7 +4502,7 @@
       const wheelSteer=Math.max(-.58,Math.min(.58,(Number(p.controls?.steer)||0)*.72));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
-    const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:.48)+.03;
+    const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
   }

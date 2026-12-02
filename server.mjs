@@ -106,7 +106,7 @@ wss.on('connection', (ws) => {
         id: ws.playerId, ws,
         name: String(msg.name || 'Player').slice(0, 18),
         carId: String(msg.carId || 'au-toms').slice(0, 24),
-        ready: true
+        ready: false
       };
       room.players.set(player.id, player);
       rooms.set(code, room);
@@ -126,7 +126,7 @@ wss.on('connection', (ws) => {
         id: ws.playerId, ws,
         name: String(msg.name || 'Player').slice(0, 18),
         carId: String(msg.carId || 'au-toms').slice(0, 24),
-        ready: true
+        ready: false
       };
       room.players.set(player.id, player);
       ws.roomCode = code;
@@ -142,13 +142,29 @@ wss.on('connection', (ws) => {
     if (!player) return;
 
     if (msg.type === 'player:profile') {
-      player.name = String(msg.name || player.name).slice(0, 18);
-      player.carId = String(msg.carId || player.carId).slice(0, 24);
+      const nextName = String(msg.name || player.name).slice(0, 18);
+      const nextCarId = String(msg.carId || player.carId).slice(0, 24);
+      if (nextName !== player.name || nextCarId !== player.carId) player.ready = false;
+      player.name = nextName;
+      player.carId = nextCarId;
+      sendRoomUpdate(room);
+      return;
+    }
+    if (msg.type === 'player:ready') {
+      if (room.status !== 'lobby') { safeSend(ws, { type: 'error', message: 'レース開始後は準備状態を変更できません。' }); return; }
+      player.ready = msg.ready === true;
       sendRoomUpdate(room);
       return;
     }
     if (msg.type === 'race:start') {
       if (room.hostId !== ws.playerId) { safeSend(ws, { type: 'error', message: 'レースを開始できるのはホストだけです。' }); return; }
+      if (room.status !== 'lobby') { safeSend(ws, { type: 'error', message: 'このルームではレースを開始できません。' }); return; }
+      const players = [...room.players.values()];
+      if (!players.length || !players.every(entry => entry.ready === true)) {
+        const readyCount = players.filter(entry => entry.ready === true).length;
+        safeSend(ws, { type: 'error', message: `参加者全員の準備完了が必要です（${readyCount}/${players.length}人）。` });
+        return;
+      }
       room.trackId = String(msg.trackId || room.trackId).slice(0, 24);
       room.status = 'racing';
       broadcastRoom(room, { type: 'race:started', room: publicRoom(room), startedAt: Date.now() });

@@ -899,11 +899,11 @@ function updateAI(dt){
       for(const other of game.ai){
         if(other===a||other.finish||!Number.isFinite(other.progress))continue;
         const gap=((other.progress-a.progress+1)%1)*length;
-        if(gap>2.5&&gap<nearestGap){nearest=other;nearestGap=gap;}
+        if(gap>.25&&gap<nearestGap){nearest=other;nearestGap=gap;}
       }
       if(player&&!player.finish&&Number.isFinite(player.progress)){
         const gap=((player.progress-a.progress+1)%1)*length;
-        if(gap>2.5&&gap<nearestGap){nearest=player;nearestGap=gap;}
+        if(gap>.25&&gap<nearestGap){nearest=player;nearestGap=gap;}
       }
       if(!Number.isFinite(a.lane))a.lane=0;
       const currentLane=a.lane;

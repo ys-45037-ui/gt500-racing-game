@@ -1190,28 +1190,32 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
 function loop(now){
   if(!game||paused)return;
   try{
-    const frameDt=Math.min(.10,Math.max(0,(now-game.last)/1000||.016));
+    const rawFrameDt=Math.max(0,(now-game.last)/1000||.016);
+    // Measure real frame pacing for the adaptive renderer, but never feed a huge
+    // background-tab/resume delta into the simulation.
+    tuneAdaptiveRenderScale(now,Math.min(80,rawFrameDt*1000));
     game.last=now;
-    tuneAdaptiveRenderScale(now,frameDt*1000);
+    const frameDt=Math.min(.05,rawFrameDt);
     if(game.raceActive)game.elapsed=now-game.started;
     if(!game.finished&&game.raceActive){
-      // Fixed 120 Hz simulation keeps steering, braking and AI consistent across different frame rates.
+      // Fixed 120 Hz simulation keeps steering, braking and AI consistent across displays.
+      // A six-step budget avoids a catch-up spiral on slower Chromebook GPUs.
       game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
       const fixedDt=1/120;
       let steps=0;
-      while(game.physicsAccumulator>=fixedDt&&steps<12&&!game.finished){
+      while(game.physicsAccumulator>=fixedDt&&steps<6&&!game.finished){
         if(!game.player.finish)updatePlayer(fixedDt);
         else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
         if(!game.finished){
-          // Advance player and AI on the same 120 Hz fixed step. This removes the
-          // every-other-frame AI position hold that could look uneven on high-refresh displays.
+          // Player and AI advance on the same fixed step for consistent relative motion.
           updateAI(fixedDt);
         }
         game.physicsAccumulator-=fixedDt;
         steps++;
       }
-      // Prevent a long background-tab pause from creating an unbounded catch-up spike.
-      if(steps===12&&game.physicsAccumulator>fixedDt*12)game.physicsAccumulator=fixedDt*12;
+      // If the device cannot keep up, discard excess backlog rather than freezing
+      // the next several frames while trying to simulate old time.
+      if(steps===6&&game.physicsAccumulator>=fixedDt)game.physicsAccumulator=game.physicsAccumulator%fixedDt;
     }
     if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
     window.GT500Sound?.update?.(game,peerStates);

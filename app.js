@@ -240,9 +240,19 @@ function handleServerMessage(m){
 }
 function renderLobby(){
   const online=!!room,players=Array.isArray(room?.players)?room.players:[];
+  const racing=room?.status==='racing';
+  const me=players.find(p=>p.id===myPlayerId);
+  const readyCount=players.filter(p=>p.ready===true).length;
+  const allReady=players.length>0&&readyCount===players.length;
+  const readyButton=$('ready-online');
   $('leave-room').disabled=!online;
-  $('start-online').disabled=!online||!isHost;
-  $('launch-race').disabled=mode==='online'&&(!online||!isHost);
+  readyButton.disabled=!online||racing;
+  readyButton.textContent=me?.ready?'準備完了済み ✓（解除）':'準備完了';
+  readyButton.setAttribute('aria-pressed',String(!!me?.ready));
+  readyButton.classList.toggle('is-ready',!!me?.ready);
+  $('start-online').disabled=!online||!isHost||!allReady||racing;
+  $('start-online').textContent=racing?'レース進行中':allReady?'ホストとしてレース開始':`準備待ち ${readyCount}/${players.length}`;
+  $('launch-race').disabled=mode==='online'&&(!online||!isHost||!allReady||racing);
   const roster=$('lobby-players');
   if(!online){
     $('lobby-info').textContent='ルームに参加していません。ルームを作成するか、招待コードを入力してください。';
@@ -250,23 +260,23 @@ function renderLobby(){
     return;
   }
   const track=tracks.find(item=>item.id===room.trackId);
-  const racing=room.status==='racing';
   const hostId=room.hostId||players.find(p=>p.isHost)?.id||players[0]?.id;
-  $('lobby-info').innerHTML=`<span class="lobby-room-code-label">ROOM CODE</span><strong class="lobby-room-code">${escapeHtml(room.code)}</strong><span class="lobby-room-status ${racing?'is-racing':'is-waiting'}">${racing?'レース中':'メンバー募集中'}</span><span class="lobby-room-track">${escapeHtml(track?.name||'コース未設定')}</span>`;
+  $('lobby-info').innerHTML=`<span class="lobby-room-code-label">ROOM CODE</span><strong class="lobby-room-code">${escapeHtml(room.code)}</strong><span class="lobby-room-status ${racing?'is-racing':'is-waiting'}">${racing?'レース中':'メンバー募集中'}</span><span class="lobby-room-track">${escapeHtml(track?.name||'コース未設定')}</span><span class="lobby-readiness">${readyCount}/${players.length} READY</span>`;
   $('room-code').value=room.code;
   const count=players.length;
-  roster.setAttribute('aria-label',`参加メンバー ${count}人`);
+  roster.setAttribute('aria-label',`参加メンバー ${count}人、準備完了 ${readyCount}人`);
   roster.innerHTML=`<div class="lobby-roster-heading"><div><span class="eyebrow">ROOM MEMBERS</span><h4>参加メンバー</h4></div><strong class="lobby-member-count"><b>${count}</b><span> / 15 人</span></strong></div><div class="lobby-member-grid">${players.map((p,index)=>{
     const car=cars.find(item=>item.id===p.carId);
     const host=p.id===hostId||p.isHost===true;
     const self=p.id===myPlayerId;
+    const ready=p.ready===true;
     const carNo=car?.no||'?';
     const carName=car?.name||car?.model||'車両情報なし';
     const team=car?.team||car?.manufacturer||'チーム未登録';
     const color=car?.color||'#63d5cb';
-    return `<article class="lobby-member-card${self?' is-self':''}${host?' is-host':''}">
+    return `<article class="lobby-member-card${self?' is-self':''}${host?' is-host':''}${ready?' is-ready':''}">
       <div class="lobby-member-top"><span class="lobby-member-order">${String(index+1).padStart(2,'0')}</span><span class="lobby-member-connection"><i></i> 接続中</span></div>
-      <div class="lobby-member-identity"><span class="lobby-member-avatar">${escapeHtml(String(p.name||'P').trim().slice(0,1)||'P')}</span><div class="lobby-member-name-wrap"><strong class="lobby-member-name">${escapeHtml(p.name||'Player')}</strong><div class="lobby-member-tags">${host?'<span class="member-role host-role">HOST</span>':''}${self?'<span class="member-role self-role">あなた</span>':''}</div></div></div>
+      <div class="lobby-member-identity"><span class="lobby-member-avatar">${escapeHtml(String(p.name||'P').trim().slice(0,1)||'P')}</span><div class="lobby-member-name-wrap"><strong class="lobby-member-name">${escapeHtml(p.name||'Player')}</strong><div class="lobby-member-tags">${host?'<span class="member-role host-role">HOST</span>':''}${self?'<span class="member-role self-role">あなた</span>':''}<span class="member-role ${ready?'ready-role':'waiting-role'}">${ready?'準備完了':'未準備'}</span></div></div></div>
       <div class="lobby-member-car" style="--member-car-color:${escapeHtml(color)}"><span class="lobby-car-number">${escapeHtml(carNo)}</span><div class="lobby-car-details"><strong>${escapeHtml(carName)}</strong><small>${escapeHtml(team)}</small></div></div>
     </article>`;
   }).join('')}</div>`;
@@ -275,8 +285,26 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 $('create-room').addEventListener('click',()=>{connectSocket();const go=()=>send({type:'room:create',name:playerName(),carId:selectedCar.id,trackId:selectedTrack.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
 $('join-room').addEventListener('click',()=>{connectSocket();const code=$('room-code').value.trim().toUpperCase();if(code.length!==5){lobbyNotice('5文字のルームコードを入力してください。');return;}const go=()=>send({type:'room:join',code,name:playerName(),carId:selectedCar.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
 $('leave-room').addEventListener('click',()=>{send({type:'room:leave'});room=null;isHost=false;peerStates.clear();renderLobby();lobbyNotice('ルームから退出しました。');setMode(mode);});
-$('start-online').addEventListener('click',()=>{if(!isHost||!room)return;selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;send({type:'race:start',trackId:selectedTrack.id});});
-$('launch-race').addEventListener('click',()=>{if(mode==='ai'||mode==='timeattack')startRace(false);else if(room&&isHost){send({type:'race:start',trackId:selectedTrack.id});}});
+$('ready-online').addEventListener('click',()=>{
+  const me=room?.players?.find(p=>p.id===myPlayerId);
+  if(!room||room.status==='racing'||!me)return;
+  send({type:'player:ready',ready:me.ready!==true});
+});
+$('start-online').addEventListener('click',()=>{
+  const players=room?.players||[];
+  if(!isHost||!room||room.status==='racing'||!players.length||!players.every(p=>p.ready===true)){
+    lobbyNotice('参加者全員が準備完了になってから開始できます。');return;
+  }
+  selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+  send({type:'race:start',trackId:selectedTrack.id});
+});
+$('launch-race').addEventListener('click',()=>{
+  if(mode==='ai'||mode==='timeattack')startRace(false);
+  else if(room&&isHost&&room.status!=='racing'&&room.players?.length&&room.players.every(p=>p.ready===true)){
+    selectedTrack=tracks.find(t=>t.id===room.trackId)||selectedTrack;
+    send({type:'race:start',trackId:selectedTrack.id});
+  }else if(mode==='online')lobbyNotice('参加者全員が準備完了になってから開始できます。');
+});
 
 function nearestOnTrack(x,y,track){
   const pts=track.points.map(([px,py])=>[px*1200,py*720]);let best={d:Infinity,x:0,y:0,index:0,t:0,progress:0};let cumulative=0;let total=0;for(let i=0;i<pts.length-1;i++)total+=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);

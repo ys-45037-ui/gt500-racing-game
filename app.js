@@ -188,8 +188,8 @@ function send(payload){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.s
 function handleServerMessage(m){
   if(m.type==='connected'){myPlayerId=m.playerId;return;}
   if(m.type==='error'){$('lobby-info').textContent=m.message;return;}
-  if(m.type==='room:created'||m.type==='room:joined'){room=m.room;isHost=!!m.host;setMode('online');renderLobby();$('lobby-info').textContent=m.type==='room:created'?'ルームを作成しました。コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。';return;}
-  if(m.type==='room:update'){room=m.room;renderLobby();return;}
+  if(m.type==='room:created'||m.type==='room:joined'){room=m.room;isHost=!!m.host||room?.hostId===myPlayerId;setMode('online');renderLobby();$('lobby-info').textContent=m.type==='room:created'?'ルームを作成しました。コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。';return;}
+  if(m.type==='room:update'){room=m.room;isHost=room?.hostId===myPlayerId||room?.players?.some(p=>p.id===myPlayerId&&p.isHost);renderLobby();return;}
   if(m.type==='room:left'){room=null;isHost=false;renderLobby();setMode(mode);return;}
   if(m.type==='player:state'){
     if(game&&m.state.id!==myPlayerId){

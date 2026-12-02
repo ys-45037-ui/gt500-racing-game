@@ -309,7 +309,7 @@ function startRace2DFallback(fromOnline,reason){
   }
   game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:false,finished:false,raceActive:false,
     lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
-    offTrackEvents:0,penaltySeconds:0,finishPhaseStartedAt:null,finishOrderCounter:0};
+    finishPhaseStartedAt:null,finishOrderCounter:0};
   previousRacePosition=null;
   $('race-note').textContent=(mode==='timeattack'?'TIME ATTACK：':'')+'WebGLを利用できないため、2D表示に切り替えました。原因：'+reason;
   requestAnimationFrame(loop);

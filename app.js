@@ -1433,10 +1433,12 @@ function loop(now){
   }catch(error){
     console.error('Race frame failed:',error);
     paused=true;
+    const stackOrigin=String(error?.stack||'').split('\n').find(line=>/race3d\.js|app\.js/.test(line))||'';
+    const originText=stackOrigin.trim().slice(0,180);
     $('finish-overlay').classList.remove('hidden');
     $('finish-title').textContent='画面描画エラー';
-    $('finish-subtitle').textContent='原因：'+(error?.message||String(error))+' ／ メニューへ戻って再試行してください。';
-    $('race-note').textContent='描画処理を停止しました。ブラウザの開発者コンソールにも詳細を記録しました。';
+    $('finish-subtitle').textContent='原因：'+(error?.message||String(error))+(originText?' ／ 発生箇所：'+originText:'')+' ／ メニューへ戻って再試行してください。';
+    $('race-note').textContent='描画処理を停止しました。エラー位置も表示しています。';
   }
 }
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});

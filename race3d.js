@@ -1282,7 +1282,7 @@
   function wheelSidewall(data,side,radius,width){
     const radial=radius/.405,lateral=width/.34,x=side*.174*lateral,segments=64;
     const point=(r,angle)=>[x,Math.sin(angle)*r*radial,Math.cos(angle)*r*radial];
-    // Fine sidewall moulding follows the 2025 regulation maximum tyre envelope.
+    // Fine sidewall moulding follows the axle-specific nominal 2025 slick dimensions.
     for(const [inner,outer,color] of [[.315,.323,'#333b40'],[.374,.383,'#30373c'],[.391,.397,'#242b30']]){
       for(let i=0;i<segments;i++){
         const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
@@ -1465,15 +1465,40 @@
     return m;
   }
   function getBrakeLightBuffer(car){
-    // Brake lamp geometry uses the same fixed LED palette for every entry.
-    const key='shared-gt500-brake-lights';
+    const maker=String(car?.manufacturer||'').toLowerCase();
+    const model=String(car?.model||'').toLowerCase();
+    const isNissan=maker==='nissan'||model.includes('z nismo');
+    const isHonda=maker==='honda'||model.includes('civic');
+    const family=isNissan?'nissan-z':isHonda?'civic-type-r':'gr-supra';
+    const key='gt500-brake-lights-'+family;
     if(brakeLightBuffers.has(key))return brakeLightBuffers.get(key);
-    const d=[];
-    // Two LED brake clusters sit on the rear fascia and brighten independently of the livery.
-    for(const side of [-1,1]){
-      boxData(d,[side*.58,.68,-2.385],[.48,.11,.045],'#ff1523');
-      for(let led=0;led<4;led++){
-        boxData(d,[side*.58+(led-1.5)*.085,.68,-2.414],[.045,.055,.018],'#ff7379');
+    const d=[],tailFace=-2.50;
+    // Brake-on overlay follows each manufacturer's actual rear lamp signature.
+    if(isNissan){
+      // Z: two round LED elements at each outer rear corner.
+      for(const side of [-1,1])for(let lamp=0;lamp<2;lamp++){
+        const x=side*(.70+lamp*.16);
+        cylinderZ(d,x,.665,tailFace-.145,.080,.030,'#ff1a2d');
+        cylinderZ(d,x,.665,tailFace-.165,.046,.018,'#ff8992');
+      }
+    }else if(isHonda){
+      // Civic Type R-GT: wide, horizontal hatchback LED clusters.
+      for(const side of [-1,1]){
+        boxData(d,[side*.67,.68,tailFace-.175],[.49,.105,.028],'#ff172b');
+        boxData(d,[side*.67,.682,tailFace-.195],[.43,.035,.014],'#ff7b86');
+        for(let led=0;led<6;led++){
+          boxData(d,[side*(.46+led*.082),.68,tailFace-.207],[.025,.025,.012],'#fff0ee');
+        }
+      }
+    }else{
+      // GR Supra: thin tapered horizontal light bars extending toward each quarter.
+      for(const side of [-1,1]){
+        pushQuad(d,[side*.98,.64,tailFace-.175],[side*.42,.665,tailFace-.175],
+          [side*.48,.725,tailFace-.175],[side*1.00,.71,tailFace-.175],parseHex('#ff1c30'));
+        boxData(d,[side*.67,.682,tailFace-.198],[.39,.022,.014],'#ff8992');
+        for(let led=0;led<5;led++){
+          boxData(d,[side*(.49+led*.087),.683,tailFace-.209],[.024,.025,.012],'#fff0ee');
+        }
       }
     }
     const arr=new Float32Array(d),buffer=gl.createBuffer();

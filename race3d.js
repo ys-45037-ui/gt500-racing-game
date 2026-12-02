@@ -2564,6 +2564,63 @@
       boxData(data,[0,.31,-2.385],[.25,.12,.035],decalDark);
       boxData(data,[0,.32,-2.407],[.15,.055,.018],'#ff4249');
     }
+    // Honda Civic Type R-GT: complete the GT500 aero package rather than leaving
+    // the model without the common rear wing, splitter and diffuser details.
+    if(isHonda){
+      const carbon='#111820',edgeCarbon='#29343b',wingY=1.22;
+      // Thin front splitter with a shallow raised leading edge and side fences.
+      boxData(data,[0,.172,2.245],[2.40,.065,.39],carbon);
+      pushQuad(data,[-1.18,.205,2.435],[1.18,.205,2.435],
+        [1.12,.238,2.30],[-1.12,.238,2.30],edgeCarbon);
+      for(const side of [-1,1]){
+        boxData(data,[side*1.12,.225,2.13],[.055,.13,.46],carbon);
+        boxData(data,[side*1.16,.285,2.05],[.12,.035,.48],car.accent);
+        // Two compact, swept canard planes per side, with visible carbon supports.
+        pushQuad(data,[side*.92,.405,2.11],[side*1.20,.385,1.98],
+          [side*1.16,.435,1.82],[side*.99,.465,1.94],parseHex(car.accent));
+        pushQuad(data,[side*.96,.455,2.04],[side*1.12,.447,1.96],
+          [side*1.08,.475,1.88],[side*.99,.482,1.94],parseHex(edgeCarbon));
+        boxData(data,[side*1.045,.37,2.00],[.035,.12,.10],carbon);
+        // Lower side duct vanes and a small front brake-cooling intake.
+        boxData(data,[side*.91,.48,2.16],[.22,.17,.12],carbon);
+        for(let vane=0;vane<3;vane++){
+          pushQuad(data,[side*(.82+vane*.075),.405,2.225],
+            [side*(.85+vane*.075),.405,2.225],
+            [side*(.85+vane*.075),.56,2.225],
+            [side*(.82+vane*.075),.56,2.225],parseHex('#68767d'));
+        }
+        // Front-fender extraction slots sit above the wheel arch, not on the tyre.
+        for(let slot=0;slot<4;slot++){
+          const z=.82+slot*.095;
+          boxData(data,[side*1.045,.865,z],[.022,.018,.060],carbon);
+        }
+      }
+      // Common-style rear wing assembly: thin main plane, flap, endplates and twin pylons.
+      pushQuad(data,[-1.205,wingY+.035,-2.405],[1.205,wingY+.035,-2.405],
+        [1.205,wingY+.095,-2.105],[-1.205,wingY+.095,-2.105],parseHex(car.accent));
+      pushQuad(data,[-1.19,wingY+.103,-2.39],[1.19,wingY+.103,-2.39],
+        [1.19,wingY+.118,-2.285],[-1.19,wingY+.118,-2.285],parseHex('#202a31'));
+      for(const side of [-1,1]){
+        pushQuad(data,[side*1.16,wingY-.20,-2.37],[side*1.25,wingY-.20,-2.37],
+          [side*1.25,wingY+.24,-2.12],[side*1.16,wingY+.24,-2.12],parseHex(car.accent));
+        boxData(data,[side*.88,1.045,-2.17],[.075,.39,.105],carbon);
+        boxData(data,[side*.88,1.235,-2.17],[.095,.035,.13],edgeCarbon);
+      }
+      // Rear diffuser tray with separated vertical strakes and two metallic fixings.
+      boxData(data,[0,.145,-2.16],[1.98,.105,.48],carbon);
+      for(const x of [-.88,-.62,-.36,-.12,.12,.36,.62,.88]){
+        pushQuad(data,[x,.105,-2.39],[x+.045,.105,-2.39],
+          [x+.045,.275,-1.99],[x,.275,-1.99],
+          parseHex(Math.abs(x)<.16?car.accent:'#35414a'));
+      }
+      for(const side of [-1,1]){
+        boxData(data,[side*.96,.19,-2.10],[.06,.17,.43],carbon);
+        cylinderZ(data,side*.91,.245,-2.31,.018,.025,'#aab5b9');
+      }
+      // Rear brake-light and tow-point surround; keep the central lamp unobstructed.
+      boxData(data,[0,.335,-2.425],[.30,.095,.035],carbon);
+      boxData(data,[0,.345,-2.448],[.17,.035,.018],'#ff4249');
+    }
     // Roof-edge antenna base and tow-point accents make the bodywork feel finished.
     boxData(data,[0,1.445,-.58],[.095,.022,.14],decalDark);
     if(!isHonda)for(const side of [-1,1]){

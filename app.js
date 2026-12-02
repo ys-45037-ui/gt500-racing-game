@@ -930,16 +930,36 @@ function updateAI(dt){
             const closeLongitudinal=gap<24||gap>length-10;
             if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
           }
+          if(peerStates&&typeof peerStates.values==='function'){
+            const now=performance.now();
+            for(const peer of peerStates.values()){
+              if(now-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
+              const gap=((peer.progress-a.progress+1)%1)*length;
+              const closeLongitudinal=gap<24||gap>length-10;
+              if(closeLongitudinal&&Math.abs((Number(peer.lane)||0)-candidate)<2.48)return true;
+            }
+          }
           return false;
         };
-        const leftScore=Math.abs(passLeft-currentLane)+(laneBlocked(passLeft)?8:0);
-        const rightScore=Math.abs(passRight-currentLane)+(laneBlocked(passRight)?8:0);
-        const preferred=leftScore<=rightScore?passLeft:passRight;
+        const leftBlocked=laneBlocked(passLeft),rightBlocked=laneBlocked(passRight);
+        let preferred=currentLane;
+        if(leftBlocked&&!rightBlocked)preferred=passRight;
+        else if(!leftBlocked&&rightBlocked)preferred=passLeft;
+        else if(!leftBlocked&&!rightBlocked){
+          const leftScore=Math.abs(passLeft-currentLane),rightScore=Math.abs(passRight-currentLane);
+          preferred=leftScore<=rightScore?passLeft:passRight;
+        }
         a.overtakeTarget=nearest;
         a.overtakeTargetLane=preferred;
         a.laneTarget=preferred;
-        passTarget=nearest;
-        passInProgress=true;
+        if(!leftBlocked||!rightBlocked){
+          passTarget=nearest;
+          passInProgress=true;
+        }else{
+          // Both passing corridors are occupied: hold a safe line until one opens.
+          passTarget=null;
+          passInProgress=false;
+        }
         if(nearestGap<22)target=Math.min(91,target+5.5);
       }else if(a.overtakeTarget&&Number.isFinite(a.overtakeTarget.progress)){
         // Keep the passing line until the whole car has cleared the passed vehicle.

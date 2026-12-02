@@ -2200,15 +2200,19 @@
     }
     for(const side of [-1,1]){
       // Wheel-arch edging follows the tire shoulders without duplicating sponsor details.
-      for(let step=0;step<14;step++){
-        const a0=Math.PI*step/14,a1=Math.PI*(step+1)/14;
-        const p=(radius,a,z)=>[side*(.985+radius*.13),.38+radius*Math.sin(a),z+radius*Math.cos(a)];
-        const frontA=p(.46,a0,1.38),frontB=p(.46,a1,1.38);
-        const rearA=p(.46,a0,-1.40),rearB=p(.46,a1,-1.40);
-        pushQuad(data,frontA,frontB,
-          [frontB[0]+side*.025,frontB[1],frontB[2]],[frontA[0]+side*.025,frontA[1],frontA[2]],accent);
-        pushQuad(data,rearA,rearB,
-          [rearB[0]+side*.025,rearB[1],rearB[2]],[rearA[0]+side*.025,rearA[1],rearA[2]],accent);
+      for(let step=0;step<18;step++){
+        const a0=Math.PI*step/18,a1=Math.PI*(step+1)/18;
+        const p=(radius,a,z,offset)=> {
+          const zz=z+radius*Math.cos(a),y=.38+radius*Math.sin(a);
+          const shell=sampleShellSidePoint(bodyRings,side,zz,y);
+          return [shell[0]+side*offset,y,zz];
+        };
+        const frontA=p(.46,a0,1.38,.014),frontB=p(.46,a1,1.38,.014);
+        const frontC=p(.46,a1,1.38,.044),frontD=p(.46,a0,1.38,.044);
+        const rearA=p(.46,a0,-1.40,.014),rearB=p(.46,a1,-1.40,.014);
+        const rearC=p(.46,a1,-1.40,.044),rearD=p(.46,a0,-1.40,.044);
+        pushQuad(data,frontA,frontB,frontC,frontD,accent);
+        pushQuad(data,rearA,rearB,rearC,rearD,accent);
       }
     }
     boxData(data,[0,.30,-2.44],[.22,.10,.025],'#111820');
@@ -2485,14 +2489,18 @@
     // Sculpted wheel-arch lips: segmented curved fender edges follow the tire radius.
     // The paired bands create a visible rolled edge instead of a flat polygon cutout.
     for(const side of [-1,1])for(const zc of [-1.40,1.38]){
-      const steps=18,inner=.405,outer=.485,x0=side*.965,x1=side*1.025;
+      const steps=20,inner=.405,outer=.485;
       for(let k=0;k<steps;k++){
         const a0=Math.PI*k/steps,a1=Math.PI*(k+1)/steps;
-        const point=(x,r,a)=>[x,.38+r*Math.sin(a),zc+r*Math.cos(a)];
-        const a=point(x0,inner,a0),b=point(x0,inner,a1),c=point(x0,outer,a1),d=point(x0,outer,a0);
-        const e=point(x1,inner,a0),f=point(x1,inner,a1),g=point(x1,outer,a1),h=point(x1,outer,a0);
-        if(side>0){pushQuad(data,a,b,c,d,body);pushQuad(data,e,h,g,f,accent);}
-        else {pushQuad(data,d,c,b,a,body);pushQuad(data,f,g,h,e,accent);}
+        const point=(r,a,offset)=>{
+          const z=zc+r*Math.cos(a),y=.38+r*Math.sin(a);
+          return [side*(sideSkinX(z,y)+offset),y,z];
+        };
+        const a=point(inner,a0,.014),b=point(inner,a1,.014);
+        const c=point(outer,a1,.054),d=point(outer,a0,.054);
+        const e=point(inner,a0,.038),f=point(inner,a1,.038);
+        if(side>0){pushQuad(data,a,b,c,d,body);pushQuad(data,e,d,c,f,accent);}
+        else {pushQuad(data,d,c,b,a,body);pushQuad(data,f,c,d,e,accent);}
         pushQuad(data,a,e,f,b,secondary);
       }
       // Functional-looking louvres behind the front wheel and over the rear quarter.

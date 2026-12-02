@@ -41,6 +41,25 @@
           <p id="graphics-quality-note" aria-live="polite">現在：高画質。標準の描画解像度です。</p>
         </div>
       </section>
+      <section class="vehicle-model-panel" aria-label="標準車体モデルの登録">
+        <div class="graphics-quality-copy">
+          <p class="eyebrow">00 / VEHICLE MODEL SYSTEM</p>
+          <h2>2025 GT500 標準車体モデル</h2>
+          <p>今回のCivic・GR Supra・Nissan Zの高密度3Dデータを読み込みます。ファイルはこのブラウザ内だけに保存され、次回から自動で使われます。</p>
+        </div>
+        <div class="vehicle-model-controls">
+          <label>Honda CIVIC TYPE R-GT
+            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="honda">
+          </label>
+          <label>Toyota GR Supra GT500
+            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="toyota">
+          </label>
+          <label>Nissan Z NISMO GT500
+            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="nissan">
+          </label>
+          <p id="vehicle-model-status" aria-live="polite">保存済みモデルを確認しています…</p>
+        </div>
+      </section>
       <section class="career-panel" aria-label="ドライバープロフィール">
         <div class="career-panel-heading"><div><p class="eyebrow">DRIVER PROFILE</p><h2>ドライバーキャリア</h2></div><span id="career-streak" class="career-streak">SEASON IN PROGRESS</span></div>
         <div class="career-stats">
@@ -108,10 +127,10 @@
     </section>
   </main>
   <footer><span>GT500 CIRCUIT RACER · 2025 GT500 SIMULATOR</span><span>AI RACING · TIME ATTACK · ONLINE</span></footer>
-  <script src="race3d.js?v=gt500-2025-front-fascia-body-surface-20261202"></script>
+  <script src="race3d.js?v=gt500-glb-standard-body-renderer-20261202"></script>
   <script src="gt500_2025_grid.js?v=20261202-selection-fix"></script>
   <script src="telemetry.js"></script>
   <script src="sound.js"></script>
-  <script src="app.js?v=dirt-speed-resistance-20261202"></script>
+  <script src="app.js?v=gt500-glb-local-model-import-20261202"></script>
 </body>
 </html>

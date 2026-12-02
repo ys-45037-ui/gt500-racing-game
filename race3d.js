@@ -1847,12 +1847,12 @@
     for(const side of [-1,1]){
       emitGrid(17,81,(v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
-        const y=.29+Math.max(.18,p.top-.035-.29)*v;
+        const y=.275+Math.max(.18,p.top-.015-.275)*v;
         return sampleShellSidePoint(bodyRings,side,z,y);
       },(v,u)=>[sideUV[0]+(sideUV[2]-sideUV[0])*u,sideUV[1]+(sideUV[3]-sideUV[1])*v],
       (v,u)=>{
         const z=2.43-4.86*u,p=profileAt(z);
-        const y=.29+Math.max(.18,p.top-.035-.29)*v;
+        const y=.275+Math.max(.18,p.top-.015-.275)*v;
         return z>-.91&&z<.99&&y>.77&&y<1.18;
       });
     }
@@ -3007,8 +3007,9 @@
             let nx=side,ny=-side*dxDy,nz=-side*dxDz;
             const normalLength=Math.hypot(nx,ny,nz)||1;
             nx/=normalLength;ny/=normalLength;nz/=normalLength;
-            // The ring sampler already provides 8 mm clearance; add a controlled 30–34 mm outer offset.
-            const offset=isNissan ? 0.034 : 0.030;
+            // The ring sampler already adds 8 mm clearance. Keep only a 10 mm
+            // skin offset so the wrap reads as paint rather than a floating sticker.
+            const offset=0.010;
             points[cursor++]=surfacePoint[0]+nx*offset;
             points[cursor++]=surfacePoint[1]+ny*offset;
             points[cursor++]=surfacePoint[2]+nz*offset;
@@ -3023,33 +3024,24 @@
         nissanUpperSideLivery=buildSideLivery(.88,null);
         nissanLowerSideLivery=buildSideLivery(.12,.56);
       }
-      const topSurface=(profileAt,zStart,zEnd,rowCount=17,colCount=49)=>{
+      const canopySurfaceRings=createLiveryShellRings(canopySections);
+      const topSurface=(surfaceRings,zStart,zEnd,rowCount=17,colCount=49)=>{
         const points=new Float32Array(rowCount*colCount*3);let cursor=0;
         for(let row=0;row<rowCount;row++){
-          const z=zStart+(zEnd-zStart)*row/(rowCount-1),profile=profileAt(z);
+          const z=zStart+(zEnd-zStart)*row/(rowCount-1);
           for(let col=0;col<colCount;col++){
-            const x=(col/(colCount-1)*2-1)*profile.tw*.49;
-            // A 12 mm paint-skin lift prevents z-fighting without creating a detached roof/hood sticker.
-            points[cursor++]=x;points[cursor++]=profile.top+.012;points[cursor++]=z;
+            const across=.025+.95*col/(colCount-1);
+            const point=sampleShellTopPoint(surfaceRings,z,across);
+            // Follow the real crown of each panel; only a 12 mm safety lift remains.
+            point[1]+=.012;
+            points[cursor++]=point[0];points[cursor++]=point[1];points[cursor++]=point[2];
           }
         }
         return points;
       };
-      hoodLivery=topSurface(bodyProfileAt,2.34,.46);
-      const canopyProfileAt=z=>{
-        const first=canopySections[0],last=canopySections[canopySections.length-1];
-        if(z>=first.z)return first;if(z<=last.z)return last;
-        for(let i=0;i<canopySections.length-1;i++){
-          const a=canopySections[i],b=canopySections[i+1];
-          if(z<=a.z&&z>=b.z){
-            const t=(a.z-z)/(a.z-b.z),mix=key=>a[key]+(b[key]-a[key])*t;
-            return {z,w:mix('w'),tw:mix('tw'),bottom:mix('bottom'),shoulder:mix('shoulder'),top:mix('top')};
-          }
-        }
-        return first;
-      };
-      roofLivery=topSurface(canopyProfileAt,.50,-.64);
-      if(isNissan||isHonda)deckLivery=topSurface(bodyProfileAt,-.58,-2.36);
+      hoodLivery=topSurface(bodySurfaceRings,2.34,.46);
+      roofLivery=topSurface(canopySurfaceRings,.50,-.64);
+      if(isNissan||isHonda)deckLivery=topSurface(bodySurfaceRings,-.58,-2.36);
     }
     // 2025 Honda CIVIC TYPE R-GT: dedicated GT500 aero package.
     // Geometry is intentionally shared by #8, #17, #64 and #100; team paint remains

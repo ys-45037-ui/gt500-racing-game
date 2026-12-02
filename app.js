@@ -595,6 +595,53 @@ document.addEventListener('visibilitychange',()=>{
 function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
+function resolvePlayerCarContacts(player,dt){
+  if(!game?.is3d||!player||!Array.isArray(game.ai)||!game.ai.length)return;
+  const halfLength=2.34,halfWidth=1.18;
+  const px=player.x,pz=player.z,py=Number.isFinite(player.roadY)?player.roadY:0;
+  const ph=Number.isFinite(player.headingWorld)?player.headingWorld:0;
+  const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
+  for(const rival of game.ai){
+    if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
+    const sample=window.GT500Race3D.sampleAt(rival.progress);
+    if(Math.abs(py-sample.pos[1])>1.35)continue;
+    const rfx=sample.tangent[0],rfz=sample.tangent[1],rrx=sample.tangent[1],rrz=-sample.tangent[0];
+    const rx=sample.pos[0]+rrx*(Number(rival.lane)||0),rz=sample.pos[2]+rrz*(Number(rival.lane)||0);
+    let dx=px-rx,dz=pz-rz,minOverlap=Infinity,nx=0,nz=0,separated=false;
+    const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
+    for(let i=0;i<4;i++){
+      const ax=axes[i][0],az=axes[i][1];
+      const distance=dx*ax+dz*az;
+      const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
+      const rivalRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);
+      const overlap=playerRadius+rivalRadius-Math.abs(distance);
+      if(overlap<=0){separated=true;break;}
+      if(overlap<minOverlap){
+        minOverlap=overlap;
+        const sign=distance<0?-1:1;
+        nx=ax*sign;nz=az*sign;
+      }
+    }
+    if(separated||!Number.isFinite(minOverlap))continue;
+    // Separate the cars along the shallowest SAT axis before the next physics step.
+    player.x+=nx*(minOverlap+.018);
+    player.z+=nz*(minOverlap+.018);
+    const aiVx=rfx*(Number(rival.speed)||0),aiVz=rfz*(Number(rival.speed)||0);
+    const relNormal=(player.vx-aiVx)*nx+(player.vz-aiVz)*nz;
+    if(relNormal<0){
+      const rebound=-relNormal*.24;
+      player.vx+=nx*(rebound-relNormal);
+      player.vz+=nz*(rebound-relNormal);
+      const tangentX=-nz,tangentZ=nx;
+      const relTangent=(player.vx-aiVx)*tangentX+(player.vz-aiVz)*tangentZ;
+      player.vx-=tangentX*relTangent*.035;
+      player.vz-=tangentZ*relTangent*.035;
+      rival.speed=Math.max(0,(Number(rival.speed)||0)-Math.min(5,Math.abs(relNormal)*.10));
+    }
+    player.collisionPulse=Math.max(Number(player.collisionPulse)||0,Math.min(1,Math.abs(relNormal)/18));
+  }
+  player.speed=Math.min(93,Math.hypot(player.vx,player.vz));
+}
 function updatePlayer(dt){
   if(game?.is3d){
     const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
@@ -684,6 +731,9 @@ function updatePlayer(dt){
     p.vz=cs*forward-sn*lateral;
     p.x+=p.vx*dt;
     p.z+=p.vz*dt;
+    // 3D GT500 body-to-body contact: oriented rectangular collision volumes,
+    // vertical separation for circuit crossovers, and a damped contact rebound.
+    resolvePlayerCarContacts(p,dt);
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
     p.longitudinalAccel=dt>0?(p.speed-previousSpeed)/dt:0;
 

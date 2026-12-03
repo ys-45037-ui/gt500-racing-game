@@ -287,7 +287,16 @@ function connectSocket(){
   socket.addEventListener('close',()=>{setConnection('オンライン未接続');lobbyNotice('サーバーとの接続が切れました。オンラインルームに再接続してください。');room=null;isHost=false;renderLobby();setMode(mode);});
   socket.addEventListener('error',()=>{setConnection('接続エラー');lobbyNotice('オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。');});
 }
-function send(payload){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
+function send(payload){
+  if(socket?.readyState!==WebSocket.OPEN)return false;
+  try{
+    socket.send(JSON.stringify(payload));
+    return true;
+  }catch(error){
+    console.warn('Online packet was skipped because the connection changed state:',error);
+    return false;
+  }
+}
 function handleServerMessage(m){
   if(m.type==='connected'){myPlayerId=m.playerId;return;}
   if(m.type==='error'){lobbyNotice(m.message);return;}

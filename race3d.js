@@ -15,11 +15,13 @@
   const SKID_MARK_LIMIT = { low: 320, medium: 500, high: 720, ultra: 900 };
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
-  let resizeCanvas = null;
+  let resizeCanvas = null,rendererResizeObserver=null,rendererResizeHandler=null;
+  let rendererLastError='',rendererRenderErrorCount=0;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
   let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
   const rendererContextEventCanvases=new WeakSet();
+  const rendererInteractionCanvases=new WeakSet();
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
@@ -945,21 +947,36 @@
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
     resizeCanvas = resize;
-    new ResizeObserver(resize).observe(canvas); window.addEventListener('resize', resize); resize();
-    canvas.addEventListener('pointerdown',event=>{
-      if(!showroomActive)return;
-      showroomDragging=true;showroomPointerX=event.clientX;
-      try{canvas.setPointerCapture(event.pointerId);}catch{}
-    });
-    canvas.addEventListener('pointermove',event=>{
-      if(!showroomDragging)return;
-      showroomYaw+=(event.clientX-showroomPointerX)*0.009;
-      showroomPointerX=event.clientX;
-    });
-    const releaseShowroomPointer=()=>{showroomDragging=false;};
-    canvas.addEventListener('pointerup',releaseShowroomPointer);
-    canvas.addEventListener('pointercancel',releaseShowroomPointer);
-    canvas.addEventListener('lostpointercapture',releaseShowroomPointer);
+    // Renderer recovery reuses the same canvas. Dispose the previous observer/listener
+    // instead of stacking another callback on every WebGL restoration.
+    if(rendererResizeObserver){rendererResizeObserver.disconnect();rendererResizeObserver=null;}
+    if(rendererResizeHandler){window.removeEventListener('resize',rendererResizeHandler);rendererResizeHandler=null;}
+    if(typeof ResizeObserver==='function'){
+      rendererResizeObserver=new ResizeObserver(resize);
+      rendererResizeObserver.observe(canvas);
+    }else{
+      rendererResizeHandler=resize;
+      window.addEventListener('resize',rendererResizeHandler);
+    }
+    resize();
+    // Pointer listeners are canvas-lifetime state; only register them once.
+    if(!rendererInteractionCanvases.has(canvas)){
+      rendererInteractionCanvases.add(canvas);
+      canvas.addEventListener('pointerdown',event=>{
+        if(!showroomActive)return;
+        showroomDragging=true;showroomPointerX=event.clientX;
+        try{canvas.setPointerCapture(event.pointerId);}catch{}
+      });
+      canvas.addEventListener('pointermove',event=>{
+        if(!showroomDragging)return;
+        showroomYaw+=(event.clientX-showroomPointerX)*0.009;
+        showroomPointerX=event.clientX;
+      });
+      const releaseShowroomPointer=()=>{showroomDragging=false;};
+      canvas.addEventListener('pointerup',releaseShowroomPointer);
+      canvas.addEventListener('pointercancel',releaseShowroomPointer);
+      canvas.addEventListener('lostpointercapture',releaseShowroomPointer);
+    }
     // The renderer is ready only after the primary, livery, particle and sky
     // programs all have their expected uniform/attribute records.
     if(!program||!loc||loc.projection===undefined||loc.view===undefined
@@ -6102,7 +6119,7 @@
     }
     ctx.restore();
   }
-  function render(game, peers, cameraMode) {
+  function renderFrameInternal(game, peers, cameraMode) {
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||contextLossActive||!program||!frameUniforms
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
@@ -6496,11 +6513,27 @@
     rendererCpuMs=performance.now()-frameCpuStart;
     return true;
   }
+  function render(game,peers,cameraMode){
+    try{
+      const rendered=renderFrameInternal(game,peers,cameraMode);
+      if(rendered)rendererLastError='';
+      return rendered;
+    }catch(error){
+      rendererRenderErrorCount++;
+      rendererLastError=(error?.message||String(error)).slice(0,220);
+      console.warn('GT500 3D frame was isolated; renderer recovery can retry safely:',error);
+      return false;
+    }finally{
+      // A draw exception must not leave EXT_disjoint_timer_query active.
+      if(gpuTimerActive)endGpuFrameTimer();
+    }
+  }
   function getPerformanceStats(){
     return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
       sceneryCullChecks:rendererSceneryCullChecks,sceneryCullRefreshes:rendererSceneryCullRefreshes,
-      renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension};
+      renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension,
+      renderErrorCount:rendererRenderErrorCount,lastRenderError:rendererLastError};
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;

@@ -5149,10 +5149,24 @@
         assertCurrent();
         return cached;
       }catch(error){
-        if(!isCurrent())throw error;
+        const ownsActiveCourse=currentCourse===cached;
+        if(!isCurrent()){
+          // A menu exit or newer course request can cancel a cached-course
+          // re-upload too. Release it only if this stale task still owns it.
+          if(ownsActiveCourse){
+            disposeCourseGpuResources(cached);
+            if(courseBuffer&&gl&&!gl.isContextLost?.())try{gl.deleteBuffer(courseBuffer);}catch{}
+            courseBuffer=gl&&!gl.isContextLost?.()?gl.createBuffer():null;
+            currentCourse=null;vertexCount=0;
+          }
+          throw error;
+        }
         disposeCourseGpuResources(cached);
-        if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
-        currentCourse=null;
+        if(ownsActiveCourse){
+          if(courseBuffer&&gl&&!gl.isContextLost?.())try{gl.deleteBuffer(courseBuffer);}catch{}
+          courseBuffer=gl&&!gl.isContextLost?.()?gl.createBuffer():null;
+          currentCourse=null;vertexCount=0;
+        }
         throw new Error('3Dコース再転送に失敗しました: '+(error?.message||error));
       }
     }

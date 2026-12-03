@@ -1522,6 +1522,7 @@ let lastRaceHudUpdate=0;
 let lastRenderStatsUpdate=0;
 let racePhysicsCpuMs=0,racePhysicsSteps=0;
 let raceRendererRecoveryPending=false;
+let raceRendererRecoveryAttempts=0,raceRendererRecoveryRetryAt=0;
 let raceLoopFaultCount=0,raceLoopFaultWindowAt=0;
 function showRendererRecoveryFailure(message){
   setRaceLoading(true,'3D画面を復旧できませんでした。レース状態は保持されています。');
@@ -1533,6 +1534,9 @@ function showRendererRecoveryFailure(message){
 function requestRaceRendererRecovery(force=false){
   const engine=window.GT500Race3D;
   if(!game||(raceRendererRecoveryPending&&!force))return;
+  const recoveryNow=performance.now();
+  if(!force&&recoveryNow<raceRendererRecoveryRetryAt)return;
+  if(!force)raceRendererRecoveryAttempts++;
   if(engine?.contextLost){
     if(!force)return;
     const requested=engine.requestContextRestore?.();
@@ -1565,6 +1569,8 @@ function requestRaceRendererRecovery(force=false){
     $('race-note').textContent='3D画面を復旧しました。レースを続行できます。';
   }).catch(error=>{
     raceRendererRecoveryPending=false;
+    const retryDelay=Math.min(20000,1500*Math.pow(2,Math.min(4,Math.max(0,raceRendererRecoveryAttempts-1))));
+    raceRendererRecoveryRetryAt=performance.now()+retryDelay;
     showRendererRecoveryFailure(error?.message||String(error));
   });
 }
@@ -1592,6 +1598,7 @@ window.addEventListener('gt500-renderer-recovery-progress',event=>{
 });
 window.addEventListener('gt500-renderer-context-recovered',()=>{
   raceRendererRecoveryPending=false;
+  raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;
   setRaceLoading(false);
   if(game){game.last=performance.now();game.physicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
 });
@@ -1608,6 +1615,7 @@ function drawRace(){
   try{rendered=window.GT500Race3D.render(game,peerStates,viewMode)!==false;}
   catch(error){console.warn('3D renderer failed; attempting in-place recovery:',error);}
   if(!rendered)requestRaceRendererRecovery();
+  else{raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;}
   const p=game.player;
   drawCockpitOverlay(false,p);
   const hudNow=performance.now();

@@ -916,6 +916,7 @@
     };
     particleBuffer=gl.createBuffer();smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
     skidMarkBuffer=gl.createBuffer();skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
+    if(!particleBuffer||!skidMarkBuffer)throw new Error('スモーク／タイヤ痕用GPUバッファを確保できません');
     skyProgram=createLinkedProgram(SKY_VERT,SKY_FRAG,'空シェーダー');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
       trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle')};
@@ -2286,8 +2287,7 @@
       cylinderX(d,0,0,0,.245,.37*lateral,rimColor);
       cylinderX(d,0,0,0,.105,.385*lateral,'#5a6871');
     }
-    const arr=new Float32Array(d),buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const arr=new Float32Array(d),buffer=createStaticGpuBuffer(arr,'GT500タイヤ／ホイール');
     const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;
   }
   function wheelModelMatrixXYZ(x,y,z,yaw,spin){
@@ -2412,8 +2412,7 @@
       boxData(d,[side*.60,.91,.355],[.27,.018,.026],dark);
       for(let i=0;i<5;i++)boxData(d,[side*(.52+i*.043),.912,.335],[.012,.012,.018],metal);
     }
-    const arr=new Float32Array(d),buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const arr=new Float32Array(d),buffer=createStaticGpuBuffer(arr,'ドライバー視点コックピット');
     const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;
   }
   function getSteeringWheelBuffer(car){
@@ -2453,8 +2452,7 @@
       boxData(d,[side*.385,.025,-.11],[.045,.36,.035],metal);
       boxData(d,[side*.385,.025,-.133],[.055,.27,.018],carbon);
     }
-    const arr=new Float32Array(d),buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const arr=new Float32Array(d),buffer=createStaticGpuBuffer(arr,'ステアリングホイール');
     const result={buffer,count:arr.length/10};steeringWheelBuffers.set(key,result);return result;
   }
   function steeringWheelMatrix(base,yaw,angle){
@@ -2595,8 +2593,7 @@
         }
       }
     }
-    const arr=new Float32Array(d),buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const arr=new Float32Array(d),buffer=createStaticGpuBuffer(arr,'ブレーキランプ');
     const result={buffer,count:arr.length/10};brakeLightBuffers.set(key,result);return result;
   }
   function drawBrakeLights(car,x,y,z,yaw){
@@ -4515,7 +4512,7 @@
       }
     }
     if(data.length===0||data.length%10!==0||!data.every(Number.isFinite))throw new Error(`車両メッシュの形状データが不正です (${car.id||'unknown'})`);
-    const arr=new Float32Array(data),buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const arr=new Float32Array(data),buffer=createStaticGpuBuffer(arr,'GT500標準車体メッシュ');
     const result={buffer,count:arr.length/10,data:arr,sideLivery,nissanLowerSideLivery,nissanMiddleSideLivery,nissanUpperSideLivery,hoodLivery,roofLivery,deckLivery};carBuffers.set(key,result);return result;
   }
   function exportCarGLB(car){
@@ -4660,6 +4657,21 @@
     const code=gl.getError();
     if(code!==gl.NO_ERROR)throw new Error(label+': '+glErrorLabel(code));
     if(gl.isContextLost?.())throw new Error(label+': WebGLコンテキストが失われました');
+  }
+  function createStaticGpuBuffer(data,label){
+    if(!gl||gl.isContextLost?.())throw new Error(label+': WebGLコンテキストを利用できません');
+    const buffer=gl.createBuffer();
+    if(!buffer)throw new Error(label+': GPUバッファを確保できません');
+    try{
+      clearGlErrors();
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      verifyGlTransfer(label+' GPU転送');
+      return buffer;
+    }catch(error){
+      try{gl.deleteBuffer(buffer);}catch{}
+      throw new Error(label+': '+(error?.message||String(error)));
+    }
   }
   // Transfer scenery vertices with a small reusable staging array.
   // Avoid duplicating a complete JS number array into a second full-size Float32Array.
@@ -5712,9 +5724,7 @@
         add(innerA,.17);add(outerB,.012);add(innerB,.17);
       }
     }
-    vehicleShadowBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleShadowBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    vehicleShadowBuffer=createStaticGpuBuffer(new Float32Array(data),'車両ソフトシャドウ');
     vehicleShadowVertexCount=data.length/10;
     return vehicleShadowBuffer;
   }
@@ -6752,8 +6762,18 @@
       const stripe2A=p(5.69,a,.072),stripe2B=p(5.69,b,.072);
       pushQuad(platform,outerA,outerB,stripe2B,stripe2A,parseHex('#58c6c0'));
     }
-    const make=(data)=>{const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);return {buffer,count:data.length/10};};
-    showroomGround=make(ground);showroomPlatform=make(platform);
+    const make=(data,label)=>({buffer:createStaticGpuBuffer(new Float32Array(data),label),count:data.length/10});
+    let nextGround=null,nextPlatform=null;
+    try{
+      nextGround=make(ground,'ガレージ床');
+      nextPlatform=make(platform,'ガレージ展示台');
+      showroomGround=nextGround;showroomPlatform=nextPlatform;
+    }catch(error){
+      if(nextGround?.buffer)try{gl.deleteBuffer(nextGround.buffer);}catch{}
+      if(nextPlatform?.buffer)try{gl.deleteBuffer(nextPlatform.buffer);}catch{}
+      showroomGround=null;showroomPlatform=null;
+      throw error;
+    }
   }
   function drawShowroomSky(now){
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

@@ -29,7 +29,7 @@
   const vehicleLiveryMeshes=new Map();
   let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
-  let vehicleInstancing=null,vehicleInstanceBuffer=null;
+  let vehicleInstancing=null,vehicleInstanceBuffer=null,sceneryPostBuffer=null;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -122,30 +122,29 @@
         // Keep the asphalt's fine-grain/rubbered racing-line feel in the cheaper path.
         float fastAsphaltMask=1.0-smoothstep(.025,.14,length(vColor.rgb-vec3(.27,.29,.31)));
         if(fastAsphaltMask>.01){
-          float fastFine=noise21(vWorldPosition.xz*5.2)-.5;
-          float fastBroad=noise21(vWorldPosition.xz*.19)-.5;
-          float rubberLine=noise21(vec2(vWorldPosition.x*.10+vWorldPosition.z*.018,vWorldPosition.z*.42));
-          fastAlbedo*=1.0+(fastFine*.065+fastBroad*.075)*fastAsphaltMask;
-          fastAlbedo*=1.0-(1.0-smoothstep(.18,.72,rubberLine))*.042*fastAsphaltMask;
+          // One stable noise octave supplies fine grain, broad variation and rubber tint.
+          float asphaltGrain=noise21(vWorldPosition.xz*4.7)-.5;
+          float rubberLine=smoothstep(.18,.72,fract(asphaltGrain*2.9+vWorldPosition.x*.013));
+          fastAlbedo*=1.0+asphaltGrain*.19*fastAsphaltMask;
+          fastAlbedo*=1.0-(1.0-rubberLine)*.042*fastAsphaltMask;
         }
         // Procedural ground detail: fine grass variation, sparse soil and gravel
         // mottling are generated in world space, so they remain stable while driving.
         float greenMask=smoothstep(.025,.105,vColor.g-vColor.r*.92)
           *smoothstep(.018,.09,vColor.g-vColor.b*.96)*(1.0-fastAsphaltMask);
         if(greenMask>.01){
-          float grassFine=noise21(vWorldPosition.xz*1.65)-.5;
-          float grassPatch=noise21(vWorldPosition.xz*.105)-.5;
-          float grassTuft=noise21(vWorldPosition.xz*4.8)-.5;
-          fastAlbedo*=1.0+(grassFine*.11+grassPatch*.17+grassTuft*.04)*greenMask;
+          float grassGrain=noise21(vWorldPosition.xz*1.55)-.5;
+          float grassPatch=fract(grassGrain*2.4+.37)-.5;
+          fastAlbedo*=1.0+(grassGrain*.22+grassPatch*.11)*greenMask;
         }
         float neutralGround=1.0-smoothstep(.045,.15,length(vColor.rgb-vec3(dot(vColor.rgb,vec3(.333)))));
         float gravelMask=neutralGround*(1.0-fastAsphaltMask)
           *smoothstep(.27,.39,dot(vColor.rgb,vec3(.333)))
           *(1.0-smoothstep(.72,.84,dot(vColor.rgb,vec3(.333))));
         if(gravelMask>.01){
-          float gravelFine=noise21(vWorldPosition.xz*3.7)-.5;
-          float gravelCoarse=noise21(vWorldPosition.xz*.72)-.5;
-          fastAlbedo*=1.0+(gravelFine*.145+gravelCoarse*.11)*gravelMask;
+          float gravelGrain=noise21(vWorldPosition.xz*3.15)-.5;
+          float gravelCoarse=fract(gravelGrain*2.6+.43)-.5;
+          fastAlbedo*=1.0+(gravelGrain*.20+gravelCoarse*.09)*gravelMask;
         }
         // A slightly lower sky fill and broader direct-light response create more readable
         // sun-facing and shaded surfaces without adding a shadow-map render pass.
@@ -302,15 +301,11 @@
       float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
       float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)
         *(1.0-smoothstep(0.48,0.72,luminance))*(1.0-uVehicleGeneratedPBR);
-      float fineGrain=0.0,broadGrain=0.0;
-      if(asphaltMask>0.001){
-        fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
-        broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
-      }
-      albedo*=1.0+(fineGrain*0.072+broadGrain*0.095)*asphaltMask;
-      // Reuse the same stable grain field to suggest subtle rubbered-in racing lines
-      // without adding another texture fetch or fragment-noise octave.
-      float rubberWear=smoothstep(0.06,0.24,broadGrain+fineGrain*0.22);
+      float asphaltGrain=0.0;
+      if(asphaltMask>0.001)asphaltGrain=noise21(vWorldPosition.xz*4.7)-0.5;
+      // Reuse one octave for both stone grain and the subtly darker racing line.
+      albedo*=1.0+asphaltGrain*0.16*asphaltMask;
+      float rubberWear=smoothstep(0.12,0.38,fract(asphaltGrain*2.7+0.41));
       albedo*=1.0-rubberWear*0.058*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
@@ -1140,6 +1135,66 @@
       if(raised)orientedBox(data,at(arm*.24,.72,.075),[.075,.11,.075],towardTrack,face);
     }
   }
+  function addCourseSceneryPost(data,transforms,center,size,forward,color){
+    const ready=!!vehicleInstancing&&!!vehicleInstanceBuffer&&!!loc
+      &&[loc.instance0,loc.instance1,loc.instance2,loc.instance3].every(a=>Number.isInteger(a)&&a>=0);
+    if(!ready){orientedBox(data,center,size,forward,color);return;}
+    const [width,height,depth]=size,fx=forward[0],fz=forward[1],rx=forward[1],rz=-forward[0];
+    // Column-major model matrix: a unit box becomes a placed, oriented fence/light post.
+    transforms.push(
+      rx*width,0,rz*width,0,
+      0,height,0,0,
+      fx*depth,0,fz*depth,0,
+      center[0],center[1],center[2],1
+    );
+  }
+  function attachCourseSceneryInstances(resource,transforms){
+    if(!resource||!transforms?.length||!vehicleInstancing)return resource;
+    const matrices=new Float32Array(transforms),instanceBuffer=gl.createBuffer();
+    if(!instanceBuffer)return resource;
+    try{
+      gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,matrices,gl.STATIC_DRAW);
+      verifyGlTransfer('景観インスタンス GPU転送');
+      const instanceChunks=[],total=matrices.length/16,batchSize=48;
+      for(let first=0;first<total;first+=batchSize){
+        const end=Math.min(total,first+batchSize);
+        let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+        for(let i=first;i<end;i++){
+          const o=i*16,x=matrices[o+12],y=matrices[o+13],z=matrices[o+14];
+          const radius=Math.hypot(
+            Math.hypot(matrices[o],matrices[o+1],matrices[o+2]),
+            Math.hypot(matrices[o+4],matrices[o+5],matrices[o+6]),
+            Math.hypot(matrices[o+8],matrices[o+9],matrices[o+10])
+          )*.55;
+          minX=Math.min(minX,x-radius);maxX=Math.max(maxX,x+radius);
+          minY=Math.min(minY,y-radius);maxY=Math.max(maxY,y+radius);
+          minZ=Math.min(minZ,z-radius);maxZ=Math.max(maxZ,z+radius);
+        }
+        const hx=(maxX-minX)*.5,hy=(maxY-minY)*.5,hz=(maxZ-minZ)*.5;
+        instanceChunks.push({first,count:end-first,x:(minX+maxX)*.5,y:(minY+maxY)*.5,z:(minZ+maxZ)*.5,
+          hx,hy,hz,radius:Math.hypot(hx,hy,hz)});
+      }
+      resource.instanceBuffer=instanceBuffer;
+      resource.instanceCount=total;
+      resource.instanceChunks=instanceChunks;
+      return resource;
+    }catch(error){
+      try{gl.deleteBuffer(instanceBuffer);}catch{}
+      console.warn('Course scenery instancing unavailable; static scenery remains active:',error);
+      return resource;
+    }
+  }
+  function ensureSceneryPostBuffer(){
+    if(sceneryPostBuffer)return sceneryPostBuffer;
+    const data=[];
+    boxData(data,[0,0,0],[1,1,1],'#69767b');
+    sceneryPostBuffer=gl.createBuffer();
+    if(!sceneryPostBuffer)return null;
+    gl.bindBuffer(gl.ARRAY_BUFFER,sceneryPostBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    return sceneryPostBuffer;
+  }
   function planeRect(data,center,horizontal,width,height,color,normalSign=1){
     const up=[0,1,0],at=(x,y)=>[center[0]+horizontal[0]*x,center[1]+y,center[2]+horizontal[1]*x];
     const a=at(-width/2,-height/2),b=at(width/2,-height/2),c=at(width/2,height/2),d=at(-width/2,height/2);
@@ -1182,7 +1237,7 @@
     if(course.id!=='suzuka')return null;
     const pts=course.path,n=pts.length,dist=[0],total=[];
     for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));}
-    const lap=dist[n],data=[],half=course.width*.5;
+    const lap=dist[n],data=[],postTransforms=[],half=course.width*.5;
     const at=(distance,side=1,offset=half+12)=>{
       const d=((distance%lap)+lap)%lap;
       let lo=0,hi=n;while(lo+1<hi){const m=(lo+hi)>>1;if(dist[m]<=d)lo=m;else hi=m;}
@@ -1482,24 +1537,24 @@
     for(let d=120;d<lap;d+=310){
       for(const side of [-1,1]){
         const p=at(d,side,half+16),c=p.pos;
-        orientedBox(data,[c[0],p.y+6.0,c[2]],[.32,12,.32],p.forward,'#68767b');
+        addCourseSceneryPost(data,postTransforms,[c[0],p.y+6.0,c[2]],[.32,12,.32],p.forward,'#69767b');
         orientedBox(data,[c[0]+p.right[0]*.9,p.y+11.4,c[2]+p.right[1]*.9],[2.0,.18,.22],p.forward,'#7d898d');
         for(let k=0;k<4;k++)orientedBox(data,[c[0]+p.right[0]*(.25+k*.48),p.y+11.25,c[2]+p.right[1]*(.25+k*.48)],[.28,.11,.22],p.forward,'#e9e7da');
         for(let rail=0;rail<4;rail++)orientedBox(data,[c[0]+p.right[0]*side*2.5,p.y+.95+rail*.66,c[2]+p.right[1]*side*2.5],[.09,.07,19],p.forward,'#aeb7b7');
         for(let post=-9;post<=9;post+=3){
           const q=[c[0]+p.forward[0]*post+p.right[0]*side*2.5,p.y+1.05,c[2]+p.forward[1]*post+p.right[1]*side*2.5];
-          orientedBox(data,q,[.09,2.25,.09],p.forward,'#66737a');
+          addCourseSceneryPost(data,postTransforms,q,[.09,2.25,.09],p.forward,'#69767b');
         }
       }
     }
-    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観',true);
+    return attachCourseSceneryInstances(uploadStaticCourseMesh(data,'鈴鹿サーキット景観',true),postTransforms);
   }
   // Fuji / Motegi trackside scenery: approximate distance-based facilities and readable boards.
   function buildRegionalScenery(course){
     if(course.id!=='fuji'&&course.id!=='motegi')return null;
     const pts=course.path,n=pts.length,dist=[0];
     for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];dist.push(dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]));}
-    const lap=dist[n],half=course.width*.5,data=[];
+    const lap=dist[n],half=course.width*.5,data=[],postTransforms=[];
     const at=(distance,side=1,offset=half+12)=>{
       const d=((distance%lap)+lap)%lap;let lo=0,hi=n;
       while(lo+1<hi){const m=(lo+hi)>>1;if(dist[m]<=d)lo=m;else hi=m;}
@@ -1752,7 +1807,7 @@
     for(let d=135;d<lap;d+=285){
       for(const side of [-1,1]){
         const p=at(d,side,half+18),c=p.pos;
-        orientedBox(data,[c[0],p.y+5.7,c[2]],[.34,11.4,.34],p.forward,'#647178');
+        addCourseSceneryPost(data,postTransforms,[c[0],p.y+5.7,c[2]],[.34,11.4,.34],p.forward,'#69767b');
         orientedBox(data,[c[0]+p.right[0]*.72,p.y+10.9,c[2]+p.right[1]*.72],[1.65,.16,.18],p.forward,'#78858a');
         for(let lamp=0;lamp<3;lamp++)orientedBox(data,[c[0]+p.right[0]*(.25+lamp*.48),p.y+10.78,c[2]+p.right[1]*(.25+lamp*.48)],[.25,.10,.20],p.forward,'#e8e5d7');
         // Three rails and regularly spaced posts form a readable safety fence silhouette.
@@ -1761,7 +1816,7 @@
         }
         for(let post=-8;post<=8;post+=4){
           const q=[c[0]+p.forward[0]*post+p.right[0]*side*2.2,p.y+1.12,c[2]+p.forward[1]*post+p.right[1]*side*2.2];
-          orientedBox(data,q,[.10,2.35,.10],p.forward,'#6b777d');
+          addCourseSceneryPost(data,postTransforms,q,[.10,2.35,.10],p.forward,'#69767b');
         }
         // Elevated marshal/camera platform with guard rail.
         if(d%570<285){
@@ -1770,7 +1825,7 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'富士・もてぎ景観',true);
+    return attachCourseSceneryInstances(uploadStaticCourseMesh(data,'富士・もてぎ景観',true),postTransforms);
   }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
@@ -4363,9 +4418,16 @@
     if(!data||!data.length)return null;
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
     const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
-    // Keep large trackside environments in contiguous draw ranges with bounds. This
-    // preserves every authored vertex while allowing distant scenery to be skipped.
-    let chunks=null;
+    let chunks=null,lodChunks=null,lodVertexCount=0,lodBuffer=null;
+    const keepForFarLod=(offset)=>{
+      const ax=data[offset]-data[offset+10],ay=data[offset+1]-data[offset+11],az=data[offset+2]-data[offset+12];
+      const bx=data[offset+10]-data[offset+20],by=data[offset+11]-data[offset+21],bz=data[offset+12]-data[offset+22];
+      const cx=data[offset+20]-data[offset],cy=data[offset+21]-data[offset+1],cz=data[offset+22]-data[offset+2];
+      const edgeA=ax*ax+ay*ay+az*az,edgeB=bx*bx+by*by+bz*bz,edgeC=cx*cx+cy*cy+cz*cz;
+      // At distance, retain large silhouette surfaces and discard small seats, lettering
+      // cells, bolts and thin trim. Full-resolution geometry remains untouched up close.
+      return Math.max(edgeA,edgeB,edgeC)>=2.25;
+    };
     if(spatialChunks){
       chunks=[];
       const verticesPerChunk=12288;
@@ -4378,10 +4440,15 @@
           if(y<minY)minY=y;if(y>maxY)maxY=y;
           if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;
         }
-        const cx=(minX+maxX)*.5,cy=(minY+maxY)*.5,cz=(minZ+maxZ)*.5;
-        chunks.push({first,count:end-first,x:cx,y:cy,z:cz,
-          radius:Math.hypot(maxX-minX,maxY-minY,maxZ-minZ)*.5});
+        const hx=(maxX-minX)*.5,hy=(maxY-minY)*.5,hz=(maxZ-minZ)*.5;
+        const chunk={first,count:end-first,x:(minX+maxX)*.5,y:(minY+maxY)*.5,z:(minZ+maxZ)*.5,
+          hx,hy,hz,radius:Math.hypot(hx,hy,hz)};
+        chunks.push(chunk);
+        for(let vertex=first;vertex<end;vertex+=3){
+          if(keepForFarLod(vertex*10))lodVertexCount+=3;
+        }
       }
+      lodChunks=[];
     }
     const buffer=gl.createBuffer();
     if(!buffer){data.length=0;throw new Error(label+': GPUバッファを確保できません');}
@@ -4390,7 +4457,6 @@
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,byteLength,gl.STATIC_DRAW);
       verifyGlTransfer(label+' GPU領域確保');
-      // 32K floats = 128 KiB temporary CPU memory, independent of mesh size.
       const chunkFloats=32*1024;
       let staging;
       try{staging=new Float32Array(Math.min(chunkFloats,data.length));}
@@ -4402,9 +4468,30 @@
         gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,staging.subarray(0,length));
         verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+uploadChunkCount);
       }
-      return {buffer,count,byteLength,chunks};
+      if(spatialChunks&&lodVertexCount>0){
+        const lodData=new Float32Array(lodVertexCount*10);
+        let write=0;
+        for(const chunk of chunks){
+          const first=write/10;
+          const end=chunk.first+chunk.count;
+          for(let vertex=chunk.first;vertex<end;vertex+=3){
+            const sourceOffset=vertex*10;
+            if(!keepForFarLod(sourceOffset))continue;
+            for(let k=0;k<30;k++)lodData[write++]=data[sourceOffset+k];
+          }
+          lodChunks.push({...chunk,first,count:(write/10)-first});
+        }
+        if(write!==lodData.length)throw new Error(label+': 遠景LODデータの頂点数が一致しません');
+        lodBuffer=gl.createBuffer();
+        if(!lodBuffer)throw new Error(label+': 遠景LOD用GPUバッファを確保できません');
+        gl.bindBuffer(gl.ARRAY_BUFFER,lodBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER,lodData,gl.STATIC_DRAW);
+        verifyGlTransfer(label+' 遠景LOD GPU転送');
+      }
+      return {buffer,count,byteLength,chunks,lodBuffer,lodCount:lodVertexCount,lodChunks};
     }catch(error){
       try{gl.deleteBuffer(buffer);}catch{}
+      if(lodBuffer)try{gl.deleteBuffer(lodBuffer);}catch{}
       throw new Error(label+' ('+(byteLength/1048576).toFixed(2)+' MB): '+(error?.message||error));
     }finally{
       data.length=0;
@@ -4491,7 +4578,11 @@
     if(!course||!gl)return;
     for(const key of COURSE_GPU_FIELDS){
       const resource=course[key];
-      if(resource?.buffer){try{gl.deleteBuffer(resource.buffer);}catch{}}
+      if(resource){
+        for(const buffer of new Set([resource.buffer,resource.lodBuffer,resource.instanceBuffer])){
+          if(buffer)try{gl.deleteBuffer(buffer);}catch{}
+        }
+      }
       course[key]=null;
     }
   }
@@ -4511,7 +4602,7 @@
     carBuffers.clear();vehicleLiveryMeshes.clear();liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
-    vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
+    vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;sceneryPostBuffer=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
     courseBuffer=null;vertexCount=0;
     particleBuffer=null;skidMarkBuffer=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
@@ -4958,28 +5049,89 @@
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
+  function sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode){
+    const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
+    if(cameraMode!=='overview'){
+      const hx=Number.isFinite(chunk.hx)?chunk.hx:(chunk.radius||0);
+      const hy=Number.isFinite(chunk.hy)?chunk.hy:(chunk.radius||0);
+      const hz=Number.isFinite(chunk.hz)?chunk.hz:(chunk.radius||0);
+      const depth=dx*forwardX+dz*forwardZ;
+      const depthRadius=Math.abs(forwardX)*hx+Math.abs(forwardZ)*hz;
+      if(depth+depthRadius< -10)return Infinity;
+      const nearX=Math.max(0,Math.abs(dx)-hx),nearY=Math.max(0,Math.abs(dy)-hy),nearZ=Math.max(0,Math.abs(dz)-hz);
+      const nearestSq=nearX*nearX+nearY*nearY+nearZ*nearZ;
+      const farLimit=far+35;
+      if(nearestSq>farLimit*farLimit)return Infinity;
+      const sideRadius=Math.abs(rightX)*hx+Math.abs(rightZ)*hz;
+      const side=Math.abs(dx*rightX+dz*rightZ);
+      const visibleHalf=Math.max(9,Math.max(0,depth+depthRadius)*halfWidth+5);
+      if(side-sideRadius>visibleHalf)return Infinity;
+      return nearestSq;
+    }
+    return dx*dx+dy*dy+dz*dz;
+  }
+  function drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    if(!resource?.instanceBuffer||!resource.instanceChunks?.length||!vehicleInstancing)return;
+    const template=ensureSceneryPostBuffer();
+    if(!template)return;
+    const attrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
+    if(!attrs.every(a=>Number.isInteger(a)&&a>=0))return;
+    gl.useProgram(program);
+    gl.uniform1f(loc.vehicleInstanced,1);
+    gl.uniform1f(loc.glbPaint,0);
+    gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);
+    gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+    bindInterleaved(template,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ARRAY_BUFFER,resource.instanceBuffer);
+    for(const chunk of resource.instanceChunks){
+      if(sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode)===Infinity)continue;
+      for(let column=0;column<4;column++){
+        const attribute=attrs[column];
+        gl.enableVertexAttribArray(attribute);
+        gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,chunk.first*64+column*16);
+        vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
+      }
+      vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,36,chunk.count);
+    }
+    for(const attribute of attrs){
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
+      gl.disableVertexAttribArray(attribute);
+    }
+    gl.uniform1f(loc.vehicleInstanced,0);
+  }
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;
-    // Older cached resources or failed chunk metadata must still render safely.
-    // A full scenery draw is preferable to stopping the entire race renderer.
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     if(!chunks){
+      bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
       return;
     }
-    for(const chunk of chunks){
-      if(cameraMode!=='overview'){
-        const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
-        const depth=dx*forwardX+dz*forwardZ;
-        if(depth+chunk.radius< -10)continue;
-        const farLimit=far+35+chunk.radius;
-        if(dx*dx+dy*dy+dz*dz>farLimit*farLimit)continue;
-        const side=Math.abs(dx*rightX+dz*rightZ);
-        const visibleHalf=Math.max(9,Math.max(0,depth+chunk.radius)*halfWidth+5);
-        if(side-chunk.radius>visibleHalf)continue;
-      }
-      gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+    const fullDraws=[],lodDraws=[];
+    const lodStartDistance=cameraMode==='overview'?260:190;
+    const lodStartSq=lodStartDistance*lodStartDistance;
+    for(let i=0;i<chunks.length;i++){
+      const chunk=chunks[i];
+      const distanceSq=sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode);
+      if(distanceSq===Infinity)continue;
+      const lod=resource.lodBuffer&&distanceSq>lodStartSq?resource.lodChunks?.[i]:null;
+      if(lod&&lod.count>0)lodDraws.push(lod);
+      else if(!lod||!resource.lodBuffer||distanceSq<=lodStartSq)fullDraws.push(chunk);
     }
+    // Full-detail scenery is retained around the car; simplified silhouette-only
+    // chunks replace it only after the distance threshold to cut distant vertices.
+    if(fullDraws.length){
+      bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
+      for(const chunk of fullDraws)gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+    }
+    if(lodDraws.length){
+      bindInterleaved(resource.lodBuffer,40,gl.FLOAT,false,24);
+      for(const chunk of lodDraws)gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+    }
+    drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
   }
   function sampleAt(progress) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];

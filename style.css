@@ -262,3 +262,5 @@
 .vehicle-model-override-grid label{display:block;color:#b6c8d0;font-size:9px;line-height:1.5}
 .vehicle-model-override-grid input{display:block;width:100%;margin-top:5px;padding:6px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#e9f1f2;font-size:9px}
 @media(max-width:760px){.vehicle-model-override-grid{grid-template-columns:1fr}}
+
+.race-render-retry{margin-top:10px;min-width:190px;pointer-events:auto}

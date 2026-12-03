@@ -35,6 +35,13 @@
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
   let rendererVisibleCars=0,rendererSceneryDrawCalls=0;
+  // Persistent render-state pools avoid creating dozens of short-lived objects
+  // every frame in full 15-car races and online sessions.
+  const aiRenderStatePool=[],aiRenderStateList=[];
+  const onlineNameTagPool=[],onlineNameTagList=[];
+  const projectedNameTagPool=[],projectedNameTagList=[];
+  const compareAIDistance=(a,b)=>a.distanceSq-b.distanceSq;
+  const compareNameTagDistance=(a,b)=>b.distance-a.distance;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -5961,7 +5968,9 @@
     ctx.clearRect(0,0,width,height);
     if(!entries?.length)return;
     const pixelScale=Math.max(.75,Math.min(2.5,width/Math.max(1,canvas.clientWidth||width)));
-    const projected=[];
+    const projected=projectedNameTagList;
+    projected.length=0;
+    let projectedCount=0;
     for(const entry of entries){
       const x=entry.x,y=entry.y,z=entry.z;
       const vx=view[0]*x+view[4]*y+view[8]*z+view[12];
@@ -5978,16 +5987,15 @@
       const distance=Math.sqrt(Math.max(0,entry.distanceSq||0));
       if(distance>420)continue;
       const fade=Math.max(.18,Math.min(1,(420-distance)/145));
-      projected.push({
-        x:(nx*.5+.5)*width,
-        y:(.5-ny*.5)*height,
-        name:String(entry.name||'ONLINE DRIVER').slice(0,18),
-        carNo:String(entry.carNo||'').slice(0,4),
-        color:entry.color||'#63d5cb',
-        distance,fade
-      });
+      const item=projectedNameTagPool[projectedCount]||(projectedNameTagPool[projectedCount]={});
+      item.x=(nx*.5+.5)*width;item.y=(.5-ny*.5)*height;
+      item.name=entry.name||'ONLINE DRIVER';
+      item.carNo=entry.carNo||'';
+      item.color=entry.color||'#63d5cb';item.distance=distance;item.fade=fade;
+      projected.push(item);
+      projectedCount++;
     }
-    projected.sort((a,b)=>b.distance-a.distance);
+    projected.sort(compareNameTagDistance);
     ctx.save();
     for(const item of projected){
       const scale=pixelScale*Math.max(.78,Math.min(1.04,1-item.distance/820));
@@ -6294,7 +6302,9 @@
     // Rank the visible opponents by camera distance. In a 15-car pack, full wheel,
     // glass and soft-shadow detail is reserved for the five closest opponents;
     // every other car still keeps its full body silhouette and team livery.
-    const aiRenderStates=[];
+    const aiRenderStates=aiRenderStateList;
+    aiRenderStates.length=0;
+    let aiRenderStateCount=0;
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
@@ -6310,10 +6320,14 @@
       const renderedYaw=hereAI.yaw+laneHeading;
       const aiRoadY=hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+(Number(hereAI.bank)||0)*lane;
       const distanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
-      aiRenderStates.push({car:a,progress:aiProgress,lane,here:hereAI,x:aiX,y:aiRoadY,z:aiZ,
-        laneHeading,renderedYaw,distanceSq});
+      const state=aiRenderStatePool[aiRenderStateCount]||(aiRenderStatePool[aiRenderStateCount]={});
+      state.car=a;state.progress=aiProgress;state.lane=lane;state.here=hereAI;
+      state.x=aiX;state.y=aiRoadY;state.z=aiZ;state.laneHeading=laneHeading;
+      state.renderedYaw=renderedYaw;state.distanceSq=distanceSq;
+      aiRenderStates.push(state);
+      aiRenderStateCount++;
     }
-    aiRenderStates.sort((a,b)=>a.distanceSq-b.distanceSq);
+    aiRenderStates.sort(compareAIDistance);
     const maxDetailedOpponents=fieldSize>=13?5:fieldSize>=10?7:fieldSize>=7?9:14;
     let detailedOpponentCount=0;
     for(const state of aiRenderStates){
@@ -6331,10 +6345,18 @@
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
-    const onlineNameTags=[];
+    const onlineNameTags=onlineNameTagList;
+    onlineNameTags.length=0;
+    let onlineNameTagCount=0;
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
+      let car=peer.renderCar;
+      if(!car||peer.renderCarId!==peer.carId){
+        const carEntries=window.GT500Cars||[];
+        car=carEntries.find(c=>c.id===peer.carId)||carEntries[0];
+        peer.renderCar=car||null;peer.renderCarId=peer.carId;
+      }
+      if(!car)continue;
       const previous=peer.renderPrev;
       const previousTime=Number(peer.renderPrevReceived);
       const currentTime=Number(peer.received)||frameNow;
@@ -6367,10 +6389,13 @@
         :peerSample.yaw+(Number(peer.heading)||0);
       const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
       const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
-      if(peerDistanceSq<420*420)onlineNameTags.push({
-        x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
-        name:peer.name,carNo:car.no,color:car.color
-      });
+      if(peerDistanceSq<420*420){
+        const tag=onlineNameTagPool[onlineNameTagCount]||(onlineNameTagPool[onlineNameTagCount]={});
+        tag.x=peerX;tag.y=peerY+2.15;tag.z=peerZ;tag.distanceSq=peerDistanceSq;
+        tag.name=peer.name;tag.carNo=car.no;tag.color=car.color;
+        onlineNameTags.push(tag);
+        onlineNameTagCount++;
+      }
       const peerDetailed=peerDistanceSq<detailRadiusSq&&detailedOpponentCount<maxDetailedOpponents;
       if(peerDetailed)detailedOpponentCount++;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);

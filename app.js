@@ -1392,7 +1392,19 @@ function showRendererRecoveryFailure(message){
 }
 function requestRaceRendererRecovery(force=false){
   const engine=window.GT500Race3D;
-  if(!game||raceRendererRecoveryPending||engine?.contextLost)return;
+  if(!game||(raceRendererRecoveryPending&&!force))return;
+  if(engine?.contextLost){
+    if(!force)return;
+    const requested=engine.requestContextRestore?.();
+    if(requested){
+      raceRendererRecoveryPending=true;
+      setRaceLoading(true,'GPUコンテキストの復帰を再要求しました。ブラウザの復旧を待っています…');
+    }else{
+      raceRendererRecoveryPending=false;
+      showRendererRecoveryFailure('このブラウザからGPUの復旧要求を送れませんでした。ページを再読み込みしてください。');
+    }
+    return;
+  }
   if(engine?.recoveryFailed&&!force)return;
   if(typeof engine?.recoverRenderer!=='function'){
     showRendererRecoveryFailure('復旧機能が読み込まれていません。ページを再読み込みしてください。');
@@ -1415,6 +1427,14 @@ window.addEventListener('gt500-renderer-context-lost',()=>{
   raceRendererRecoveryPending=true;
   setRaceLoading(true,'GPUの描画機能が一時停止しました。ブラウザの復旧を待っています…');
   $('race-note').textContent='3D画面を復旧中です。レースデータとサウンドは保持しています。';
+  setTimeout(()=>{
+    const engine=window.GT500Race3D;
+    if(game&&engine?.contextLost){
+      setRaceLoading(true,'GPUの復旧に時間がかかっています。下のボタンから再試行できます。');
+      $('race-render-spinner')?.classList.add('hidden');
+      $('retry-renderer')?.classList.remove('hidden');
+    }
+  },8000);
 });
 window.addEventListener('gt500-renderer-context-restoring',()=>{
   if(!game)return;

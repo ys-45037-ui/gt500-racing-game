@@ -1399,6 +1399,12 @@ function requestRaceRendererRecovery(force=false){
     if(requested){
       raceRendererRecoveryPending=true;
       setRaceLoading(true,'GPUコンテキストの復帰を再要求しました。ブラウザの復旧を待っています…');
+      setTimeout(()=>{
+        if(game&&engine.contextLost&&raceRendererRecoveryPending){
+          raceRendererRecoveryPending=false;
+          showRendererRecoveryFailure('GPUの復旧イベントが戻ってきません。もう一度試すか、ページを再読み込みしてください。');
+        }
+      },6000);
     }else{
       raceRendererRecoveryPending=false;
       showRendererRecoveryFailure('このブラウザからGPUの復旧要求を送れませんでした。ページを再読み込みしてください。');

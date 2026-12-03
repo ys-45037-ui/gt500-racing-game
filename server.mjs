@@ -126,12 +126,18 @@ wss.on('connection', (ws) => {
     }
 
     if (msg.type === 'room:join') {
-      removePlayer(ws);
       const code = String(msg.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
       const room = rooms.get(code);
+      // Validate the destination before leaving the current room. A typo or a
+      // full/racing room must not disconnect a player from their existing lobby.
       if (!room) { safeSend(ws, { type: 'error', message: 'そのルームコードは見つかりません。' }); return; }
-      if (room.players.size >= MAX_PLAYERS) { safeSend(ws, { type: 'error', message: 'このルームは満員です（最大15人）。' }); return; }
       if (room.status === 'racing') { safeSend(ws, { type: 'error', message: 'このレースはすでに始まっています。' }); return; }
+      if (ws.roomCode === code) {
+        safeSend(ws, { type: 'room:joined', room: publicRoom(room), host: room.hostId === ws.playerId });
+        return;
+      }
+      if (room.players.size >= MAX_PLAYERS) { safeSend(ws, { type: 'error', message: 'このルームは満員です（最大15人）。' }); return; }
+      removePlayer(ws);
       const player = {
         id: ws.playerId, ws,
         name: String(msg.name || 'Player').slice(0, 18),

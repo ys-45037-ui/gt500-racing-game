@@ -1522,6 +1522,7 @@ let lastRaceHudUpdate=0;
 let lastRenderStatsUpdate=0;
 let racePhysicsCpuMs=0,racePhysicsSteps=0;
 let raceRendererRecoveryPending=false;
+let raceLoopFaultCount=0,raceLoopFaultWindowAt=0;
 function showRendererRecoveryFailure(message){
   setRaceLoading(true,'3D画面を復旧できませんでした。レース状態は保持されています。');
   $('race-render-spinner')?.classList.add('hidden');
@@ -1559,7 +1560,7 @@ function requestRaceRendererRecovery(force=false){
   setRaceLoading(true,'3D描画を再構築しています。レースデータは保持しています…');
   Promise.resolve().then(()=>engine.recoverRenderer()).then(()=>{
     raceRendererRecoveryPending=false;
-    if(game){game.last=performance.now();game.physicsAccumulator=0;}
+    if(game){game.last=performance.now();game.physicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
     setRaceLoading(false);
     $('race-note').textContent='3D画面を復旧しました。レースを続行できます。';
   }).catch(error=>{
@@ -1592,7 +1593,7 @@ window.addEventListener('gt500-renderer-recovery-progress',event=>{
 window.addEventListener('gt500-renderer-context-recovered',()=>{
   raceRendererRecoveryPending=false;
   setRaceLoading(false);
-  if(game){game.last=performance.now();game.physicsAccumulator=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
+  if(game){game.last=performance.now();game.physicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
 });
 window.addEventListener('gt500-renderer-context-recovery-failed',event=>{
   raceRendererRecoveryPending=false;
@@ -1700,7 +1701,7 @@ function loop(now){
     if(game.raceActive)game.elapsed=now-game.started;
     const physicsStart=performance.now();
     let steps=0;
-    if(!game.finished&&game.raceActive){
+    if(!game.finished&&game.raceActive&&!game.loopPhysicsSuspended){
       // Fixed 120 Hz simulation keeps steering, braking and AI consistent across displays.
       // A six-step budget avoids a catch-up spiral on slower Chromebook GPUs.
       game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
@@ -1725,10 +1726,15 @@ function loop(now){
     // This avoids formatting/allocating a CSV row on every display frame.
     if(game.raceActive&&!game.player.finish&&now-(game.telemetryLastRecord||0)>=50){
       game.telemetryLastRecord=now;
-      window.GT500Telemetry?.record(game,now);
+      try{window.GT500Telemetry?.record(game,now);}
+      catch(error){game.telemetryFaulted=true;console.warn('Race telemetry paused after an error:',error);}
     }
-    window.GT500Sound?.update?.(game,peerStates);
-    checkRaceFinishPhase(now);
+    if(!game.soundFaulted){
+      try{window.GT500Sound?.update?.(game,peerStates);}
+      catch(error){game.soundFaulted=true;console.warn('Race audio updates paused after an error:',error);}
+    }
+    try{checkRaceFinishPhase(now);}
+    catch(error){game.finishPhaseFaulted=true;console.warn('Finish phase update skipped after an error:',error);}
     // Keep simulation at 120 Hz, but cap expensive full-scene rendering at 60 Hz.
     // On 120/144 Hz displays this avoids duplicate GPU work without reducing
     // vehicle detail, circuit geometry, texture quality or physics update rate.
@@ -1736,30 +1742,50 @@ function loop(now){
     const renderInterval=1/60;
     if(game.renderAccumulator>=renderInterval){
       game.renderAccumulator%=renderInterval;
-      drawRace();
+      try{drawRace();}
+      catch(error){
+        game.renderUiFaulted=true;
+        console.warn('Race HUD/render wrapper recovered from a frame error:',error);
+        $('race-note').textContent='画面処理の一部でエラーを検知しました。次のフレームで再試行しています。';
+      }
     }
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
-      send({type:'player:state',state:{
+      try{send({type:'player:state',state:{
         x:p.x||0,y:Number.isFinite(p.roadY)?p.roadY:(p.y||0),z:p.z||0,
         vx:Number(p.vx)||0,vz:Number(p.vz)||0,
         angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,
         lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,
         brake:Number(p.controls?.brake)||0,
         finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
-      }});
+      }});}
+      catch(error){console.warn('Online state packet was skipped:',error);}
     }
     if(game.finished)return;
+    raceLoopFaultCount=0;raceLoopFaultWindowAt=now;
     requestAnimationFrame(loop);
   }catch(error){
-    console.error('Race frame failed:',error);
-    paused=true;
-    const stackOrigin=String(error?.stack||'').split('\n').find(line=>/race3d\.js|app\.js/.test(line))||'';
-    const originText=stackOrigin.trim().slice(0,180);
-    $('finish-overlay').classList.remove('hidden');
-    $('finish-title').textContent='画面描画エラー';
-    $('finish-subtitle').textContent='原因：'+(error?.message||String(error))+(originText?' ／ 発生箇所：'+originText:'')+' ／ メニューへ戻って再試行してください。';
-    $('race-note').textContent='描画処理を停止しました。エラー位置も表示しています。';
+    // Do not permanently cancel requestAnimationFrame after one transient exception.
+    // Reset the accumulator and isolate a repeatedly failing physics subsystem while
+    // keeping the last valid 3D scene on screen.
+    const faultNow=performance.now();
+    if(!raceLoopFaultWindowAt||faultNow-raceLoopFaultWindowAt>5000){raceLoopFaultCount=0;raceLoopFaultWindowAt=faultNow;}
+    raceLoopFaultCount++;
+    console.error('Race frame isolated (attempt '+raceLoopFaultCount+'):',error);
+    if(game){
+      game.last=faultNow;game.physicsAccumulator=0;
+      if(raceLoopFaultCount>=3){
+        game.loopPhysicsSuspended=true;
+        $('race-note').textContent='物理更新で連続エラーを検知したため車両位置を保護しています。3D描画の再試行を継続します。';
+        requestRaceRendererRecovery();
+      }else{
+        $('race-note').textContent='一時的なフレームエラーを検知しました。レース画面を再試行しています。';
+      }
+    }
+    if(game&&!paused){
+      const retryDelay=Math.min(500,60*Math.pow(2,Math.min(3,raceLoopFaultCount-1)));
+      setTimeout(()=>{if(game&&!paused)requestAnimationFrame(loop);},retryDelay);
+    }
   }
 }
 $('pause-race').addEventListener('click',()=>{if(game&&paused){game.last=performance.now();}});

@@ -386,7 +386,16 @@ function handleServerMessage(m){
     return;
   }
   if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
-  if(m.type==='race:started'){room=m.room;renderLobby();if(!game)startRace(true);return;}
+  if(m.type==='race:started'){
+    room=m.room;renderLobby();
+    if(m.restart){
+      if(startingRace||game)endRace(null);
+      peerStates.clear();
+      lastBroadcast=0;
+    }
+    if(!game&&!startingRace)startRace(true);
+    return;
+  }
   if(m.type==='race:finish'){
     const peerId=m.playerId;
     if(typeof peerId!=='string'||peerId===myPlayerId)return;
@@ -1925,7 +1934,7 @@ $('retry-race')?.addEventListener('click',()=>{
   endRace(null);
   if(wasOnline){
     setMode('online');
-    if(isHost)send({type:'race:start',trackId:selectedTrack.id});
+    if(isHost)send({type:'race:restart',trackId:selectedTrack.id});
     else lobbyNotice('ルームに戻りました。ホストが再戦を開始するまでお待ちください。');
     return;
   }

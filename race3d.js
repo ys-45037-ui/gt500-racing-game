@@ -4533,18 +4533,19 @@
     const requiredMakers=['honda','toyota','nissan'];
     const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
     if(missing.length)throw new Error('ゲーム内蔵の標準3D車体を登録できませんでした：'+missing.join('・'));
-    for(const car of cars){
-      const body=getImportedVehicleMesh(car);
+    for(let i=0;i<cars.length;i++){
+      const car=cars[i],body=getImportedVehicleMesh(car);
       if(!body)throw new Error('No.'+(car?.no||'?')+' の標準3D車体データが見つかりません。');
       // Build every native fallback body before the grid is shown so the first race
       // frames do not need to generate 15 individual meshes at once.
       if(body.procedural){
         const generated=getCarBuffer(car);
-        // Prepare the curved sponsor wrap once before the race starts; the race loop
-        // then issues one static decal draw per car instead of rebuilding UV geometry.
+        // Prepare the curved sponsor wrap once before the race loop; all details remain intact.
         cacheVehicleLiveryGeometry(car,generated);
       }
       getWheelBuffer(car);
+      // Yield every two cars so model recovery never monopolizes the UI thread.
+      if(i%2===1){await yieldCourseFrame();if(!gl||gl.isContextLost?.())throw new Error('車体GPU準備中にWebGLコンテキストが失われました。');}
     }
     if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
     return true;
@@ -5226,7 +5227,6 @@
       importedVehicleMeshes.clear();
       resetFailedRendererInit();
       init();
-      await restoreVehicleModels();
       await prepareCars(window.GT500Cars||[],null);
       if(preservedCourse){
         currentCourse=preservedCourse;
@@ -5243,7 +5243,7 @@
     }).finally(()=>{rendererRecoveryPromise=null;});
     return rendererRecoveryPromise;
   }
-  function sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode){
+  function sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin=0){
     const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
     if(cameraMode!=='overview'){
       const hx=Number.isFinite(chunk.hx)?chunk.hx:(chunk.radius||0);
@@ -5251,29 +5251,70 @@
       const hz=Number.isFinite(chunk.hz)?chunk.hz:(chunk.radius||0);
       const depth=dx*forwardX+dz*forwardZ;
       const depthRadius=Math.abs(forwardX)*hx+Math.abs(forwardZ)*hz;
-      if(depth+depthRadius< -10)return Infinity;
+      if(depth+depthRadius< -10-margin)return Infinity;
       const nearX=Math.max(0,Math.abs(dx)-hx),nearY=Math.max(0,Math.abs(dy)-hy),nearZ=Math.max(0,Math.abs(dz)-hz);
       const nearestSq=nearX*nearX+nearY*nearY+nearZ*nearZ;
-      const farLimit=far+35;
+      const farLimit=far+35+margin;
       if(nearestSq>farLimit*farLimit)return Infinity;
       const sideRadius=Math.abs(rightX)*hx+Math.abs(rightZ)*hz;
       const side=Math.abs(dx*rightX+dz*rightZ);
-      const visibleHalf=Math.max(9,Math.max(0,depth+depthRadius)*halfWidth+5);
+      const visibleHalf=Math.max(9,Math.max(0,depth+depthRadius)*halfWidth+5)+margin;
       if(side-sideRadius>visibleHalf)return Infinity;
       return nearestSq;
     }
     return dx*dx+dy*dy+dz*dz;
   }
-  function drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+  function getSceneryVisibility(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    let state=resource._visibilityCache;
+    if(!state){
+      state=resource._visibilityCache={full:[],lod:[],instances:[],lastTime:-Infinity,
+        x:0,y:0,z:0,forwardX:0,forwardZ:1,far:0,cameraMode:''};
+    }
+    const now=performance.now(),dx=eye[0]-state.x,dy=eye[1]-state.y,dz=eye[2]-state.z;
+    const movedSq=dx*dx+dy*dy+dz*dz;
+    const facingDot=forwardX*state.forwardX+forwardZ*state.forwardZ;
+    const refresh=state.cameraMode!==cameraMode||now-state.lastTime>=40||movedSq>=36
+      ||facingDot<.985||Math.abs(far-state.far)>1;
+    if(!refresh)return state;
+    state.full.length=0;state.lod.length=0;state.instances.length=0;
+    const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
+    const lodStartDistance=cameraMode==='overview'?260:190,lodStartSq=lodStartDistance*lodStartDistance;
+    // 18 m conservative expansion keeps newly entering scenery visible between cull updates.
+    const margin=18;
+    if(chunks){
+      for(let i=0;i<chunks.length;i++){
+        const chunk=chunks[i];
+        const distanceSq=sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin);
+        if(distanceSq===Infinity)continue;
+        const lod=resource.lodBuffer&&distanceSq>lodStartSq?resource.lodChunks?.[i]:null;
+        if(lod&&lod.count>0)state.lod.push(lod);
+        else if(!lod||!resource.lodBuffer||distanceSq<=lodStartSq)state.full.push(chunk);
+      }
+    }
+    const instanceChunks=resource.instanceChunks;
+    if(instanceChunks){
+      for(let i=0;i<instanceChunks.length;i++){
+        const chunk=instanceChunks[i];
+        if(sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin)!==Infinity)
+          state.instances.push(chunk);
+      }
+    }
+    state.x=eye[0];state.y=eye[1];state.z=eye[2];
+    state.forwardX=forwardX;state.forwardZ=forwardZ;state.far=far;
+    state.cameraMode=cameraMode;state.lastTime=now;
+    return state;
+  }
+  function drawInstancedCourseSceneryPosts(resource,visibleChunks){
     if(resource?.postFallback?.buffer){
       bindInterleaved(resource.postFallback.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,resource.postFallback.count);
     }
-    if(!resource?.instanceBuffer||!resource.instanceChunks?.length||!vehicleInstancing)return;
+    if(!resource?.instanceBuffer||!visibleChunks?.length||!vehicleInstancing)return;
     const template=ensureSceneryPostBuffer();
     if(!template)return;
-    const attrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
-    if(!attrs.every(a=>Number.isInteger(a)&&a>=0))return;
+    const attr0=loc.instance0,attr1=loc.instance1,attr2=loc.instance2,attr3=loc.instance3;
+    if(!Number.isInteger(attr0)||attr0<0||!Number.isInteger(attr1)||attr1<0
+      ||!Number.isInteger(attr2)||attr2<0||!Number.isInteger(attr3)||attr3<0)return;
     gl.useProgram(program);
     gl.uniform1f(loc.vehicleInstanced,1);
     gl.uniform1f(loc.glbPaint,0);
@@ -5283,10 +5324,9 @@
     gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
     bindInterleaved(template,40,gl.FLOAT,false,24);
     gl.bindBuffer(gl.ARRAY_BUFFER,resource.instanceBuffer);
-    for(const chunk of resource.instanceChunks){
-      if(sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode)===Infinity)continue;
+    for(const chunk of visibleChunks){
       for(let column=0;column<4;column++){
-        const attribute=attrs[column];
+        const attribute=column===0?attr0:column===1?attr1:column===2?attr2:attr3;
         gl.enableVertexAttribArray(attribute);
         gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,chunk.first*64+column*16);
         vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
@@ -5294,34 +5334,23 @@
       vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,36,chunk.count);
       rendererSceneryDrawCalls++;
     }
-    for(const attribute of attrs){
-      vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
-      gl.disableVertexAttribArray(attribute);
-    }
+    vehicleInstancing.vertexAttribDivisorANGLE(attr0,0);gl.disableVertexAttribArray(attr0);
+    vehicleInstancing.vertexAttribDivisorANGLE(attr1,0);gl.disableVertexAttribArray(attr1);
+    vehicleInstancing.vertexAttribDivisorANGLE(attr2,0);gl.disableVertexAttribArray(attr2);
+    vehicleInstancing.vertexAttribDivisorANGLE(attr3,0);gl.disableVertexAttribArray(attr3);
     gl.uniform1f(loc.vehicleInstanced,0);
   }
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;
+    const visible=getSceneryVisibility(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     if(!chunks){
       bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
       gl.drawArrays(gl.TRIANGLES,0,resource.count);rendererSceneryDrawCalls++;
-      drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
+      drawInstancedCourseSceneryPosts(resource,visible.instances);
       return;
     }
-    const fullDraws=resource._visibleFullChunks||(resource._visibleFullChunks=[]);
-    const lodDraws=resource._visibleLodChunks||(resource._visibleLodChunks=[]);
-    fullDraws.length=0;lodDraws.length=0;
-    const lodStartDistance=cameraMode==='overview'?260:190;
-    const lodStartSq=lodStartDistance*lodStartDistance;
-    for(let i=0;i<chunks.length;i++){
-      const chunk=chunks[i];
-      const distanceSq=sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode);
-      if(distanceSq===Infinity)continue;
-      const lod=resource.lodBuffer&&distanceSq>lodStartSq?resource.lodChunks?.[i]:null;
-      if(lod&&lod.count>0)lodDraws.push(lod);
-      else if(!lod||!resource.lodBuffer||distanceSq<=lodStartSq)fullDraws.push(chunk);
-    }
+    const fullDraws=visible.full,lodDraws=visible.lod;
     // Full-detail scenery is retained around the car; simplified silhouette-only
     // chunks replace it only after the distance threshold to cut distant vertices.
     if(fullDraws.length){
@@ -5332,7 +5361,7 @@
       bindInterleaved(resource.lodBuffer,40,gl.FLOAT,false,24);
       for(const chunk of lodDraws){gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);rendererSceneryDrawCalls++;}
     }
-    drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
+    drawInstancedCourseSceneryPosts(resource,visible.instances);
   }
   function getCourseSegmentGeometry(){
     const course=currentCourse,path=course.path;

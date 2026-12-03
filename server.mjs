@@ -26,10 +26,13 @@ const server = http.createServer((req, res) => {
   }
   fs.stat(filePath, (statError, stat) => {
     if (statError || !stat.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    const isBrotliVehicle=filePath.endsWith('.glb.br');
     res.writeHead(200, {
-      'Content-Type': contentTypes[path.extname(filePath)] || 'application/octet-stream',
+      'Content-Type': isBrotliVehicle?'model/gltf-binary':(contentTypes[path.extname(filePath)] || 'application/octet-stream'),
+      ...(isBrotliVehicle?{'Content-Encoding':'br','Vary':'Accept-Encoding'}:{}),
       'Content-Length': stat.size,
-      'Cache-Control': ['.html', '.js', '.json'].includes(path.extname(filePath)) ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400',
+      'Cache-Control': isBrotliVehicle?'public, max-age=31536000, immutable'
+        :['.html', '.js', '.json'].includes(path.extname(filePath)) ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400',
       'X-Content-Type-Options': 'nosniff'
     });
     // Stream large binary course files with backpressure instead of loading each

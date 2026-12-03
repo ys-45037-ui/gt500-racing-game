@@ -242,3 +242,14 @@
 .vehicle-model-controls input{display:block;width:100%;min-width:0;margin-top:5px;padding:7px 5px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#e9f1f2;font:600 9px var(--font)}
 .vehicle-model-controls p{grid-column:1/-1;margin:2px 0 0;color:#8fb6b4;font-size:9px;line-height:1.6}
 @media(max-width:760px){.vehicle-model-panel{align-items:stretch;flex-direction:column;gap:13px;padding:15px}.vehicle-model-controls{width:100%;grid-template-columns:1fr}}
+
+
+/* Staged race startup: keep a clear status visible instead of a blank dark canvas. */
+.race-loading{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:linear-gradient(135deg,rgba(7,15,22,.84),rgba(9,22,30,.72));backdrop-filter:blur(3px);pointer-events:auto}
+.race-loading-card{width:min(420px,calc(100% - 34px));padding:28px 30px;border:1px solid #5b7884;background:linear-gradient(145deg,#172936f2,#0c1721f5);box-shadow:0 18px 55px #0008;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+.race-loading-card strong{font:900 17px var(--display);letter-spacing:2.4px;color:#77e0d3}
+.race-loading-card span:not(.race-loading-spinner){font-size:13px;font-weight:700;color:#f0f5f7;line-height:1.7}
+.race-loading-card small{font-size:9px;color:#9badb8;letter-spacing:.4px}
+.race-loading-spinner{width:34px;height:34px;border:3px solid #ffffff24;border-top-color:#6fe0d3;border-radius:50%;animation:race-loading-spin .8s linear infinite}
+@keyframes race-loading-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.race-loading-spinner{animation-duration:2s}}

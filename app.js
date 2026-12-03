@@ -601,10 +601,15 @@ async function startRace(fromOnline){
     console.error('3D course load failed; no lower-detail fallback will be used',e);
     window.GT500Sound?.stop?.();
     syncSoundButton();
-    game=null;
+    cancelRaceFrameSession();
+    game=null;paused=false;
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');
-    $('race-canvas')?.classList.remove('hidden');
+    const failedCanvas=$('race-canvas'),garageStage=$('garage-preview-stage');
+    failedCanvas?.classList.remove('hidden');
+    if(failedCanvas&&garageStage&&failedCanvas.parentElement!==garageStage)garageStage.appendChild(failedCanvas);
+    adaptiveRenderScale=1;
+    window.GT500Race3D?.setAdaptiveScale?.(1);
     window.GT500Race3D?.startShowroom(selectedCar);
     const reason=e?.message||String(e);
     $('launch-note').textContent=reason.includes('標準3D車体')

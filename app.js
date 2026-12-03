@@ -334,7 +334,7 @@ async function startRace(fromOnline){
     // Do not allow the retired simplified chassis to appear as a fallback.
     // All three imported manufacturer bodies are required for the full 15-car grid.
     if(!window.GT500Race3D?.prepareCars)throw new Error('標準3D車体エンジンを初期化できません。ページを再読み込みしてください。');
-    $('launch-note').textContent='本物の3D標準車体を確認しています…';
+    $('launch-note').textContent='ゲーム内蔵の3D標準車体を確認しています…';
     await waitForStartup(window.GT500Race3D.prepareCars(cars,selectedCar),30000,'標準車体データの確認');
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
@@ -1480,8 +1480,8 @@ $('retry-race')?.addEventListener('click',()=>{
 loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
 
 
-// 2025 standard-body model import. GLB files stay in this browser's IndexedDB;
-// they are not uploaded to the game server or shared with other players.
+// 2025 standard-body model library. Default GLBs are bundled with the game and
+// automatically cached in this browser; optional user GLBs remain local overrides.
 (() => {
   const status=$('vehicle-model-status');
   const labels={honda:'Honda Civic',toyota:'Toyota Supra',nissan:'Nissan Z'};
@@ -1490,8 +1490,8 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
     const models=window.GT500Race3D.getVehicleModelStatus();
     const ready=models.filter(model=>model.uploaded);
     status.textContent=ready.length===3
-      ?'3台すべてGPU登録済み。本物の3D車体だけでガレージ・レースを描画します。'
-      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'○ ')+labels[model.maker]).join('　')+' — 3種類すべてのGLB登録が必要です。';
+      ?'3台の標準車体をゲーム内蔵データから自動登録しました。初回セットアップ完了。'
+      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'↓ ')+labels[model.maker]).join('　')+' — 標準車体データを自動準備しています。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{

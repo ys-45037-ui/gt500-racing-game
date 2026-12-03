@@ -1377,6 +1377,7 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
   if(wearValue)wearValue.textContent=Math.round(wear*100)+'%';
 }
 let lastRaceHudUpdate=0;
+let lastRenderStatsUpdate=0;
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
   const viewMode=$('camera-mode').value;
@@ -1387,6 +1388,15 @@ function drawRace(){
   const hudNow=performance.now();
   if(hudNow-lastRaceHudUpdate>=50){
     lastRaceHudUpdate=hudNow;
+    if(hudNow-lastRenderStatsUpdate>=500){
+      lastRenderStatsUpdate=hudNow;
+      const diagnostics=$('render-diagnostics');
+      const stats=window.GT500Race3D?.getPerformanceStats?.();
+      if(diagnostics&&stats){
+        const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU '+stats.gpuMs.toFixed(1)+'ms';
+        diagnostics.textContent=gpu+' ／ 描画処理 '+stats.cpuMs.toFixed(1)+'ms ／ 車両 '+stats.visibleCars+'台 ／ 景観描画 '+stats.sceneryDrawCalls+'回 ／ 解像度 '+Math.round(stats.renderScale*100)+'%';
+      }
+    }
     const kmh=Math.round(p.speed*3.6);
     $('lap-value').textContent=Math.min(p.lap,game.laps)+' / '+game.laps;
     updateRaceHud();

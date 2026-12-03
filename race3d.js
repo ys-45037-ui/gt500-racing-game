@@ -920,9 +920,7 @@
     skyProgram=createLinkedProgram(SKY_VERT,SKY_FRAG,'空シェーダー');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
       trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle')};
-    skyBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    skyBuffer=createStaticGpuBuffer(new Float32Array([-1,-1,1,-1,-1,1,1,1]),'空背景');
     gl.useProgram(program);
     loc = {
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
@@ -2488,10 +2486,9 @@
     }else{
       for(const side of [-1,1])addQuad(side*.70,.705,2.635,.255,.046);
     }
-    const buffer=gl.createBuffer();
-    if(!buffer)return null;
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    let buffer;
+    try{buffer=createStaticGpuBuffer(new Float32Array(data),'ヘッドライト発光メッシュ');}
+    catch(error){console.warn('ヘッドライト発光メッシュを省略します:',error);return null;}
     const result={buffer,count:data.length/9};
     headlightGlowBuffers.set(family,result);
     return result;
@@ -2541,10 +2538,9 @@
         }
       }
     }
-    const buffer=gl.createBuffer();
-    if(!buffer)return null;
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+    let buffer;
+    try{buffer=createStaticGpuBuffer(new Float32Array(data),'ブレーキキャリパーメッシュ');}
+    catch(error){console.warn('ブレーキキャリパーの細部を省略します:',error);return null;}
     const result={buffer,count:data.length/10};
     brakeCaliperBuffers.set(color,result);
     return result;

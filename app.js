@@ -50,11 +50,15 @@ function cancelRaceFrameSession(){
 function scheduleRaceFrame(){
   if(!game||paused||raceRafId)return;
   const session=raceSessionGeneration;
-  raceRafId=requestAnimationFrame(now=>{
-    raceRafId=0;
+  let scheduledId=0;
+  scheduledId=requestAnimationFrame(now=>{
+    // A delayed callback from an old session must not clear the ID of a newer
+    // session's already-scheduled frame.
+    if(raceRafId===scheduledId)raceRafId=0;
     if(session!==raceSessionGeneration||!game||paused)return;
     loop(now);
   });
+  raceRafId=scheduledId;
 }
 let countdownTimer = 0;
 window.GT500Cars = cars;

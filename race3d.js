@@ -34,7 +34,7 @@
   let vehicleInstancing=null,vehicleInstanceBuffer=null,sceneryPostBuffer=null;
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
-  let rendererVisibleCars=0,rendererSceneryDrawCalls=0;
+  let rendererVisibleCars=0,rendererSceneryDrawCalls=0,rendererSceneryCullChecks=0,rendererSceneryCullRefreshes=0;
   // Persistent render-state pools avoid creating dozens of short-lived objects
   // every frame in full 15-car races and online sessions.
   const aiRenderStatePool=[],aiRenderStateList=[];
@@ -5277,13 +5277,14 @@
       ||facingDot<.985||Math.abs(far-state.far)>1;
     if(!refresh)return state;
     state.full.length=0;state.lod.length=0;state.instances.length=0;
+    rendererSceneryCullRefreshes++;
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     const lodStartDistance=cameraMode==='overview'?260:190,lodStartSq=lodStartDistance*lodStartDistance;
     // 18 m conservative expansion keeps newly entering scenery visible between cull updates.
     const margin=18;
     if(chunks){
       for(let i=0;i<chunks.length;i++){
-        const chunk=chunks[i];
+        const chunk=chunks[i];rendererSceneryCullChecks++;
         const distanceSq=sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin);
         if(distanceSq===Infinity)continue;
         const lod=resource.lodBuffer&&distanceSq>lodStartSq?resource.lodChunks?.[i]:null;
@@ -5294,7 +5295,7 @@
     const instanceChunks=resource.instanceChunks;
     if(instanceChunks){
       for(let i=0;i<instanceChunks.length;i++){
-        const chunk=instanceChunks[i];
+        const chunk=instanceChunks[i];rendererSceneryCullChecks++;
         if(sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin)!==Infinity)
           state.instances.push(chunk);
       }
@@ -6106,7 +6107,7 @@
     if(!rendererReady||!gl||gl.isContextLost?.()||contextLossActive||!program||!frameUniforms
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
     const frameCpuStart=performance.now();
-    rendererVisibleCars=0;rendererSceneryDrawCalls=0;
+    rendererVisibleCars=0;rendererSceneryDrawCalls=0;rendererSceneryCullChecks=0;rendererSceneryCullRefreshes=0;
     beginGpuFrameTimer();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
@@ -6498,6 +6499,7 @@
   function getPerformanceStats(){
     return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
+      sceneryCullChecks:rendererSceneryCullChecks,sceneryCullRefreshes:rendererSceneryCullRefreshes,
       renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension};
   }
   function buildShowroomStage(){

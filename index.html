@@ -45,19 +45,18 @@
         <div class="graphics-quality-copy">
           <p class="eyebrow">00 / VEHICLE MODEL SYSTEM</p>
           <h2>2025 GT500 標準車体モデル</h2>
-          <p>今回のCivic・GR Supra・Nissan Zの高密度3Dデータを読み込みます。ファイルはこのブラウザ内だけに保存され、次回から自動で使われます。</p>
+          <p>Honda CIVIC TYPE R-GT・Toyota GR Supra・Nissan Z NISMOの標準3D車体はゲーム本体に内蔵されています。初回だけ自動取得し、次回からは端末内キャッシュを使用します。GLBファイルを別途用意する必要はありません。</p>
         </div>
         <div class="vehicle-model-controls">
-          <label>Honda CIVIC TYPE R-GT
-            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="honda">
-          </label>
-          <label>Toyota GR Supra GT500
-            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="toyota">
-          </label>
-          <label>Nissan Z NISMO GT500
-            <input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="nissan">
-          </label>
-          <p id="vehicle-model-status" aria-live="polite">保存済みモデルを確認しています…</p>
+          <p id="vehicle-model-status" aria-live="polite">内蔵標準車体を自動登録しています…</p>
+          <details class="vehicle-model-override">
+            <summary>上級者向け：自分のGLBモデルに差し替える</summary>
+            <div class="vehicle-model-override-grid">
+              <label>Honda CIVIC TYPE R-GT<input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="honda"></label>
+              <label>Toyota GR Supra GT500<input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="toyota"></label>
+              <label>Nissan Z NISMO GT500<input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="nissan"></label>
+            </div>
+          </details>
         </div>
       </section>
       <section class="career-panel" aria-label="ドライバープロフィール">
@@ -127,10 +126,10 @@
     </section>
   </main>
   <footer><span>GT500 CIRCUIT RACER · 2025 GT500 SIMULATOR</span><span>AI RACING · TIME ATTACK · ONLINE</span></footer>
-  <script src="race3d.js?v=gt500-chromebook-performance-pass-20261203"></script>
+  <script src="race3d.js?v=gt500-built-in-vehicle-library-20261203"></script>
   <script src="gt500_2025_grid.js?v=20261202-selection-fix"></script>
   <script src="telemetry.js"></script>
   <script src="sound.js"></script>
-  <script src="app.js?v=gt500-course-loading-overlay-20261203"></script>
+  <script src="app.js?v=gt500-built-in-vehicle-library-20261203"></script>
 </body>
 </html>

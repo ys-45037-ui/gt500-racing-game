@@ -103,30 +103,63 @@ function trackCanvasPath(ctx, track, w, h, offsetX=0, offsetY=0, scale=1) {
   ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); return pts;
 }
 function drawTrack(ctx, track, w, h, small=false) {
+  if(!ctx||!track?.points?.length)return;
   ctx.save();
-  ctx.fillStyle = '#d9dfd5'; ctx.fillRect(0,0,w,h);
-  // Surrounding greenery and paddock texture.
-  for(let i=0;i<90;i++){
-    const x=(i*83%997)/997*w, y=(i*137%991)/991*h;
-    ctx.fillStyle=i%3===0?'#c3d1bd':'#cbd6c4'; ctx.globalAlpha=.32;
-    ctx.beginPath();ctx.arc(x,y,2+(i%4),0,Math.PI*2);ctx.fill();
+  ctx.clearRect(0,0,w,h);
+  const ground=ctx.createLinearGradient(0,0,w,h);
+  ground.addColorStop(0,'#b8c9ae');ground.addColorStop(.52,'#d8dfcf');ground.addColorStop(1,'#9fb39c');
+  ctx.fillStyle=ground;ctx.fillRect(0,0,w,h);
+  // Soft paddock / grass texture stays behind the circuit outline.
+  for(let i=0;i<150;i++){
+    const x=(i*83%997)/997*w,y=(i*137%991)/991*h;
+    ctx.globalAlpha=.13+(i%4)*.035;
+    ctx.fillStyle=i%3===0?'#536f55':'#eef0d9';
+    ctx.beginPath();ctx.arc(x,y,1.5+(i%4)*.7,0,Math.PI*2);ctx.fill();
   }
   ctx.globalAlpha=1;
   const pts=trackCanvasPath(ctx,track,w,h);
+  if(pts.length<2){ctx.restore();return;}
   const path=()=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));};
+  const roadWidth=Math.min(24,Math.max(15,Number(track.width||36)*.55));
   ctx.lineCap='round';ctx.lineJoin='round';
-  path();ctx.strokeStyle='#566f77';ctx.lineWidth=track.width+12;ctx.stroke();
-  path();ctx.strokeStyle='#f3f0df';ctx.lineWidth=track.width+5;ctx.stroke();
-  path();ctx.strokeStyle='#41494e';ctx.lineWidth=track.width;ctx.stroke();
-  path();ctx.strokeStyle='#555d62';ctx.lineWidth=track.width-7;ctx.stroke();
-  path();ctx.strokeStyle='#626b6f';ctx.lineWidth=1;ctx.setLineDash([4,8]);ctx.stroke();ctx.setLineDash([]);
-  // Start line near the first segment.
-  const [a,b]=pts;const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
-  ctx.save();ctx.translate(a[0]+Math.cos(ang)*10,a[1]+Math.sin(ang)*10);ctx.rotate(ang);ctx.fillStyle='#f7f7f2';ctx.fillRect(-3,-track.width*.48,6,track.width*.96);ctx.fillStyle='#25292c';for(let k=0;k<5;k++)for(let j=0;j<2;j++)if((k+j)%2===0)ctx.fillRect(-3+k*1.2,-track.width*.48+j*track.width*.48,1.2,track.width*.48);ctx.restore();
+  // Three clean strokes give the preview a readable kerb / asphalt / racing-line hierarchy.
+  path();ctx.strokeStyle='rgba(25,39,43,.24)';ctx.lineWidth=roadWidth+15;ctx.stroke();
+  path();ctx.strokeStyle='#f0eee2';ctx.lineWidth=roadWidth+9;ctx.stroke();
+  path();ctx.strokeStyle='#38434a';ctx.lineWidth=roadWidth;ctx.stroke();
+  path();ctx.strokeStyle='#59646a';ctx.lineWidth=Math.max(5,roadWidth-6);ctx.stroke();
+  path();ctx.strokeStyle='rgba(235,239,229,.48)';ctx.lineWidth=1.2;ctx.setLineDash([5,9]);ctx.stroke();ctx.setLineDash([]);
+  // Small red/white start-finish marker is anchored to the actual first segment.
+  const [a,b]=pts,ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
+  ctx.save();ctx.translate(a[0]+Math.cos(ang)*9,a[1]+Math.sin(ang)*9);ctx.rotate(ang);
+  const markerH=roadWidth*.9,cell= Math.max(2.2,markerH/6);
+  for(let row=0;row<6;row++)for(let col=0;col<2;col++){
+    ctx.fillStyle=(row+col)%2?'#e9ece8':'#202a30';
+    ctx.fillRect(-cell+col*cell,-markerH/2+row*markerH/6,cell,markerH/6);
+  }
+  ctx.restore();
+  // A restrained label makes the map instantly identifiable without obscuring the route.
+  const label=(track.kicker||track.name||'CIRCUIT').toUpperCase();
+  ctx.fillStyle='rgba(12,25,31,.68)';ctx.fillRect(10,9,Math.min(w-20,Math.max(90,label.length*6.2+18)),19);
+  ctx.fillStyle='#f2f6ef';ctx.font='700 10px sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';
+  ctx.fillText(label,18,18.5);
   ctx.restore();
 }
 function paintTrackPreviews(){
-  document.querySelectorAll('.track-preview canvas').forEach(c=>{const t=tracks.find(x=>x.id===c.dataset.track);if(!t)return;const ctx=c.getContext('2d');drawTrack(ctx,t,c.width,c.height,true);});
+  document.querySelectorAll('.track-preview canvas').forEach(c=>{
+    const t=tracks.find(x=>x.id===c.dataset.track);
+    if(!t)return;
+    try{
+      const ctx=c.getContext('2d',{alpha:false});
+      if(!ctx)throw new Error('2D preview context unavailable');
+      c.setAttribute('aria-label',t.name+' コースレイアウト');
+      drawTrack(ctx,t,c.width,c.height,true);
+      c.dataset.previewState='ready';
+    }catch(error){
+      c.dataset.previewState='fallback';
+      c.style.background='linear-gradient(135deg,#a9bca6,#d8dfcf)';
+      console.warn('Track selection preview failed:',t.id,error);
+    }
+  });
 }
 function renderTrackSpecs(){
   const panel=$('track-spec-panel');
@@ -166,8 +199,58 @@ preloadSelectedCourse();
   paintTrackPreviews();
   renderTrackSpecs();
 }
+function carSelectionSvg(car){
+  const id=String(car.id||car.no).replace(/[^a-z0-9_-]/gi,'');
+  const body=escapeHtml(car.color||'#d5dce0'),accent=escapeHtml(car.accent||'#e84b42');
+  const secondary=escapeHtml(car.secondary||'#17212b'),tertiary=escapeHtml(car.tertiary||'#f0eee8');
+  const logo=escapeHtml(car.logo||car.team||'GT500'),sponsor=escapeHtml(car.sponsor||'RACING');
+  const maker=String(car.manufacturer||'').toLowerCase();
+  const roof=maker==='honda'
+    ?'M132 66 L156 44 Q171 34 192 37 L245 42 Q265 44 282 63 Z'
+    :maker==='nissan'
+      ?'M141 65 L162 45 Q176 38 196 40 L247 43 Q265 45 280 62 Z'
+      :'M145 65 L166 46 Q179 39 198 41 L247 44 Q264 46 278 62 Z';
+  return `<svg class="car-art-svg" viewBox="0 0 420 140" role="img" aria-label="No.${escapeHtml(car.no)} ${escapeHtml(car.name)} のGT500マシン" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="paint-${id}" x1="0" y1="0" x2=".15" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".38"/><stop offset=".42" stop-color="${body}"/><stop offset="1" stop-color="${secondary}"/></linearGradient>
+      <linearGradient id="glass-${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9d5e3" stop-opacity=".84"/><stop offset=".5" stop-color="#172b3b"/><stop offset="1" stop-color="#07111b"/></linearGradient>
+    </defs>
+    <ellipse cx="218" cy="119" rx="174" ry="9" fill="#02070b" opacity=".46"/>
+    <path d="M350 63 L398 59 L402 67 L354 72 Z" fill="#090f15"/>
+    <path d="M361 58 L410 57 L410 62 L358 66 Z" fill="${accent}"/>
+    <path d="M359 70 L410 68 L407 73 L358 76 Z" fill="#080e14"/>
+    <g fill="#080d12" stroke="#778894" stroke-width="2">
+      <ellipse cx="111" cy="103" rx="24" ry="19"/><ellipse cx="321" cy="103" rx="24" ry="19"/>
+    </g>
+    <g fill="#9eabb2" stroke="#27343d" stroke-width="3">
+      <circle cx="111" cy="103" r="10"/><circle cx="321" cy="103" r="10"/>
+    </g>
+    <g stroke="#48565e" stroke-width="2">
+      <path d="M111 94V112 M102 103H120 M104 96L118 110 M118 96L104 110"/>
+      <path d="M321 94V112 M312 103H330 M314 96L328 110 M328 96L314 110"/>
+    </g>
+    <path d="M26 91 L39 78 Q46 72 75 70 L111 65 L138 49 Q151 39 181 39 L247 41 Q275 42 297 55 L323 62 L365 70 L393 84 L401 95 L396 101 L353 101 C347 79 315 75 302 101 L145 101 C137 79 105 75 92 101 L42 100 Q29 99 26 91Z" fill="url(#paint-${id})" stroke="#d5e0e5" stroke-opacity=".68" stroke-width="1.4"/>
+    <path d="M30 87 L77 76 L112 71 L142 72 L116 87 L60 94 L34 96 Z" fill="${accent}"/>
+    <path d="M139 72 L291 70 L352 82 L382 91 L347 94 L290 84 L144 86 Z" fill="${accent}" opacity=".9"/>
+    <path d="M151 86 L282 84 L338 94 L300 97 L145 97 Z" fill="${secondary}" opacity=".86"/>
+    <path d="M40 81 L105 69 L127 72 L83 84 L43 91 Z" fill="${tertiary}" opacity=".9"/>
+    <path d="${roof}" fill="url(#glass-${id})" stroke="#c5d8df" stroke-opacity=".55" stroke-width="1.4"/>
+    <path d="M180 40 L179 63 L169 65 L168 46 Z" fill="${accent}" opacity=".82"/>
+    <path d="M247 43 L263 47 L278 63 L259 63 Z" fill="${secondary}" opacity=".8"/>
+    <path d="M145 68 L281 67" stroke="#f5f7f3" stroke-opacity=".5" stroke-width="1.5"/>
+    <path d="M34 94 L22 99 L14 99 L17 104 L57 105 L64 101 Z" fill="#111820"/>
+    <path d="M22 101 L65 103" stroke="${accent}" stroke-width="2.5"/>
+    <path d="M389 84 L405 89 L411 95 L404 98 L386 94 Z" fill="${secondary}"/>
+    <path d="M393 87 L406 91" stroke="#f7eeee" stroke-width="2.5"/>
+    <path d="M70 92 L88 91 M286 92 L299 91" stroke="#d8e2e5" stroke-opacity=".75" stroke-width="1.3"/>
+    <text x="204" y="82" fill="${tertiary}" font-size="8" font-family="Arial,sans-serif" font-weight="900" text-anchor="middle" letter-spacing=".8">${logo}</text>
+    <text x="228" y="93" fill="#f8f8f4" font-size="5.5" font-family="Arial,sans-serif" font-weight="800" text-anchor="middle" letter-spacing=".6">${sponsor}</text>
+    <path d="M51 76 L88 69" stroke="#fff" stroke-opacity=".72" stroke-width="2"/>
+    <path d="M324 67 L354 73" stroke="#fff" stroke-opacity=".45" stroke-width="1.5"/>
+  </svg>`;
+}
 function renderCars(){
-  $('car-grid').innerHTML=cars.map(c=>`<button class="car-card ${c.id===selectedCar.id?'selected':''}" data-car="${c.id}" style="--car-color:${c.color}"><span class="car-art"><span class="car-number">${c.no}</span><span class="mini-car"></span><span class="car-maker">${c.manufacturer.toUpperCase()}</span></span><strong class="car-name">${c.name}</strong><span class="car-team">${c.team}</span><span class="car-drivers">${c.drivers}</span><span class="car-spec">${c.tire} · ${c.model}</span></button>`).join('');
+  $('car-grid').innerHTML=cars.map(c=>`<button class="car-card ${c.id===selectedCar.id?'selected':''}" data-car="${escapeHtml(c.id)}" style="--car-color:${escapeHtml(c.color)}"><span class="car-art">${carSelectionSvg(c)}<span class="car-number">${escapeHtml(c.no)}</span><span class="car-maker">${escapeHtml(c.manufacturer.toUpperCase())}</span></span><strong class="car-name">${escapeHtml(c.name)}</strong><span class="car-team">${escapeHtml(c.team)}</span><span class="car-drivers">${escapeHtml(c.drivers)}</span><span class="car-spec">${escapeHtml(c.tire)} · ${escapeHtml(c.model)}</span></button>`).join('');
   document.querySelectorAll('.car-card').forEach(el=>el.addEventListener('click',()=>{selectedCar=cars.find(c=>c.id===el.dataset.car);renderCars();$('selected-car-label').textContent=`選択中：No.${selectedCar.no} ${selectedCar.name}`;window.GT500Race3D?.startShowroom(selectedCar);if(room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
   const exportButton=$('export-car-glb');
   if(exportButton&&!exportButton.dataset.bound){exportButton.dataset.bound='1';exportButton.addEventListener('click',()=>{const note=$('export-car-note');try{const result=window.GT500Race3D?.exportCarGLB?.(selectedCar);if(!result)throw new Error('3Dエクスポーターを初期化できません');if(note)note.textContent=`No.${selectedCar.no} のGLBを書き出しました（${result.vertexCount.toLocaleString()}頂点）`;}catch(error){if(note)note.textContent='書き出しに失敗しました：'+(error?.message||error);console.error(error);}});}

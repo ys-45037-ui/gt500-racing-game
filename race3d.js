@@ -3098,27 +3098,32 @@
       const rearScreen=roofPanel&&z>-1.13&&z<-.68;
       return sideWindow||frontScreen||rearScreen;
     });
-    const shellBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,shellBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(shellData),gl.STATIC_DRAW);
-    const bodyData=new Float32Array(data);
-    const buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bodyData,gl.STATIC_DRAW);
-    const cockpitArray=new Float32Array(cockpitData),cockpitBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,cockpitBuffer);gl.bufferData(gl.ARRAY_BUFFER,cockpitArray,gl.STATIC_DRAW);
-    const glassArray=new Float32Array(glassData),glassBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,glassBuffer);gl.bufferData(gl.ARRAY_BUFFER,glassArray,gl.STATIC_DRAW);
-    const atlasData=buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings);
-    if(!atlasData.length||atlasData.length%15!==0||!atlasData.every(Number.isFinite)){
-      throw new Error('スープラの塗装用UVメッシュを生成できません');
+    const allocatedBuffers=[];
+    const upload=(data,label)=>{
+      const handle=createStaticGpuBuffer(data,label);
+      allocatedBuffers.push(handle);
+      return handle;
+    };
+    try{
+      const shellBuffer=upload(new Float32Array(shellData),'スープラ車体シェル');
+      const bodyData=new Float32Array(data);
+      const buffer=upload(bodyData,'スープラ外装メッシュ');
+      const cockpitArray=new Float32Array(cockpitData),cockpitBuffer=upload(cockpitArray,'スープラ室内メッシュ');
+      const glassArray=new Float32Array(glassData),glassBuffer=upload(glassArray,'スープラガラスメッシュ');
+      const atlasData=buildSupraAtlasSurface(bodySections,canopySections,bodyRings,canopyRings);
+      if(!atlasData.length||atlasData.length%15!==0||!atlasData.every(Number.isFinite)){
+        throw new Error('スープラの塗装用UVメッシュを生成できません');
+      }
+      const atlasBuffer=upload(atlasData,'スープラカラーリングUVメッシュ');
+      const result={shellBuffer,shellCount:shellData.length/10,buffer,count:bodyData.length/10,data:bodyData,
+        cockpitBuffer,cockpitCount:cockpitArray.length/10,glassBuffer,glassCount:glassArray.length/10,
+        atlasBuffer,atlasCount:atlasData.length/5,atlasData};
+      carBuffers.set(key,result);
+      return result;
+    }catch(error){
+      for(const handle of allocatedBuffers)try{gl.deleteBuffer(handle);}catch{}
+      throw error;
     }
-    const atlasBuffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,atlasBuffer);gl.bufferData(gl.ARRAY_BUFFER,atlasData,gl.STATIC_DRAW);
-    const result={shellBuffer,shellCount:shellData.length/10,buffer,count:bodyData.length/10,data:bodyData,
-      cockpitBuffer,cockpitCount:cockpitArray.length/10,glassBuffer,glassCount:glassArray.length/10,
-      atlasBuffer,atlasCount:atlasData.length/5,atlasData};
-    carBuffers.set(key,result);
-    return result;
   }
 
   function vehicleMakerKey(value){

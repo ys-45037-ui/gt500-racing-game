@@ -40,7 +40,22 @@ let peerStates = new Map();
 let game = null;
 let startingRace = false;
 let raceStartupGeneration=0;
+let raceSessionGeneration=0,raceRafId=0;
 let paused = false;
+function cancelRaceFrameSession(){
+  raceSessionGeneration++;
+  if(raceRafId)cancelAnimationFrame(raceRafId);
+  raceRafId=0;
+}
+function scheduleRaceFrame(){
+  if(!game||paused||raceRafId)return;
+  const session=raceSessionGeneration;
+  raceRafId=requestAnimationFrame(now=>{
+    raceRafId=0;
+    if(session!==raceSessionGeneration||!game||paused)return;
+    loop(now);
+  });
+}
 let countdownTimer = 0;
 window.GT500Cars = cars;
 let touchInput = {left:false,right:false,gas:false,brake:false};
@@ -496,13 +511,14 @@ async function startRace(fromOnline){
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
+    cancelRaceFrameSession();
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
       finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
     $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速しますが、コースアウトによるタイムペナルティはありません。';
-    requestAnimationFrame(loop);
+    scheduleRaceFrame();
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
@@ -538,6 +554,7 @@ function endRace(message='レースを終了しました。'){
     // window, invalidate the startup token and cancel any outstanding course work.
     raceStartupGeneration++;
     startingRace=false;
+    cancelRaceFrameSession();
     window.GT500Race3D?.cancelCourseLoad?.();
     clearRaceInputs();
     $('race-screen').classList.add('hidden');
@@ -553,6 +570,7 @@ function endRace(message='レースを終了しました。'){
     if(message&&mode==='online')lobbyNotice(message);
     return;
   }
+  cancelRaceFrameSession();
   window.GT500Sound?.stop?.();
   game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
@@ -819,8 +837,8 @@ $('pause-race').addEventListener('click',()=>{
       game.pauseStartedAt=null;
     }
     game.last=now;
-    window.GT500Sound?.resume?.().then(syncSoundButton).catch(error=>console.warn('Audio resume was blocked:',error));
-    requestAnimationFrame(loop);
+    Promise.resolve(window.GT500Sound?.resume?.()).then(syncSoundButton).catch(error=>console.warn('Audio resume was blocked:',error));
+    scheduleRaceFrame();
   }
 });
 const keys=new Set();
@@ -829,6 +847,8 @@ window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 function clearRaceInputs(){keys.clear();touchInput={left:false,right:false,gas:false,brake:false};}
 function pauseWhenUnfocused(){
   clearRaceInputs();
+  // Do not let a race silently start in a background tab while assets are loading.
+  if(startingRace&&!game){endRace(null);return;}
   if(game&&!paused){
     paused=true;
     $('pause-race').textContent='再開';
@@ -1818,7 +1838,7 @@ function loop(now){
     }
     if(game.finished)return;
     raceLoopFaultCount=0;raceLoopFaultWindowAt=now;
-    requestAnimationFrame(loop);
+    scheduleRaceFrame();
   }catch(error){
     // Do not permanently cancel requestAnimationFrame after one transient exception.
     // Reset the accumulator and isolate a repeatedly failing physics subsystem while
@@ -1839,7 +1859,8 @@ function loop(now){
     }
     if(game&&!paused){
       const retryDelay=Math.min(500,60*Math.pow(2,Math.min(3,raceLoopFaultCount-1)));
-      setTimeout(()=>{if(game&&!paused)requestAnimationFrame(loop);},retryDelay);
+      const session=raceSessionGeneration;
+      setTimeout(()=>{if(session===raceSessionGeneration&&game&&!paused)scheduleRaceFrame();},retryDelay);
     }
   }
 }

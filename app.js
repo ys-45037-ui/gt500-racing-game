@@ -39,6 +39,7 @@ let isHost = false;
 let peerStates = new Map();
 let game = null;
 let startingRace = false;
+let raceStartupGeneration=0;
 let paused = false;
 let countdownTimer = 0;
 window.GT500Cars = cars;
@@ -432,6 +433,8 @@ function waitForStartup(promise,timeoutMs,label){
 async function startRace(fromOnline){
   if(game||startingRace)return;
   startingRace=true;
+  const startupGeneration=++raceStartupGeneration;
+  const startupIsCurrent=()=>startupGeneration===raceStartupGeneration;
   try{
     const audioStart=window.GT500Sound?.start?.();
     if(audioStart&&typeof audioStart.then==='function')audioStart.then(syncSoundButton).catch(error=>console.warn('Audio start was blocked:',error));
@@ -441,6 +444,7 @@ async function startRace(fromOnline){
     if(!window.GT500Race3D?.prepareCars)throw new Error('標準3D車体エンジンを初期化できません。ページを再読み込みしてください。');
     $('launch-note').textContent='ゲーム内蔵の3D標準車体を確認しています…';
     await waitForStartup(window.GT500Race3D.prepareCars(cars,selectedCar),30000,'標準車体データの確認');
+    if(!startupIsCurrent())return;
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
     window.GT500Race3D?.setAdaptiveScale?.(1);
@@ -453,9 +457,11 @@ async function startRace(fromOnline){
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{
+      if(!startupIsCurrent())return;
       setRaceLoading(true,message);
       $('race-note').textContent=message;
     }),150000,'3Dコースの準備');
+    if(!startupIsCurrent())return;
     if(!window.GT500Race3D.ready)throw new Error('3D描画エンジンが準備完了状態になりませんでした。');
     setRaceLoading(false);
     $('race-note').textContent='出走車両15台の実車体GLBを準備済み。';
@@ -491,9 +497,10 @@ async function startRace(fromOnline){
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
-    // Timed-out startup work must not keep uploading an abandoned course in
-    // the background or collide with the next launch attempt.
+    // Timed-out or cancelled startup work must not keep uploading an abandoned
+    // course or overwrite the state of a newer launch attempt.
     window.GT500Race3D?.cancelCourseLoad?.();
+    if(!startupIsCurrent())return;
     clearInterval(countdownTimer);countdownTimer=0;
     setRaceLoading(false);$('countdown')?.classList.add('hidden');
     console.error('3D course load failed; no lower-detail fallback will be used',e);
@@ -509,12 +516,34 @@ async function startRace(fromOnline){
       ?'ゲーム内蔵の標準3D車体を準備できませんでした。ページを再読み込みして再試行してください。原因：'+reason
       :'3Dレースの準備に失敗しました。画質を下げずに再試行できます。原因：'+reason;
     $('race-note').textContent='3Dコースの読み込みに失敗しました：'+reason;
-  }finally{startingRace=false;}
+  }finally{
+    if(startupIsCurrent())startingRace=false;
+  }
 }
 function endRace(message='レースを終了しました。'){
   clearInterval(countdownTimer);countdownTimer=0;
   setRaceLoading(false);
-  if(!game)return;
+  if(!game){
+    if(!startingRace)return;
+    // The race object is created only after model/course preparation. During that
+    // window, invalidate the startup token and cancel any outstanding course work.
+    raceStartupGeneration++;
+    startingRace=false;
+    window.GT500Race3D?.cancelCourseLoad?.();
+    clearRaceInputs();
+    $('race-screen').classList.add('hidden');
+    $('setup-screen').classList.remove('hidden');
+    $('finish-overlay').classList.add('hidden');
+    $('countdown').classList.add('hidden');
+    const pendingCanvas=$('race-canvas'),garageStage=$('garage-preview-stage');
+    pendingCanvas?.classList.remove('hidden');
+    if(pendingCanvas&&garageStage&&pendingCanvas.parentElement!==garageStage)garageStage.appendChild(pendingCanvas);
+    adaptiveRenderScale=1;
+    window.GT500Race3D?.setAdaptiveScale?.(1);
+    window.GT500Race3D?.startShowroom(selectedCar);
+    if(message&&mode==='online')lobbyNotice(message);
+    return;
+  }
   window.GT500Sound?.stop?.();
   game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');

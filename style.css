@@ -264,3 +264,28 @@
 @media(max-width:760px){.vehicle-model-override-grid{grid-template-columns:1fr}}
 
 .race-render-retry{margin-top:10px;min-width:190px;pointer-events:auto}
+
+/* Selection preview refresh: clear, evenly framed track diagrams and full-size GT500 silhouettes. */
+.track-preview{height:150px;background:linear-gradient(135deg,#b9c9b2,#dfe4d5 52%,#a6b99f);isolation:isolate}
+.track-preview canvas{width:100%;height:100%;display:block;object-fit:fill}
+.track-card-body{min-height:96px}
+.car-card{min-height:218px;padding:10px;display:flex;flex-direction:column;align-items:stretch}
+.car-art{height:112px;flex:0 0 112px;margin:0 0 9px;background:radial-gradient(ellipse at 52% 80%,#53616b 0,transparent 56%),linear-gradient(155deg,#263846,#101923 72%);border:1px solid #344a59;border-radius:3px;overflow:hidden;position:relative}
+.car-art-svg{display:block;width:100%;height:100%;overflow:visible}
+.car-art .car-number{z-index:2;top:7px;left:8px;font-size:14px;color:#fff;background:#08131bd9;border:1px solid #ffffff30;border-radius:2px;padding:1px 5px}
+.car-art .car-maker{z-index:2;right:7px;top:7px;font-size:8px}
+.car-name{min-height:34px}
+.car-team{margin-top:3px}
+.car-drivers{min-height:26px}
+.car-spec{margin-top:auto;padding-top:5px}
+.mini-car{display:none}
+@media(max-width:900px){
+  .track-preview{height:136px}
+  .car-art{height:100px;flex-basis:100px}
+  .car-card{min-height:208px}
+}
+@media(max-width:640px){
+  .track-preview{height:142px}
+  .car-art{height:94px;flex-basis:94px}
+  .car-card{min-height:206px;padding:8px}
+}

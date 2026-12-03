@@ -3234,31 +3234,54 @@
       maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);maxZ=Math.max(maxZ,z);
     }
     const scale=4.72/Math.max(0.05,maxZ-minZ),centerX=(minX+maxX)*0.5,centerZ=(minZ+maxZ)*0.5;
-    const interleaved=new Float32Array(vertexCount*10);
+    // Store imported GT500 vertices in a compact 16-byte GPU format:
+    // int16 position (0.1 mm-class precision), normalized int16 normal,
+    // and normalized RGBA8. This cuts the old 40-byte float vertex by 60%
+    // without simplifying the source mesh or removing visual detail.
+    let maxAbsPosition=0;
+    for(let i=0;i<positions.length;i+=3){
+      maxAbsPosition=Math.max(maxAbsPosition,
+        Math.abs((positions[i]-centerX)*scale),
+        Math.abs((positions[i+1]-minY)*scale),
+        Math.abs((positions[i+2]-centerZ)*scale));
+    }
+    const positionQuantization=Math.min(12000,32760/Math.max(.001,maxAbsPosition));
+    const packedBuffer=new ArrayBuffer(vertexCount*16);
+    const packedPositionsNormals=new Int16Array(packedBuffer,0,vertexCount*6);
+    const packedColors=new Uint8Array(packedBuffer,vertexCount*12,vertexCount*4);
     for(let i=0;i<vertexCount;i++){
-      const src=i*3,dst=i*10;
+      const src=i*3,pn=i*6,color=i*4;
       const x=(positions[src]-centerX)*scale,y=(positions[src+1]-minY)*scale,z=(positions[src+2]-centerZ)*scale;
       const nx=normals[src],ny=normals[src+1],nz=normals[src+2];
-      interleaved[dst]=x;interleaved[dst+1]=y;interleaved[dst+2]=z;
-      interleaved[dst+3]=nx;interleaved[dst+4]=ny;interleaved[dst+5]=nz;
+      packedPositionsNormals[pn]=Math.max(-32760,Math.min(32760,Math.round(x*positionQuantization)));
+      packedPositionsNormals[pn+1]=Math.max(-32760,Math.min(32760,Math.round(y*positionQuantization)));
+      packedPositionsNormals[pn+2]=Math.max(-32760,Math.min(32760,Math.round(z*positionQuantization)));
+      packedPositionsNormals[pn+3]=Math.max(-32767,Math.min(32767,Math.round(nx*32767)));
+      packedPositionsNormals[pn+4]=Math.max(-32767,Math.min(32767,Math.round(ny*32767)));
+      packedPositionsNormals[pn+5]=Math.max(-32767,Math.min(32767,Math.round(nz*32767)));
       const sideGlass=Math.abs(nx)>0.42&&y>0.88&&z>-0.84&&z<0.84;
       const frontGlass=nz>0.55&&y>0.86&&z>0.78;
       const rearGlass=nz< -0.55&&y>0.84&&z< -0.62;
       const glass=sideGlass||frontGlass||rearGlass;
-      interleaved[dst+6]=glass?0.035:1.0;
-      interleaved[dst+7]=glass?0.105:1.0;
-      interleaved[dst+8]=glass?0.145:1.0;
-      interleaved[dst+9]=glass?0.0:1.0;
+      packedColors[color]=glass?9:255;
+      packedColors[color+1]=glass?27:255;
+      packedColors[color+2]=glass?37:255;
+      packedColors[color+3]=glass?0:255;
     }
-    const indices=new Uint32Array(rawIndices);
+    // Use 16-bit element indices whenever the complete model fits; this halves
+    // index-buffer memory for typical GT500 body meshes.
+    const usesUint32Indices=vertexCount>65536;
+    const indices=usesUint32Indices?new Uint32Array(rawIndices):new Uint16Array(rawIndices);
     for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
-    return {maker,fileName,interleaved,indices,vertexCount,indexCount:indices.length,triangleCount:indices.length/3,scale,
+    return {maker,fileName,interleaved:new Uint8Array(packedBuffer),vertexStride:16,positionScale:1/positionQuantization,
+      indices,usesUint32Indices,vertexCount,indexCount:indices.length,triangleCount:indices.length/3,scale,
       bounds:{width:(maxX-minX)*scale,height:(maxY-minY)*scale,length:(maxZ-minZ)*scale}};
   }
   function uploadImportedVehicleMesh(model){
     if(!gl||gl.isContextLost?.())return false;
-    if(!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
-    if(!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
+    if(model.usesUint32Indices&&!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
+    if(model.usesUint32Indices&&!uintElementIndices)
+      throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
     const old=importedVehicleMeshes.get(model.maker);
     const buffer=gl.createBuffer(),indexBuffer=gl.createBuffer();
     if(!buffer||!indexBuffer){
@@ -3314,15 +3337,17 @@
       try{records=await readVehicleModelRecords();}
       catch(error){console.warn('Browser model storage unavailable; native GT500 models will be used in memory:',error);}
       const saved=new Map(records.filter(record=>record?.arrayBuffer&&['honda','toyota','nissan'].includes(record.maker)).map(record=>[record.maker,record]));
+      // Release the result array's extra references; each maker is discarded from
+      // the lookup as soon as parsing finishes so source GLB bytes can be collected.
+      records.length=0;
       for(const maker of ['honda','toyota','nissan']){
         let model=importedVehicleModels.get(maker)||null;
-        if(!model){
-          const record=saved.get(maker);
-          if(record){
-            try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
-            catch(error){console.warn('Saved '+maker+' GLB was invalid; the game built-in 3D body will be used:',error);}
-          }
+        const record=saved.get(maker);
+        if(!model&&record){
+          try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
+          catch(error){console.warn('Saved '+maker+' GLB was invalid; the game built-in 3D body will be used:',error);}
         }
+        saved.delete(maker);
         if(!model)model=makeGeneratedVehicleRecord(maker);
         importedVehicleModels.set(maker,model);
         if(restoreGenerationIsCurrent()&&gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker)){
@@ -3423,12 +3448,28 @@
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
   }
+  function bindImportedVehicleInterleaved(mesh){
+    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
+    // 16-byte packed record: int16 XYZ, normalized int16 normal, RGBA8.
+    gl.enableVertexAttribArray(loc.pos);gl.vertexAttribPointer(loc.pos,3,gl.SHORT,false,16,0);
+    gl.enableVertexAttribArray(loc.normal);gl.vertexAttribPointer(loc.normal,3,gl.SHORT,true,16,6);
+    gl.enableVertexAttribArray(loc.color);gl.vertexAttribPointer(loc.color,4,gl.UNSIGNED_BYTE,true,16,12);
+  }
+  function modelMatrixScaled(p,yaw,positionScale=1){
+    const m=modelMatrix(p,yaw);
+    if(positionScale!==1){
+      m[0]*=positionScale;m[1]*=positionScale;m[2]*=positionScale;
+      m[4]*=positionScale;m[5]*=positionScale;m[6]*=positionScale;
+      m[8]*=positionScale;m[9]*=positionScale;m[10]*=positionScale;
+    }
+    return m;
+  }
   function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
     gl.useProgram(program);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    bindImportedVehicleInterleaved(mesh);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrixScaled(position,yaw,mesh.positionScale||1));
     gl.uniform4fv(loc.glbBaseColor,parseHex(importedBodyColor(car)));
     gl.uniform1f(loc.glbPaint,1);
     gl.uniform1f(loc.glbHighDetail,highDetail?1:0);
@@ -3444,7 +3485,8 @@
     setUniformRect(loc.vehicleFrontRect,livery.front);
     setUniformRect(loc.vehicleRearRect,livery.rear);
     if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);}
-    gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_INT,0);
+    gl.drawElements(gl.TRIANGLES,mesh.indexCount,
+      mesh.usesUint32Indices?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0);
     gl.uniform1f(loc.glbWheelMask,0);
     gl.uniform1f(loc.glbPaint,0);
     gl.uniform1f(loc.glbHighDetail,1);
@@ -4596,7 +4638,35 @@
     vehiclePrepareGeneration++;
     return vehiclePrepareGeneration;
   }
-  async function prepareCars(list=window.GT500Cars||[],driverCar=null,internalRecovery=false){
+  async function waitForRendererRecovery(timeoutMs=22000){
+    if(rendererRecoveryPromise)return rendererRecoveryPromise;
+    if(rendererReady&&gl&&!gl.isContextLost?.()&&!contextLossActive)return true;
+    return new Promise((resolve,reject)=>{
+      let settled=false,timer=0;
+      const cleanup=()=>{
+        if(timer)clearTimeout(timer);
+        window.removeEventListener('gt500-renderer-context-recovered',onRecovered);
+        window.removeEventListener('gt500-renderer-context-recovery-failed',onFailed);
+      };
+      const finish=(error)=>{
+        if(settled)return;settled=true;cleanup();
+        if(error)reject(error);else resolve(true);
+      };
+      const onRecovered=()=>finish();
+      const onFailed=event=>finish(new Error(event.detail?.message||'WebGLの自動復旧に失敗しました。'));
+      window.addEventListener('gt500-renderer-context-recovered',onRecovered);
+      window.addEventListener('gt500-renderer-context-recovery-failed',onFailed);
+      timer=setTimeout(()=>finish(new Error('GPUの復旧完了を待機しましたが、制限時間内に戻りませんでした。ページを再読み込みしてください。')),timeoutMs);
+      // Close the race where restoration finished immediately before listeners
+      // were attached, or where the renderer is incomplete without a loss event.
+      if(rendererRecoveryPromise)rendererRecoveryPromise.then(()=>finish(),error=>finish(error));
+      else if(rendererReady&&gl&&!gl.isContextLost?.()&&!contextLossActive)finish();
+      else if(!contextLossActive&&!gl?.isContextLost?.()){
+        Promise.resolve().then(()=>recoverRenderer()).then(()=>finish(),error=>finish(error));
+      }
+    });
+  }
+  async function prepareCars(list=window.GT500Cars||[],driverCar=null,internalRecovery=false,recoveryRetry=0){
     // A new race must never upload vehicle buffers while recovery is rebuilding
     // the same shared maps. The recovery task itself bypasses this wait.
     if(!internalRecovery&&rendererRecoveryPromise)await rendererRecoveryPromise;
@@ -4608,49 +4678,59 @@
       if(prepareGeneration!==rendererResourceGeneration||!gl||gl.isContextLost?.())
         throw new Error('標準車体の準備中にWebGLコンテキストが切り替わりました。画面復旧後に再試行してください。');
     };
-    assertPrepareContext();
-    await restoreVehicleModels();
-    assertPrepareContext();
-    const cars=Array.isArray(list)?list.filter(Boolean):[];
-    const requiredMakers=['honda','toyota','nissan'];
-    // IndexedDB restoration may have started during a context-loss event. Always
-    // reconcile CPU-side model records with the currently active GPU context.
-    for(const maker of requiredMakers){
-      if(importedVehicleMeshes.has(maker))continue;
-      let model=importedVehicleModels.get(maker);
-      if(!model)model=makeGeneratedVehicleRecord(maker);
-      importedVehicleModels.set(maker,model);
-      if(model.procedural){
-        importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
-      }else{
-        try{uploadImportedVehicleMesh(model);}
-        catch(error){
-          console.warn('Saved '+maker+' GLB could not be uploaded after renderer restore; using built-in body:',error);
-          model=makeGeneratedVehicleRecord(maker);
-          importedVehicleModels.set(maker,model);
+    try{
+      assertPrepareContext();
+      await restoreVehicleModels();
+      assertPrepareContext();
+      const cars=Array.isArray(list)?list.filter(Boolean):[];
+      const requiredMakers=['honda','toyota','nissan'];
+      // IndexedDB restoration may have started during a context-loss event. Always
+      // reconcile CPU-side model records with the currently active GPU context.
+      for(const maker of requiredMakers){
+        if(importedVehicleMeshes.has(maker))continue;
+        let model=importedVehicleModels.get(maker);
+        if(!model)model=makeGeneratedVehicleRecord(maker);
+        importedVehicleModels.set(maker,model);
+        if(model.procedural){
           importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+        }else{
+          try{uploadImportedVehicleMesh(model);}
+          catch(error){
+            console.warn('Saved '+maker+' GLB could not be uploaded after renderer restore; using built-in body:',error);
+            model=makeGeneratedVehicleRecord(maker);
+            importedVehicleModels.set(maker,model);
+            importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+          }
         }
       }
-    }
-    const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
-    if(missing.length)throw new Error('ゲーム内蔵の標準3D車体を登録できませんでした：'+missing.join('・'));
-    for(let i=0;i<cars.length;i++){
-      const car=cars[i],body=getImportedVehicleMesh(car);
-      if(!body)throw new Error('No.'+(car?.no||'?')+' の標準3D車体データが見つかりません。');
-      // Build every native fallback body before the grid is shown so the first race
-      // frames do not need to generate 15 individual meshes at once.
-      if(body.procedural){
-        const generated=getCarBuffer(car);
-        // Prepare the curved sponsor wrap once before the race loop; all details remain intact.
-        cacheVehicleLiveryGeometry(car,generated);
+      const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
+      if(missing.length)throw new Error('ゲーム内蔵の標準3D車体を登録できませんでした：'+missing.join('・'));
+      for(let i=0;i<cars.length;i++){
+        const car=cars[i],body=getImportedVehicleMesh(car);
+        if(!body)throw new Error('No.'+(car?.no||'?')+' の標準3D車体データが見つかりません。');
+        // Build every native fallback body before the grid is shown so the first race
+        // frames do not need to generate 15 individual meshes at once.
+        if(body.procedural){
+          const generated=getCarBuffer(car);
+          cacheVehicleLiveryGeometry(car,generated);
+        }
+        getWheelBuffer(car);
+        // Yield every two cars so model recovery never monopolizes the UI thread.
+        if(i%2===1){await yieldCourseFrame();assertPrepareContext();}
       }
-      getWheelBuffer(car);
-      // Yield every two cars so model recovery never monopolizes the UI thread.
-      if(i%2===1){await yieldCourseFrame();assertPrepareContext();}
+      assertPrepareContext();
+      if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
+      return true;
+    }catch(error){
+      const contextChanged=prepareGeneration!==rendererResourceGeneration
+        ||!gl||gl.isContextLost?.()||contextLossActive;
+      if(!internalRecovery&&recoveryRetry<1&&contextChanged){
+        console.warn('Standard vehicle preparation was interrupted by WebGL recovery; waiting and retrying:',error);
+        await waitForRendererRecovery();
+        return prepareCars(list,driverCar,false,recoveryRetry+1);
+      }
+      throw error;
     }
-    assertPrepareContext();
-    if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
-    return true;
   }
   const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
   function clearGlErrors(){

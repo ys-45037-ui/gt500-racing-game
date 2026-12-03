@@ -739,6 +739,7 @@
       const texture=gl.createTexture();
       if(!texture)return null;
       try{
+        clearGlErrors();
         gl.bindTexture(gl.TEXTURE_2D,texture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
@@ -3268,6 +3269,7 @@
       throw new Error('GPUに車体メッシュ用バッファを確保できません');
     }
     try{
+      clearGlErrors();
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,model.interleaved,gl.STATIC_DRAW);
       verifyGlTransfer(model.maker+'車体頂点のGPU転送');
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
@@ -5766,6 +5768,7 @@
           ||liveryTextures.get(cacheKey)!==state||!gl||gl.isContextLost?.())return;
         let texture=null;
         try{
+          clearGlErrors();
           texture=gl.createTexture();
           if(!texture)throw new Error('チームラッピング用テクスチャを確保できません');
           gl.bindTexture(gl.TEXTURE_2D,texture);

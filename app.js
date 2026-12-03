@@ -296,15 +296,56 @@ $('online-mode-card').addEventListener('click',()=>{setMode('online');connectSoc
 function playerName(){return $('player-name').value.trim()||'Player';}
 function setConnection(text,live=false){$('connection-label').textContent=text;document.querySelector('.status-dot').classList.toggle('live',live);$('socket-badge').textContent=live?'接続済み':'未接続';$('socket-badge').classList.toggle('connected',live);}
 function lobbyNotice(message){const node=$('lobby-notice');if(node)node.textContent=message||'';}
+let pendingLobbyActionSocket=null;
 function connectSocket(){
-  if(socket&&socket.readyState===WebSocket.OPEN)return;
+  if(socket&&(socket.readyState===WebSocket.OPEN||socket.readyState===WebSocket.CONNECTING))return;
   const protocol=location.protocol==='https:'?'wss:':'ws:';
   const url=(location.protocol==='file:')?'ws://localhost:8080':`${protocol}//${location.host}`;
-  try{socket=new WebSocket(url);}catch(e){setConnection('オンラインサーバーに接続できません');lobbyNotice('サーバーに接続できません。公開済みサーバー、またはローカルでNode.jsサーバーを起動してください。');return;}
-  socket.addEventListener('open',()=>{setConnection('オンラインサーバー接続中',true);lobbyNotice('接続しました。ルームを作成するか、招待コードを入力してください。');});
-  socket.addEventListener('message',event=>{let m;try{m=JSON.parse(event.data)}catch{return;}handleServerMessage(m);});
-  socket.addEventListener('close',()=>{setConnection('オンライン未接続');lobbyNotice('サーバーとの接続が切れました。オンラインルームに再接続してください。');room=null;isHost=false;renderLobby();setMode(mode);});
-  socket.addEventListener('error',()=>{setConnection('接続エラー');lobbyNotice('オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。');});
+  let connectionSocket;
+  try{connectionSocket=new WebSocket(url);socket=connectionSocket;}
+  catch(e){setConnection('オンラインサーバーに接続できません');lobbyNotice('サーバーに接続できません。公開済みサーバー、またはローカルでNode.jsサーバーを起動してください。');return;}
+  const isActiveSocket=()=>socket===connectionSocket;
+  connectionSocket.addEventListener('open',()=>{
+    if(!isActiveSocket())return;
+    setConnection('オンラインサーバー接続中',true);
+    lobbyNotice('接続しました。ルームを作成するか、招待コードを入力してください。');
+  });
+  connectionSocket.addEventListener('message',event=>{
+    if(!isActiveSocket())return;
+    let m;try{m=JSON.parse(event.data)}catch{return;}
+    handleServerMessage(m);
+  });
+  connectionSocket.addEventListener('close',()=>{
+    if(!isActiveSocket())return;
+    socket=null;pendingLobbyActionSocket=null;
+    setConnection('オンライン未接続');
+    lobbyNotice('サーバーとの接続が切れました。オンラインルームに再接続してください。');
+    room=null;isHost=false;peerStates.clear();renderLobby();setMode(mode);
+  });
+  connectionSocket.addEventListener('error',()=>{
+    if(!isActiveSocket())return;
+    setConnection('接続エラー');
+    lobbyNotice('オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。');
+  });
+}
+function runWhenSocketOpen(action){
+  const target=socket;
+  if(!target)return false;
+  if(target.readyState===WebSocket.OPEN){action();return true;}
+  if(target.readyState!==WebSocket.CONNECTING)return false;
+  if(pendingLobbyActionSocket===target){
+    lobbyNotice('接続中です。先に実行した操作が完了してから続けてください。');
+    return false;
+  }
+  pendingLobbyActionSocket=target;
+  const release=()=>{if(pendingLobbyActionSocket===target)pendingLobbyActionSocket=null;};
+  target.addEventListener('open',()=>{
+    if(pendingLobbyActionSocket!==target)return;
+    release();
+    if(socket===target&&target.readyState===WebSocket.OPEN)action();
+  },{once:true});
+  target.addEventListener('close',release,{once:true});
+  return true;
 }
 function send(payload){
   if(socket?.readyState!==WebSocket.OPEN)return false;
@@ -412,8 +453,16 @@ function renderLobby(){
   }).join('')}</div>`;
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-$('create-room').addEventListener('click',()=>{connectSocket();const go=()=>send({type:'room:create',name:playerName(),carId:selectedCar.id,trackId:selectedTrack.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
-$('join-room').addEventListener('click',()=>{connectSocket();const code=$('room-code').value.trim().toUpperCase();if(code.length!==5){lobbyNotice('5文字のルームコードを入力してください。');return;}const go=()=>send({type:'room:join',code,name:playerName(),carId:selectedCar.id});if(socket?.readyState===WebSocket.OPEN)go();else socket?.addEventListener('open',go,{once:true});});
+$('create-room').addEventListener('click',()=>{
+  connectSocket();
+  runWhenSocketOpen(()=>send({type:'room:create',name:playerName(),carId:selectedCar.id,trackId:selectedTrack.id}));
+});
+$('join-room').addEventListener('click',()=>{
+  const code=$('room-code').value.trim().toUpperCase();
+  if(code.length!==5){lobbyNotice('5文字のルームコードを入力してください。');return;}
+  connectSocket();
+  runWhenSocketOpen(()=>send({type:'room:join',code,name:playerName(),carId:selectedCar.id}));
+});
 $('leave-room').addEventListener('click',()=>{send({type:'room:leave'});room=null;isHost=false;peerStates.clear();renderLobby();lobbyNotice('ルームから退出しました。');setMode(mode);});
 $('ready-online').addEventListener('click',()=>{
   const me=room?.players?.find(p=>p.id===myPlayerId);

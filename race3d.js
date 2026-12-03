@@ -4891,6 +4891,10 @@
       if(!resource)return;
       addBuffer(resource.buffer);addBuffer(resource.indexBuffer);
       addBuffer(resource.lodBuffer);addBuffer(resource.instanceBuffer);
+      // Composite Supra atlas bodies use several separately allocated GPU buffers.
+      // Collect every owned sub-mesh as well as the primary body buffer.
+      addBuffer(resource.shellBuffer);addBuffer(resource.cockpitBuffer);
+      addBuffer(resource.glassBuffer);addBuffer(resource.atlasBuffer);
       addBuffer(resource.postFallback?.buffer);
       if(Array.isArray(resource.buffers))for(const item of resource.buffers)addBuffer(item?.buffer||item);
     };

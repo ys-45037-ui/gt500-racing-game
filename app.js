@@ -803,16 +803,24 @@ document.addEventListener('visibilitychange',()=>{
 });
 function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
-function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
+function inputStateInto(out){
+  out.gas=keys.has('w')||keys.has('arrowup')||touchInput.gas;
+  out.brake=keys.has('s')||keys.has('arrowdown')||touchInput.brake;
+  out.left=keys.has('a')||keys.has('arrowleft')||touchInput.left;
+  out.right=keys.has('d')||keys.has('arrowright')||touchInput.right;
+  out.hand=keys.has(' ');
+  return out;
+}
+function inputState(){return inputStateInto({});}
 function resolvePlayerCarContacts(player,dt){
   if(!game?.is3d||!player||!Array.isArray(game.ai))return;
   const halfLength=2.34,halfWidth=1.18;
   const py=Number.isFinite(player.roadY)?player.roadY:0;
   const ph=Number.isFinite(player.headingWorld)?player.headingWorld:0;
   const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
+  const sampleInto=window.GT500Race3D.sampleAtInto;
   for(const rival of game.ai){
     if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
-    const sampleInto=window.GT500Race3D.sampleAtInto;
     const sample=sampleInto
       ?sampleInto(rival.progress,rival.aiCollisionSample||(rival.aiCollisionSample={pos:[0,0,0],tangent:[0,0]}))
       :window.GT500Race3D.sampleAt(rival.progress);
@@ -930,9 +938,10 @@ function resolvePlayerCarContacts(player,dt){
   }
   player.speed=Math.min(93,Math.hypot(player.vx,player.vz));
 }
+function smoothCommandValue(current,target,rate,dt){return current+(target-current)*(1-Math.exp(-dt*rate));}
 function updatePlayer(dt){
   if(game?.is3d){
-    const p=game.player,inp=inputState(),width=window.GT500Race3D.width;
+    const p=game.player,inp=inputStateInto(p.inputCache||(p.inputCache={})),width=window.GT500Race3D.width;
     if(p.finish)return;
     // Preserve the previous fixed-step pose for smooth render interpolation at any display refresh rate.
     p.renderPrevX=p.x;p.renderPrevZ=p.z;
@@ -954,26 +963,34 @@ function updatePlayer(dt){
     const speedRatio=Math.min(1,speedNow/93);
     // Keyboard and touch are binary inputs; ease the pedal commands over a short,
     // frame-rate-independent ramp so launch, lift-off and braking are not abrupt.
-    const smoothCommand=(current,target,rate)=>current+(target-current)*(1-Math.exp(-dt*rate));
-    p.throttleCommand=smoothCommand(Number(p.throttleCommand)||0,inp.gas?1:0,inp.gas?13.5:11.0);
-    p.brakeCommand=smoothCommand(Number(p.brakeCommand)||0,inp.brake?1:0,inp.brake?20.0:13.0);
-    p.handbrakeCommand=smoothCommand(Number(p.handbrakeCommand)||0,inp.hand?1:0,inp.hand?18.0:14.0);
+    p.throttleCommand=smoothCommandValue(Number(p.throttleCommand)||0,inp.gas?1:0,inp.gas?13.5:11.0,dt);
+    p.brakeCommand=smoothCommandValue(Number(p.brakeCommand)||0,inp.brake?1:0,inp.brake?20.0:13.0,dt);
+    p.handbrakeCommand=smoothCommandValue(Number(p.handbrakeCommand)||0,inp.hand?1:0,inp.hand?18.0:14.0,dt);
     // Drafting is strongest in the wake of a car directly ahead and fades with
     // distance or lateral offset. Include fresh online cars as well as AI traffic.
     let draftFactor=0;
-    const trackLength=window.GT500Race3D.length;
-    const considerDraft=other=>{
-      if(!other||!Number.isFinite(Number(other.progress)))return;
-      const gap=((Number(other.progress)-p.progress+1)%1)*trackLength;
-      if(gap<=3||gap>=28)return;
-      const laneGap=Math.abs((Number(other.lane)||0)-(Number(p.lane)||0));
-      if(laneGap>=5)return;
+    const trackLength=window.GT500Race3D.length,playerProgress=p.progress,playerLane=Number(p.lane)||0;
+    for(const rival of game.ai||[]){
+      if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
+      const gap=((rival.progress-playerProgress+1)%1)*trackLength;
+      if(gap<=3||gap>=28)continue;
+      const laneGap=Math.abs((Number(rival.lane)||0)-playerLane);
+      if(laneGap>=5)continue;
       const strength=(1-(gap-3)/25)*(1-laneGap/5)*.085;
       if(strength>draftFactor)draftFactor=strength;
-    };
-    for(const rival of game.ai||[])if(!rival.finish)considerDraft(rival);
+    }
     const peerNow=performance.now();
-    for(const peer of peerStates.values())if(peerNow-(peer.received||0)<2500)considerDraft(peer);
+    if(game.fromOnline&&peerStates.size){
+      for(const peer of peerStates.values()){
+        if(!peer||peerNow-(peer.received||0)>=2500||!Number.isFinite(peer.progress))continue;
+        const gap=((peer.progress-playerProgress+1)%1)*trackLength;
+        if(gap<=3||gap>=28)continue;
+        const laneGap=Math.abs((Number(peer.lane)||0)-playerLane);
+        if(laneGap>=5)continue;
+        const strength=(1-(gap-3)/25)*(1-laneGap/5)*.085;
+        if(strength>draftFactor)draftFactor=strength;
+      }
+    }
     p.draftStrength=draftFactor;
     p.drafting=draftFactor>.015;
     // Tire temperature and wear gently alter the available grip: cold/hot or worn
@@ -996,8 +1013,9 @@ function updatePlayer(dt){
     p.steerCommand=Number.isFinite(p.steerCommand)
       ?p.steerCommand+(steer-p.steerCommand)*steerResponse
       :steer;
-    p.controls={throttle:p.throttleCommand,brake:p.brakeCommand,
-      steer:p.steerCommand,handbrake:p.handbrakeCommand};
+    const controls=p.controls||(p.controls={});
+    controls.throttle=p.throttleCommand;controls.brake=p.brakeCommand;
+    controls.steer=p.steerCommand;controls.handbrake=p.handbrakeCommand;
     const targetYawRate=p.steerCommand*yawLimit*(1+p.handbrakeCommand*.18);
     // Slightly slower yaw response at high speed prevents nervous snap rotation,
     // while the quicker steering command keeps low-speed direction changes responsive.
@@ -1017,7 +1035,8 @@ function updatePlayer(dt){
     const handBrake=15*p.handbrakeCommand;
     const rollingDrag=(.42+speedNow*.0028)*(1-draftFactor*.42);
 
-    const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
+    const before=window.GT500Race3D.projectPosition(p.x,p.z,p.progress,true,
+      p.projectBeforeResult||(p.projectBeforeResult={}));
     p.roadY=Number.isFinite(before.y)?before.y:p.roadY;
     const edge=width*.5,offBefore=Math.max(0,before.distance-edge);
     const roughness=Math.min(1,offBefore/(width*1.8));
@@ -1051,7 +1070,8 @@ function updatePlayer(dt){
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
     p.longitudinalAccel=dt>0?(p.speed-previousSpeed)/dt:0;
 
-    let projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
+    let projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress,true,
+      p.projectCurrentResult||(p.projectCurrentResult={}));
     // Guardrail contact uses the car's half-width: the body, not its centre,
     // reaches the barrier first. A damped rebound prevents tunnelling through it.
     const fenceLimit=edge+10-1.18;
@@ -1071,7 +1091,7 @@ function updatePlayer(dt){
         }
       }
       p.speed=Math.hypot(p.vx,p.vz);
-      projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
+      projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress,true,p.projectCurrentResult);
     }
     const old=p.progress;
     p.progress=projected.progress;
@@ -1202,14 +1222,12 @@ function updateAI(dt){
           if(sampleInto)sampleInto(progress,roadSamples[step]);
           else roadSamples[step]=window.GT500Race3D.sampleAt(progress);
         }
-        const heading=sample=>Math.atan2(sample.tangent[0],sample.tangent[1]);
         let localCurvature=.00018,brakeSafeSpeed=91;
         for(let step=0;step<lookAheadCount;step++){
           const before=roadSamples[step],after=roadSamples[step+1];
-          const headingDelta=Math.atan2(
-            Math.sin(heading(after)-heading(before)),
-            Math.cos(heading(after)-heading(before))
-          );
+          let headingDelta=after.yaw-before.yaw;
+          if(headingDelta>Math.PI)headingDelta-=Math.PI*2;
+          else if(headingDelta< -Math.PI)headingDelta+=Math.PI*2;
           const segmentDistance=Math.max(8,Math.hypot(
             after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
           ));

@@ -30,6 +30,9 @@
   let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
   let vehicleInstancing=null,vehicleInstanceBuffer=null,sceneryPostBuffer=null;
+  let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
+  let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
+  let rendererVisibleCars=0,rendererSceneryDrawCalls=0;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
@@ -702,6 +705,68 @@
       return null;
     }
   }
+  function initializeGpuTimerQueries(){
+    gpuTimerExtension=gl?.getExtension('EXT_disjoint_timer_query')||null;
+    gpuTimerPool=[];gpuTimerActive=null;gpuFrameAverageMs=0;gpuFrameSamples=0;
+    if(!gpuTimerExtension)return;
+    try{
+      for(let i=0;i<4;i++){
+        const query=gpuTimerExtension.createQueryEXT();
+        if(query)gpuTimerPool.push({query,state:'free'});
+      }
+      if(!gpuTimerPool.length)gpuTimerExtension=null;
+    }catch(error){
+      gpuTimerPool=[];gpuTimerExtension=null;
+      console.info('GPU timer queries unavailable:',error);
+    }
+  }
+  function pollGpuTimerQueries(){
+    if(!gpuTimerExtension||!gl||gl.isContextLost?.())return;
+    let hasAvailable=false;
+    for(const slot of gpuTimerPool){
+      if(slot.state==='pending'&&gpuTimerExtension.getQueryObjectEXT(slot.query,gpuTimerExtension.QUERY_RESULT_AVAILABLE_EXT)){
+        hasAvailable=true;break;
+      }
+    }
+    if(!hasAvailable)return;
+    const disjoint=!!gl.getParameter(gpuTimerExtension.GPU_DISJOINT_EXT);
+    for(const slot of gpuTimerPool){
+      if(slot.state!=='pending'
+        ||!gpuTimerExtension.getQueryObjectEXT(slot.query,gpuTimerExtension.QUERY_RESULT_AVAILABLE_EXT))continue;
+      if(!disjoint){
+        const nanoseconds=Number(gpuTimerExtension.getQueryObjectEXT(slot.query,gpuTimerExtension.QUERY_RESULT_EXT));
+        const milliseconds=nanoseconds/1000000;
+        if(Number.isFinite(milliseconds)&&milliseconds>0&&milliseconds<250){
+          gpuFrameAverageMs=gpuFrameSamples?gpuFrameAverageMs*.82+milliseconds*.18:milliseconds;
+          gpuFrameSamples++;
+        }
+      }
+      slot.state='free';
+    }
+  }
+  function beginGpuFrameTimer(){
+    if(!gpuTimerExtension||!gl||gl.isContextLost?.())return;
+    pollGpuTimerQueries();
+    const slot=gpuTimerPool.find(item=>item.state==='free');
+    if(!slot)return;
+    try{
+      gpuTimerExtension.beginQueryEXT(gpuTimerExtension.TIME_ELAPSED_EXT,slot.query);
+      slot.state='active';gpuTimerActive=slot;
+    }catch(error){
+      gpuTimerActive=null;slot.state='free';
+      gpuTimerExtension=null;gpuTimerPool=[];
+    }
+  }
+  function endGpuFrameTimer(){
+    if(!gpuTimerExtension||!gpuTimerActive)return;
+    try{
+      gpuTimerExtension.endQueryEXT(gpuTimerExtension.TIME_ELAPSED_EXT);
+      gpuTimerActive.state='pending';
+    }catch{
+      gpuTimerActive.state='free';
+    }
+    gpuTimerActive=null;
+  }
   function init() {
     rendererReady=false;
     // A previous init may have failed after the WebGL context was created but
@@ -713,6 +778,7 @@
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
     uintElementIndices=gl.getExtension('OES_element_index_uint');
+    initializeGpuTimerQueries();
     program = gl.createProgram();
     gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
     gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
@@ -4628,6 +4694,7 @@
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;sceneryPostBuffer=null;
+    gpuTimerExtension=null;gpuTimerPool=[];gpuTimerActive=null;gpuFrameSamples=0;
     environmentTextureSharp=null;environmentTextureSoft=null;
     courseBuffer=null;vertexCount=0;
     particleBuffer=null;skidMarkBuffer=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
@@ -5123,6 +5190,7 @@
         vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
       }
       vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,36,chunk.count);
+      rendererSceneryDrawCalls++;
     }
     for(const attribute of attrs){
       vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
@@ -5135,11 +5203,13 @@
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     if(!chunks){
       bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
-      gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      gl.drawArrays(gl.TRIANGLES,0,resource.count);rendererSceneryDrawCalls++;
       drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
       return;
     }
-    const fullDraws=[],lodDraws=[];
+    const fullDraws=resource._visibleFullChunks||(resource._visibleFullChunks=[]);
+    const lodDraws=resource._visibleLodChunks||(resource._visibleLodChunks=[]);
+    fullDraws.length=0;lodDraws.length=0;
     const lodStartDistance=cameraMode==='overview'?260:190;
     const lodStartSq=lodStartDistance*lodStartDistance;
     for(let i=0;i<chunks.length;i++){
@@ -5154,11 +5224,11 @@
     // chunks replace it only after the distance threshold to cut distant vertices.
     if(fullDraws.length){
       bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
-      for(const chunk of fullDraws)gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+      for(const chunk of fullDraws){gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);rendererSceneryDrawCalls++;}
     }
     if(lodDraws.length){
       bindInterleaved(resource.lodBuffer,40,gl.FLOAT,false,24);
-      for(const chunk of lodDraws)gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+      for(const chunk of lodDraws){gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);rendererSceneryDrawCalls++;}
     }
     drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
   }
@@ -5874,6 +5944,9 @@
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return;
+    const frameCpuStart=performance.now();
+    rendererVisibleCars=0;rendererSceneryDrawCalls=0;
+    beginGpuFrameTimer();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
@@ -6109,6 +6182,10 @@
     const detailRadius=(VEHICLE_DETAIL_RADIUS[graphicsQuality]||98)
       *Math.max(.78,Math.sqrt(adaptiveRenderScale))*crowdDetailScale;
     const detailRadiusSq=detailRadius*detailRadius;
+    // Rank the visible opponents by camera distance. In a 15-car pack, full wheel,
+    // glass and soft-shadow detail is reserved for the five closest opponents;
+    // every other car still keeps its full body silhouette and team livery.
+    const aiRenderStates=[];
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
@@ -6118,22 +6195,30 @@
       const hereAI=sampleAt(aiProgress);
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
-      // A passing car's body heading follows its actual lateral velocity. Keep this
-      // angular correction in the yaw argument (not the vertical ride-height argument).
       const laneRate=Math.max(-8,Math.min(8,Number(a.laneVelocity)||0));
       const laneHeading=Math.max(-.14,Math.min(.14,
         Math.atan2(laneRate,Math.max(26,Number(a.speed)||0))));
       const renderedYaw=hereAI.yaw+laneHeading;
       const aiRoadY=hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+(Number(hereAI.bank)||0)*lane;
-      if(a.collisionFxPending)emitCollisionSparks(a,aiRoadY,renderedYaw);
-      const lookYaw=sampleYawAt(aiProgress+.0035);
-      const headingDelta=Math.atan2(Math.sin(lookYaw-hereAI.yaw),Math.cos(lookYaw-hereAI.yaw));
-      const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
+      const distanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
+      aiRenderStates.push({car:a,progress:aiProgress,lane,here:hereAI,x:aiX,y:aiRoadY,z:aiZ,
+        laneHeading,renderedYaw,distanceSq});
+    }
+    aiRenderStates.sort((a,b)=>a.distanceSq-b.distanceSq);
+    const maxDetailedOpponents=fieldSize>=13?5:fieldSize>=10?7:fieldSize>=7?9:14;
+    let detailedOpponentCount=0;
+    for(const state of aiRenderStates){
+      const a=state.car;
+      const detailed=state.distanceSq<detailRadiusSq&&detailedOpponentCount<maxDetailedOpponents;
+      if(detailed)detailedOpponentCount++;
+      if(a.collisionFxPending)emitCollisionSparks(a,state.y,state.renderedYaw);
+      const lookYaw=sampleYawAt(state.progress+.0035);
+      const headingDelta=Math.atan2(Math.sin(lookYaw-state.here.yaw),Math.cos(lookYaw-state.here.yaw));
+      const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+state.laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
-      const detailed=aiDistanceSq<detailRadiusSq;
-      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
-      if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
+      drawVehicle(a.car,state.progress,state.lane,0,state.laneHeading,spin,steer,state.here,detailed);
+      if(a.braking&&detailed)drawBrakeLights(a.car,state.x,state.y,state.z,state.renderedYaw);
+      rendererVisibleCars++;
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
@@ -6177,11 +6262,13 @@
         x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
         name:peer.name,carNo:car.no,color:car.color
       });
-      const peerDetailed=peerDistanceSq<detailRadiusSq;
+      const peerDetailed=peerDistanceSq<detailRadiusSq&&detailedOpponentCount<maxDetailedOpponents;
+      if(peerDetailed)detailedOpponentCount++;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
-      if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      if(Number(peer.brake)>.08&&peerDetailed)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      rendererVisibleCars++;
     }
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
@@ -6191,6 +6278,7 @@
       if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
       else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
+      rendererVisibleCars++;
     }
     else if(p.car){
       // Reconstruct the cockpit origin from the same helmet-eye offsets used by the
@@ -6215,6 +6303,13 @@
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     drawOnlineNameTags(onlineNameTags,projection,view);
+    endGpuFrameTimer();
+    rendererCpuMs=performance.now()-frameCpuStart;
+  }
+  function getPerformanceStats(){
+    return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
+      visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
+      renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension};
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;
@@ -6325,5 +6420,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

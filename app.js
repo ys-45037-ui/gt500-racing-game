@@ -312,6 +312,18 @@ function nearestOnTrack(x,y,track){
   return best;
 }
 function sampleAt(track,progress){const pts=track.points.map(([x,y])=>[x*1200,y*720]);const segs=[];let total=0;for(let i=0;i<pts.length-1;i++){const len=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);segs.push({a:pts[i],b:pts[i+1],len,start:total});total+=len;}let d=((progress%1)+1)%1*total;const s=segs.find(z=>d<=z.start+z.len)||segs[segs.length-1];const t=s.len?(d-s.start)/s.len:0;return{x:s.a[0]+(s.b[0]-s.a[0])*t,y:s.a[1]+(s.b[1]-s.a[1])*t,angle:Math.atan2(s.b[1]-s.a[1],s.b[0]-s.a[0]),total};}
+function setRaceLoading(active,message=''){
+  const panel=$('race-loading');
+  if(!panel)return;
+  panel.classList.toggle('hidden',!active);
+  if(message){const label=$('race-loading-text');if(label)label.textContent=message;}
+}
+function waitForStartup(promise,timeoutMs,label){
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(new Error(label+'が一定時間内に完了しませんでした。ページを再読み込みして再試行してください。')),timeoutMs);
+    Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value);},error=>{clearTimeout(timer);reject(error);});
+  });
+}
 async function startRace(fromOnline){
   if(game||startingRace)return;
   startingRace=true;
@@ -323,18 +335,24 @@ async function startRace(fromOnline){
     // All three imported manufacturer bodies are required for the full 15-car grid.
     if(!window.GT500Race3D?.prepareCars)throw new Error('標準3D車体エンジンを初期化できません。ページを再読み込みしてください。');
     $('launch-note').textContent='本物の3D標準車体を確認しています…';
-    await window.GT500Race3D.prepareCars(cars,selectedCar);
+    await waitForStartup(window.GT500Race3D.prepareCars(cars,selectedCar),30000,'標準車体データの確認');
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();
     window.GT500Race3D?.setAdaptiveScale?.(1);
     $('setup-screen').classList.add('hidden');$('race-screen').classList.remove('hidden');
+    setRaceLoading(true,'3Dコースの準備を開始しています…');
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
     $('race-track-kicker').textContent=(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
-    await window.GT500Race3D.loadCourse(selectedTrack.id);
+    await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{
+      setRaceLoading(true,message);
+      $('race-note').textContent=message;
+    }),150000,'3Dコースの準備');
+    if(!window.GT500Race3D.ready)throw new Error('3D描画エンジンが準備完了状態になりませんでした。');
+    setRaceLoading(false);
     $('race-note').textContent='出走車両15台の実車体GLBを準備済み。';
     $('race-canvas')?.classList.remove('hidden');
 
@@ -368,6 +386,8 @@ async function startRace(fromOnline){
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
+    clearInterval(countdownTimer);countdownTimer=0;
+    setRaceLoading(false);$('countdown')?.classList.add('hidden');
     console.error('3D course load failed; no lower-detail fallback will be used',e);
     window.GT500Sound?.stop?.();
     syncSoundButton();
@@ -385,6 +405,7 @@ async function startRace(fromOnline){
 }
 function endRace(message='レースを終了しました。'){
   clearInterval(countdownTimer);countdownTimer=0;
+  setRaceLoading(false);
   if(!game)return;
   window.GT500Sound?.stop?.();
   game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');

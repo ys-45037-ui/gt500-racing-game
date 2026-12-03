@@ -985,14 +985,15 @@
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);
   const steeringMatrixScratch=new Float32Array(16);
-  function modelMatrix(p, yaw) {
+  function modelMatrixXYZ(x,y,z,yaw) {
     const c=Math.cos(yaw),s=Math.sin(yaw),m=modelMatrixScratch;
     m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
     m[4]=0;m[5]=1;m[6]=0;m[7]=0;
     m[8]=s;m[9]=0;m[10]=c;m[11]=0;
-    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
     return m;
   }
+  function modelMatrix(p,yaw){return modelMatrixXYZ(p[0],p[1],p[2],yaw);}
   function bindInterleaved(buffer, stride, colorType, normalized, colorOffset) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,stride,0);
@@ -2229,22 +2230,23 @@
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;
   }
-  function wheelModelMatrix(p,yaw,spin){
+  function wheelModelMatrixXYZ(x,y,z,yaw,spin){
     const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin),m=wheelMatrixScratch;
     m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
     m[4]=s*ss;m[5]=cs;m[6]=c*ss;m[7]=0;
     m[8]=s*cs;m[9]=-ss;m[10]=c*cs;m[11]=0;
-    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
     return m;
   }
+  function wheelModelMatrix(p,yaw,spin){return wheelModelMatrixXYZ(p[0],p[1],p[2],yaw,spin);}
   function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0,detailed=true){
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
       const front=wz>0,mesh=getWheelBuffer(car,front,detailed),turn=front?steer:0;
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-        x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw
-      ],yaw+turn,spin));
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrixXYZ(
+        x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw,yaw+turn,spin
+      ));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
   }
@@ -2540,7 +2542,7 @@
   function drawBrakeLights(car,x,y,z,yaw){
     const mesh=getBrakeLightBuffer(car);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function drawSteeringWheel(car,base,yaw,angle){
@@ -3430,9 +3432,9 @@
       for(const wx of [-.77,.77])for(const wz of [-1.40,1.40]){
         const front=wz>0,wheel=getWheelBuffer(car,front,detailed);
         bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
-        gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
-        ],yaw+(front?steer:0),spin));
+        gl.uniformMatrix4fv(loc.model,false,wheelModelMatrixXYZ(
+          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw,yaw+(front?steer:0),spin
+        ));
         gl.drawArrays(gl.TRIANGLES,0,wheel.count);
       }
       return;
@@ -3443,9 +3445,9 @@
     for(const front of [true,false]){
       const wz=front?1.40:-1.40;
       for(const wx of [-.77,.77]){
-        const matrix=wheelModelMatrix([
-          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
-        ],yaw+(front?steer:0),spin);
+        const matrix=wheelModelMatrixXYZ(
+          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw,yaw+(front?steer:0),spin
+        );
         VEHICLE_WHEEL_INSTANCE_DATA.set(matrix,matrixOffset);
         matrixOffset+=16;
       }
@@ -5325,13 +5327,17 @@
     }
     drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
   }
-  function sampleAt(progress) {
-    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
-    const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  function sampleAtInto(progress,out){
+    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n,i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const pos=out.pos||(out.pos=[0,0,0]),tangent=out.tangent||(out.tangent=[0,0]);
+    pos[0]=a[0]+(b[0]-a[0])*t;pos[1]=a[1]+(b[1]-a[1])*t;pos[2]=a[2]+(b[2]-a[2])*t;
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+    tangent[0]=dx/d;tangent[1]=dz/d;
     const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
-    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz),bank:bankA+(bankB-bankA)*t};
+    out.yaw=Math.atan2(dx,dz);out.bank=bankA+(bankB-bankA)*t;
+    return out;
   }
+  function sampleAt(progress){return sampleAtInto(progress,{pos:[0,0,0],tangent:[0,0]});}
   function sampleYawAt(progress){
     const pts=currentCourse.path,n=pts.length;
     const p=((progress%1)+1)%1*n,i=Math.floor(p),a=pts[i],b=pts[(i+1)%n];
@@ -5453,7 +5459,7 @@
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     bindInterleaved(buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.drawArrays(gl.TRIANGLES,0,vehicleShadowVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
@@ -6063,7 +6069,7 @@
     const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
     const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
     const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
-    const here=sampleAt(playerProgress);
+    const here=sampleAtInto(playerProgress,livePlayer.renderRoadSample||(livePlayer.renderRoadSample={pos:[0,0,0],tangent:[0,0]}));
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
       ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
@@ -6295,7 +6301,7 @@
       const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
       const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
-      const hereAI=sampleAt(aiProgress);
+      const hereAI=sampleAtInto(aiProgress,a.renderRoadSample||(a.renderRoadSample={pos:[0,0,0],tangent:[0,0]}));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
       const laneRate=Math.max(-8,Math.min(8,Number(a.laneVelocity)||0));
@@ -6341,7 +6347,7 @@
         ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
         ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
-      const peerSample=sampleAt(peerProgress);
+      const peerSample=sampleAtInto(peerProgress,peer.renderRoadSample||(peer.renderRoadSample={pos:[0,0,0],tangent:[0,0]}));
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
       const peerX=peerHasPosition
         ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)
@@ -6524,5 +6530,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

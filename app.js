@@ -812,14 +812,23 @@ function resolvePlayerCarContacts(player,dt){
   const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
   for(const rival of game.ai){
     if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
-    const sample=window.GT500Race3D.sampleAt(rival.progress);
+    let sample=rival.aiCollisionSample;
+    if(!sample){
+      sample=window.GT500Race3D.sampleAtInto
+        ?window.GT500Race3D.sampleAtInto(rival.progress,{pos:[0,0,0],tangent:[0,0]})
+        :window.GT500Race3D.sampleAt(rival.progress);
+      rival.aiCollisionSample=sample;
+    }
     if(Math.abs(py-sample.pos[1])>1.35)continue;
     const rfx=sample.tangent[0],rfz=sample.tangent[1],rrx=sample.tangent[1],rrz=-sample.tangent[0];
     const rx=sample.pos[0]+rrx*(Number(rival.lane)||0),rz=sample.pos[2]+rrz*(Number(rival.lane)||0);
     let dx=player.x-rx,dz=player.z-rz,minOverlap=Infinity,nx=0,nz=0,separated=false;
-    const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
+    // The circumscribed radii of two GT500 bodies sum to less than 5.3 m.
+    // A conservative 6 m broad phase skips SAT when contact is impossible.
+    if(dx*dx+dz*dz>36)continue;
     for(let i=0;i<4;i++){
-      const ax=axes[i][0],az=axes[i][1];
+      const ax=i===0?pfx:i===1?prx:i===2?rfx:rrx;
+      const az=i===0?pfz:i===1?prz:i===2?rfz:rrz;
       const distance=dx*ax+dz*az;
       const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
       const rivalRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);
@@ -870,14 +879,21 @@ function resolvePlayerCarContacts(player,dt){
       if(!peer||peer.finished===true||Number(peer.lap)>game.laps)continue;
       if(now-(peer.received||0)>1800||!Number.isFinite(peer.x)||!Number.isFinite(peer.z))continue;
       const peerProgress=Number.isFinite(peer.progress)?peer.progress:player.progress;
-      const road=window.GT500Race3D.sampleAt(peerProgress);
+      let road=peer.aiCollisionSample;
+      if(!road){
+        road=window.GT500Race3D.sampleAtInto
+          ?window.GT500Race3D.sampleAtInto(peerProgress,{pos:[0,0,0],tangent:[0,0]})
+          :window.GT500Race3D.sampleAt(peerProgress);
+        peer.aiCollisionSample=road;
+      }
       if(Math.abs(py-road.pos[1])>1.35)continue;
       const yaw=Number.isFinite(peer.headingWorld)?peer.headingWorld:road.yaw;
       const rfx=Math.sin(yaw),rfz=Math.cos(yaw),rrx=Math.cos(yaw),rrz=-Math.sin(yaw);
       let dx=player.x-peer.x,dz=player.z-peer.z,minOverlap=Infinity,nx=0,nz=0,separated=false;
-      const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
+      if(dx*dx+dz*dz>36)continue;
       for(let i=0;i<4;i++){
-        const ax=axes[i][0],az=axes[i][1];
+        const ax=i===0?pfx:i===1?prx:i===2?rfx:rrx;
+        const az=i===0?pfz:i===1?prz:i===2?rfz:rrz;
         const distance=dx*ax+dz*az;
         const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
         const peerRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);
@@ -1089,14 +1105,19 @@ function updatePlayer(dt){
 }
 function resolveAICarContacts(){
   if(!game?.is3d||!Array.isArray(game.ai)||game.ai.length<2)return;
+  const collisionStart=performance.now();
   const halfLength=2.34,halfWidth=1.18,length=window.GT500Race3D.length;
-  // Cache each opponent's current road frame once per contact pass. The cache is
-  // refreshed only for cars moved by a collision, avoiding repeated sampleAt work
-  // for the same opponents during the all-pairs SAT checks.
-  const samples=game.ai.map(entry=>
-    entry&&!entry.finish&&Number.isFinite(entry.progress)
-      ?window.GT500Race3D.sampleAt(entry.progress):null
-  );
+  const sampleInto=window.GT500Race3D.sampleAtInto;
+  const samples=game.aiContactSamples||(game.aiContactSamples=[]);
+  samples.length=game.ai.length;
+  for(let i=0;i<game.ai.length;i++){
+    const entry=game.ai[i];
+    if(!entry||entry.finish||!Number.isFinite(entry.progress)){samples[i]=null;continue;}
+    const target=entry.aiCollisionSample||(entry.aiCollisionSample={pos:[0,0,0],tangent:[0,0]});
+    samples[i]=sampleInto?sampleInto(entry.progress,target):window.GT500Race3D.sampleAt(entry.progress);
+    entry.aiCollisionSample=samples[i];
+  }
+  let candidatePairs=0;
   for(let i=0;i<game.ai.length;i++){
     const a=game.ai[i];
     if(!a||a.finish||!Number.isFinite(a.progress))continue;
@@ -1106,15 +1127,20 @@ function resolveAICarContacts(){
     for(let j=i+1;j<game.ai.length;j++){
       const b=game.ai[j];
       if(!b||b.finish||!Number.isFinite(b.progress))continue;
-      const sb=samples[j];
+      let sb=samples[j];
       if(!sb||Math.abs(sa.pos[1]-sb.pos[1])>1.35)continue;
       const bfx=sb.tangent[0],bfz=sb.tangent[1],brx=sb.tangent[1],brz=-sb.tangent[0];
-      let dx=sa.pos[0]+arx*(Number(a.lane)||0)-sb.pos[0]-brx*(Number(b.lane)||0);
-      let dz=sa.pos[2]+arz*(Number(a.lane)||0)-sb.pos[2]-brz*(Number(b.lane)||0);
-      const axes=[[afx,afz],[arx,arz],[bfx,bfz],[brx,brz]];
+      const laneA=Number(a.lane)||0,laneB=Number(b.lane)||0;
+      const dx=sa.pos[0]+arx*laneA-sb.pos[0]-brx*laneB;
+      const dz=sa.pos[2]+arz*laneA-sb.pos[2]-brz*laneB;
+      // 6 m conservative broad phase: skip four-axis SAT when contact is impossible.
+      if(dx*dx+dz*dz>36)continue;
+      candidatePairs++;
       let minOverlap=Infinity,nx=0,nz=0,separated=false;
       for(let k=0;k<4;k++){
-        const ax=axes[k][0],az=axes[k][1],distance=dx*ax+dz*az;
+        const ax=k===0?afx:k===1?arx:k===2?bfx:brx;
+        const az=k===0?afz:k===1?arz:k===2?bfz:brz;
+        const distance=dx*ax+dz*az;
         const ra=halfLength*Math.abs(afx*ax+afz*az)+halfWidth*Math.abs(arx*ax+arz*az);
         const rb=halfLength*Math.abs(bfx*ax+bfz*az)+halfWidth*Math.abs(brx*ax+brz*az);
         const overlap=ra+rb-Math.abs(distance);
@@ -1124,9 +1150,9 @@ function resolveAICarContacts(){
       if(separated||!Number.isFinite(minOverlap))continue;
       const shift=(minOverlap+.018)*.5,shax=nx*shift,shaz=nz*shift;
       a.progress=(a.progress+(shax*afx+shaz*afz)/length+1)%1;
-      a.lane=(Number(a.lane)||0)+shax*arx+shaz*arz;
+      a.lane=laneA+shax*arx+shaz*arz;
       b.progress=(b.progress+(-shax*bfx-shaz*bfz)/length+1)%1;
-      b.lane=(Number(b.lane)||0)-shax*brx-shaz*brz;
+      b.lane=laneB-shax*brx-shaz*brz;
       const av=Number(a.speed)||0,bv=Number(b.speed)||0;
       const relative=(av*afx-bv*bfx)*nx+(av*afz-bv*bfz)*nz;
       if(relative<0){
@@ -1134,11 +1160,9 @@ function resolveAICarContacts(){
         a.speed=Math.max(0,av+impulse*(nx*afx+nz*afz));
         b.speed=Math.max(0,bv-impulse*(nx*bfx+nz*bfz));
       }
-      // Refresh both samples immediately after positional correction. These same
-      // values also anchor any collision sparks, so each road projection is reused.
-      sa=window.GT500Race3D.sampleAt(a.progress);
-      const correctedB=window.GT500Race3D.sampleAt(b.progress);
-      samples[i]=sa;samples[j]=correctedB;
+      sa=sampleInto?sampleInto(a.progress,a.aiCollisionSample):window.GT500Race3D.sampleAt(a.progress);
+      sb=sampleInto?sampleInto(b.progress,b.aiCollisionSample):window.GT500Race3D.sampleAt(b.progress);
+      samples[i]=sa;samples[j]=sb;
       if(minOverlap>.06&&(Math.abs(relative)>1.2||Math.max(av,bv)>18)){
         const energy=Math.min(1,Math.max(Math.abs(relative)/24,minOverlap/1.5));
         if((Number(a.collisionFxCooldown)||0)<=0){
@@ -1147,14 +1171,16 @@ function resolveAICarContacts(){
           a.collisionFxNX=-nx;a.collisionFxNZ=-nz;a.collisionFxStrength=energy;a.collisionFxCooldown=.14;
         }
         if((Number(b.collisionFxCooldown)||0)<=0){
-          b.collisionFxPending=true;b.collisionFxX=correctedB.pos[0]+correctedB.tangent[1]*(Number(b.lane)||0);
-          b.collisionFxZ=correctedB.pos[2]-correctedB.tangent[0]*(Number(b.lane)||0);
+          b.collisionFxPending=true;b.collisionFxX=sb.pos[0]+sb.tangent[1]*(Number(b.lane)||0);
+          b.collisionFxZ=sb.pos[2]-sb.tangent[0]*(Number(b.lane)||0);
           b.collisionFxNX=nx;b.collisionFxNZ=nz;b.collisionFxStrength=energy;b.collisionFxCooldown=.14;
         }
       }
       afx=sa.tangent[0];afz=sa.tangent[1];arx=sa.tangent[1];arz=-sa.tangent[0];
     }
   }
+  game.aiCollisionCpuMs=performance.now()-collisionStart;
+  game.aiCollisionCandidates=candidatePairs;
 }
 function updateAI(dt){
   if(game?.is3d){
@@ -1173,9 +1199,12 @@ function updateAI(dt){
       if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
         a.aiCurveTimer=0;
         const lookAheadStep=18,lookAheadCount=10;
-        const roadSamples=[];
+        const roadSamples=a.aiRoadSamples||(a.aiRoadSamples=Array.from({length:lookAheadCount+1},()=>({pos:[0,0,0],tangent:[0,0]})));
+        const sampleInto=window.GT500Race3D.sampleAtInto;
         for(let step=0;step<=lookAheadCount;step++){
-          roadSamples.push(window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length));
+          const progress=a.progress+step*lookAheadStep/length;
+          if(sampleInto)sampleInto(progress,roadSamples[step]);
+          else roadSamples[step]=window.GT500Race3D.sampleAt(progress);
         }
         const heading=sample=>Math.atan2(sample.tangent[0],sample.tangent[1]);
         let localCurvature=.00018,brakeSafeSpeed=91;
@@ -1356,8 +1385,12 @@ function updateAI(dt){
       if(old>.90&&a.progress<.10)a.lap++;
       if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;beginFinishPresentation(a);}
     }
-    // Resolve AI-to-AI body contact after all opponents have advanced this frame.
-    resolveAICarContacts();
+    // Contact collision solve at 60 Hz; main vehicle and tyre physics still run at 120 Hz.
+    game.aiCollisionAccumulator=(Number(game.aiCollisionAccumulator)||0)+dt;
+    if(game.aiCollisionAccumulator>=1/60){
+      game.aiCollisionAccumulator%=1/60;
+      resolveAICarContacts();
+    }
     return;
   }
   for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}
@@ -1465,6 +1498,7 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
 }
 let lastRaceHudUpdate=0;
 let lastRenderStatsUpdate=0;
+let racePhysicsCpuMs=0,racePhysicsSteps=0;
 let raceRendererRecoveryPending=false;
 function showRendererRecoveryFailure(message){
   setRaceLoading(true,'3D画面を復旧できませんでした。レース状態は保持されています。');
@@ -1562,7 +1596,8 @@ function drawRace(){
       const stats=window.GT500Race3D?.getPerformanceStats?.();
       if(diagnostics&&stats){
         const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU '+stats.gpuMs.toFixed(1)+'ms';
-        diagnostics.textContent=gpu+' ／ 描画処理 '+stats.cpuMs.toFixed(1)+'ms ／ 車両 '+stats.visibleCars+'台 ／ 景観描画 '+stats.sceneryDrawCalls+'回 ／ 解像度 '+Math.round(stats.renderScale*100)+'%';
+        const collision=Number(game.aiCollisionCpuMs)||0,collisionPairs=Number(game.aiCollisionCandidates)||0;
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台';
       }
     }
     const kmh=Math.round(p.speed*3.6);
@@ -1641,12 +1676,13 @@ function loop(now){
     game.last=now;
     const frameDt=Math.min(.05,rawFrameDt);
     if(game.raceActive)game.elapsed=now-game.started;
+    const physicsStart=performance.now();
+    let steps=0;
     if(!game.finished&&game.raceActive){
       // Fixed 120 Hz simulation keeps steering, braking and AI consistent across displays.
       // A six-step budget avoids a catch-up spiral on slower Chromebook GPUs.
       game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
       const fixedDt=1/120;
-      let steps=0;
       while(game.physicsAccumulator>=fixedDt&&steps<6&&!game.finished){
         if(!game.player.finish)updatePlayer(fixedDt);
         else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
@@ -1661,6 +1697,8 @@ function loop(now){
       // the next several frames while trying to simulate old time.
       if(steps===6&&game.physicsAccumulator>=fixedDt)game.physicsAccumulator=game.physicsAccumulator%fixedDt;
     }
+    racePhysicsCpuMs=performance.now()-physicsStart;
+    racePhysicsSteps=steps;
     if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);

@@ -3247,26 +3247,27 @@
     }
     const positionQuantization=Math.min(12000,32760/Math.max(.001,maxAbsPosition));
     const packedBuffer=new ArrayBuffer(vertexCount*16);
-    const packedPositionsNormals=new Int16Array(packedBuffer,0,vertexCount*6);
-    const packedColors=new Uint8Array(packedBuffer,vertexCount*12,vertexCount*4);
+    const packedWords=new Int16Array(packedBuffer);
+    const packedBytes=new Uint8Array(packedBuffer);
     for(let i=0;i<vertexCount;i++){
-      const src=i*3,pn=i*6,color=i*4;
+      const src=i*3,word=i*8,byte=i*16;
       const x=(positions[src]-centerX)*scale,y=(positions[src+1]-minY)*scale,z=(positions[src+2]-centerZ)*scale;
       const nx=normals[src],ny=normals[src+1],nz=normals[src+2];
-      packedPositionsNormals[pn]=Math.max(-32760,Math.min(32760,Math.round(x*positionQuantization)));
-      packedPositionsNormals[pn+1]=Math.max(-32760,Math.min(32760,Math.round(y*positionQuantization)));
-      packedPositionsNormals[pn+2]=Math.max(-32760,Math.min(32760,Math.round(z*positionQuantization)));
-      packedPositionsNormals[pn+3]=Math.max(-32767,Math.min(32767,Math.round(nx*32767)));
-      packedPositionsNormals[pn+4]=Math.max(-32767,Math.min(32767,Math.round(ny*32767)));
-      packedPositionsNormals[pn+5]=Math.max(-32767,Math.min(32767,Math.round(nz*32767)));
+      // Each vertex is truly interleaved: 6 signed 16-bit values + 4 RGBA bytes.
+      packedWords[word]=Math.max(-32760,Math.min(32760,Math.round(x*positionQuantization)));
+      packedWords[word+1]=Math.max(-32760,Math.min(32760,Math.round(y*positionQuantization)));
+      packedWords[word+2]=Math.max(-32760,Math.min(32760,Math.round(z*positionQuantization)));
+      packedWords[word+3]=Math.max(-32767,Math.min(32767,Math.round(nx*32767)));
+      packedWords[word+4]=Math.max(-32767,Math.min(32767,Math.round(ny*32767)));
+      packedWords[word+5]=Math.max(-32767,Math.min(32767,Math.round(nz*32767)));
       const sideGlass=Math.abs(nx)>0.42&&y>0.88&&z>-0.84&&z<0.84;
       const frontGlass=nz>0.55&&y>0.86&&z>0.78;
       const rearGlass=nz< -0.55&&y>0.84&&z< -0.62;
       const glass=sideGlass||frontGlass||rearGlass;
-      packedColors[color]=glass?9:255;
-      packedColors[color+1]=glass?27:255;
-      packedColors[color+2]=glass?37:255;
-      packedColors[color+3]=glass?0:255;
+      packedBytes[byte+12]=glass?9:255;
+      packedBytes[byte+13]=glass?27:255;
+      packedBytes[byte+14]=glass?37:255;
+      packedBytes[byte+15]=glass?0:255;
     }
     // Use 16-bit element indices whenever the complete model fits; this halves
     // index-buffer memory for typical GT500 body meshes.

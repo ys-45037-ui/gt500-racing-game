@@ -3309,6 +3309,8 @@
   }
   async function restoreVehicleModels(){
     if(vehicleRestorePromise)return vehicleRestorePromise;
+    const restoreGeneration=rendererResourceGeneration;
+    const restoreGenerationIsCurrent=()=>restoreGeneration===rendererResourceGeneration;
     vehicleRestorePromise=(async()=>{
       let records=[];
       try{records=await readVehicleModelRecords();}
@@ -3325,7 +3327,7 @@
         }
         if(!model)model=makeGeneratedVehicleRecord(maker);
         importedVehicleModels.set(maker,model);
-        if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker)){
+        if(restoreGenerationIsCurrent()&&gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker)){
           if(model.procedural){
             importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
           }else{
@@ -4593,8 +4595,14 @@
     return {vertexCount,byteLength,filename:anchor.download};
   }
   async function prepareCars(list=window.GT500Cars||[],driverCar=null){
-    if(!gl||gl.isContextLost?.())throw new Error('標準車体をGPUへ登録できません。WebGLの初期化を確認してください。');
+    const prepareGeneration=rendererResourceGeneration;
+    const assertPrepareContext=()=>{
+      if(prepareGeneration!==rendererResourceGeneration||!gl||gl.isContextLost?.())
+        throw new Error('標準車体の準備中にWebGLコンテキストが切り替わりました。画面復旧後に再試行してください。');
+    };
+    assertPrepareContext();
     await restoreVehicleModels();
+    assertPrepareContext();
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     const requiredMakers=['honda','toyota','nissan'];
     // IndexedDB restoration may have started during a context-loss event. Always
@@ -4630,8 +4638,9 @@
       }
       getWheelBuffer(car);
       // Yield every two cars so model recovery never monopolizes the UI thread.
-      if(i%2===1){await yieldCourseFrame();if(!gl||gl.isContextLost?.())throw new Error('車体GPU準備中にWebGLコンテキストが失われました。');}
+      if(i%2===1){await yieldCourseFrame();assertPrepareContext();}
     }
+    assertPrepareContext();
     if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
     return true;
   }
@@ -5416,8 +5425,9 @@
         currentCourse=preservedCourse;
         await uploadCourse(message=>dispatchRendererEvent('gt500-renderer-recovery-progress',{message}));
       }
+      const shouldRestartShowroom=restartShowroom||contextRecoveryRestartShowroom||showroomActive;
       contextRecoveryRestartShowroom=false;
-      if(restartShowroom)startShowroom(window.GT500Cars?.[0]);
+      if(shouldRestartShowroom)startShowroom(showroomCar||window.GT500Cars?.[0]);
       if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('3D描画エンジンを再初期化できませんでした。');
       rendererRecoveryFailed=false;
       return true;
@@ -6835,6 +6845,14 @@
   }
   function startShowroom(car){
     showroomCar=car||showroomCar||window.GT500Cars?.[0];
+    if(rendererRecoveryPromise){
+      contextRecoveryRestartShowroom=true;
+      return;
+    }
+    if(contextLossActive||gl?.isContextLost?.()){
+      contextRecoveryRestartShowroom=true;
+      return;
+    }
     try{
       if(!rendererReady||!gl||gl.isContextLost?.()){
         if(gl?.isContextLost?.())invalidateLostContextResources();

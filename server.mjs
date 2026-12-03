@@ -205,10 +205,12 @@ wss.on('connection', (ws) => {
       const state = msg.state || {};
       // Preserve the full world pose sent by clients so remote cars are not
       // snapped back to the centerline when lateral motion or heading changes.
-      const numberFields = ['x', 'y', 'z', 'vx', 'vz', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld', 'finishTime'];
+      const numberFields = ['x', 'y', 'z', 'vx', 'vz', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld', 'finishTime', 'brake'];
       const clean = {};
       for (const key of numberFields) {
-        const value = Number(state[key]);
+        const raw=state[key];
+        if(raw===null||raw===undefined||raw==='')continue;
+        const value = Number(raw);
         if (Number.isFinite(value)) clean[key] = Math.max(-100000, Math.min(100000, value));
       }
       clean.finished = state.finished === true;

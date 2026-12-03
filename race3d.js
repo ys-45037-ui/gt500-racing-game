@@ -16,7 +16,7 @@
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null,rendererResizeObserver=null,rendererResizeHandler=null;
-  let rendererLastError='',rendererRenderErrorCount=0,rendererResourceGeneration=0;
+  let rendererLastError='',rendererRenderErrorCount=0,rendererResourceGeneration=0,vehiclePrepareGeneration=0;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
   let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
@@ -4596,9 +4596,16 @@
     setTimeout(()=>{anchor.remove();URL.revokeObjectURL(url);},30000);
     return {vertexCount,byteLength,filename:anchor.download};
   }
+  function cancelVehiclePreparation(){
+    vehiclePrepareGeneration++;
+    return vehiclePrepareGeneration;
+  }
   async function prepareCars(list=window.GT500Cars||[],driverCar=null){
     const prepareGeneration=rendererResourceGeneration;
+    const prepareToken=++vehiclePrepareGeneration;
     const assertPrepareContext=()=>{
+      if(prepareToken!==vehiclePrepareGeneration)
+        throw new Error('標準車体の準備はキャンセルされました。');
       if(prepareGeneration!==rendererResourceGeneration||!gl||gl.isContextLost?.())
         throw new Error('標準車体の準備中にWebGLコンテキストが切り替わりました。画面復旧後に再試行してください。');
     };
@@ -4930,6 +4937,7 @@
     // Invalidate in-flight image callbacks before dropping references to old
     // GPU resources. They must never upload into a newly restored context.
     rendererResourceGeneration++;
+    cancelVehiclePreparation();
     if(cancelPendingCourseLoad)courseLoadGeneration++;
     // On a real context-loss event, WebGL objects are already invalid and must
     // not be deleted. On an in-place recovery, explicitly free them first.
@@ -6899,5 +6907,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,cancelCourseLoad,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

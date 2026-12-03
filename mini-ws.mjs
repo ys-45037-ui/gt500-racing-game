@@ -50,8 +50,22 @@ class Peer extends EventEmitter {
   }
   close(code = 1000, reason = '') {
     if (this.readyState !== OPEN) return;
-    const msg = Buffer.from(String(reason)); const body = Buffer.alloc(2 + Math.min(msg.length, 120)); body.writeUInt16BE(code, 0); msg.copy(body, 2, 0, body.length - 2);
-    this.socket.write(makeFrame(8, body)); this.socket.end(); this.#closed();
+    const msg = Buffer.from(String(reason));
+    const body = Buffer.alloc(2 + Math.min(msg.length, 120));
+    body.writeUInt16BE(code, 0);
+    msg.copy(body, 2, 0, body.length - 2);
+    try{
+      if(!this.socket.destroyed&&this.socket.writable){
+        this.socket.write(makeFrame(8,body));
+        this.socket.end();
+      }else{
+        this.socket.destroy();
+      }
+    }catch{
+      this.socket.destroy();
+    }finally{
+      this.#closed();
+    }
   }
   #closed() { if (this.readyState === CLOSED) return; this.readyState = CLOSED; this.emit('close'); }
   #consume(chunk) {

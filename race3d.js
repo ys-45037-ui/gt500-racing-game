@@ -1019,21 +1019,12 @@
     contextLossActive=false;rendererRecoveryFailed=false;
   }
   function resetFailedRendererInit(){
-    // An init can fail halfway through shader/buffer creation while the context
-    // itself is still valid. Release that partial generation before retrying.
-    rendererResourceGeneration++;
-    releaseLiveRendererGpuResources();
+    // Release a partially initialized live context; do not invalidate a pending
+    // load token merely because startup is rebuilding an incomplete renderer.
+    invalidateLostContextResources(false);
     rendererReady=false;
-    loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
-    vehicleInstancing=null;vehicleInstanceBuffer=null;sceneryPostBuffer=null;
-    vehicleLiveryMeshes.clear();liveryBuildTarget=null;
-    program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
-    skyBuffer=null;liveryBuffer=null;particleBuffer=null;skidMarkBuffer=null;
-    courseBuffer=null;vertexCount=0;vehicleShadowBuffer=null;
-    showroomGround=null;showroomPlatform=null;
-    environmentTextureSharp=null;environmentTextureSoft=null;
-    gpuTimerExtension=null;gpuTimerPool=[];gpuTimerActive=null;
-    resizeCanvas=null;gl=null;
+    vehicleInstancing=null;sceneryPostBuffer=null;
+    resizeCanvas=null;gl=null;vertexCount=0;
   }
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
@@ -4890,12 +4881,22 @@
     for(const texture of textures)try{gl.deleteTexture(texture);}catch{}
     for(const handle of programs)try{gl.deleteProgram(handle);}catch{}
     try{gl.useProgram(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);}catch{}
+    // Drop JavaScript references too so a second reset cannot try to delete the
+    // same allocation and partially initialized state cannot be reused.
+    program=skyProgram=liveryProgram=particleProgram=null;
+    skyBuffer=liveryBuffer=particleBuffer=skidMarkBuffer=null;
+    courseBuffer=vehicleInstanceBuffer=sceneryPostBuffer=vehicleShadowBuffer=null;
+    showroomGround=showroomPlatform=null;
+    environmentTextureSharp=environmentTextureSoft=null;
+    gpuTimerExtension=null;gpuTimerPool=[];gpuTimerActive=null;
+    loc=skyLoc=liveryLoc=particleLoc=null;
     return true;
   }
-  function invalidateLostContextResources(){
+  function invalidateLostContextResources(cancelPendingCourseLoad=true){
     // Invalidate in-flight image callbacks before dropping references to old
     // GPU resources. They must never upload into a newly restored context.
     rendererResourceGeneration++;
+    if(cancelPendingCourseLoad)courseLoadGeneration++;
     // On a real context-loss event, WebGL objects are already invalid and must
     // not be deleted. On an in-place recovery, explicitly free them first.
     releaseLiveRendererGpuResources();
@@ -4912,6 +4913,8 @@
     environmentTextureSharp=null;environmentTextureSoft=null;
     courseBuffer=null;vertexCount=0;
     particleBuffer=null;skidMarkBuffer=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
+    program=skyProgram=liveryProgram=particleProgram=null;
+    skyBuffer=liveryBuffer=null;loc=skyLoc=liveryLoc=particleLoc=null;
     smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
     skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
   }
@@ -5366,20 +5369,20 @@
       return result;
     };
     await stage('コース本体メッシュをGPUへ転送中…',()=>{
-      uploadMainCourseMesh(currentCourse);
+      uploadMainCourseMesh(course);
       vertexCount=course.vertexCount;
     });
-    if(!course.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{course.runoffAreas=buildRunoffAreas(currentCourse);});
-    if(!course.roadOverlay)await stage('アスファルト路面を構築中…',()=>{course.roadOverlay=buildRoadOverlay(currentCourse);});
-    if(!course.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{course.outerBarrier=buildOuterBarrier(currentCourse);});
-    if(!course.startGrid)await stage('スタートグリッドを配置中…',()=>{course.startGrid=buildStartGrid(currentCourse);});
-    if(!course.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{course.trackDetails=buildTrackDetails(currentCourse);});
-    if(!course.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{course.brakingBoards=buildFujiBrakingBoards(currentCourse);});
-    if(course.id==='suzuka'&&!course.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{course.suzukaTerrain=buildSuzukaTerrain(currentCourse);});
-    if(course.id==='motegi'&&!course.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{course.motegiTerrain=buildMotegiTerrain(currentCourse);});
-    if(course.id==='suzuka'&&!course.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{course.suzukaScenery=buildSuzukaScenery(currentCourse);});
+    if(!course.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{course.runoffAreas=buildRunoffAreas(course);});
+    if(!course.roadOverlay)await stage('アスファルト路面を構築中…',()=>{course.roadOverlay=buildRoadOverlay(course);});
+    if(!course.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{course.outerBarrier=buildOuterBarrier(course);});
+    if(!course.startGrid)await stage('スタートグリッドを配置中…',()=>{course.startGrid=buildStartGrid(course);});
+    if(!course.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{course.trackDetails=buildTrackDetails(course);});
+    if(!course.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{course.brakingBoards=buildFujiBrakingBoards(course);});
+    if(course.id==='suzuka'&&!course.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{course.suzukaTerrain=buildSuzukaTerrain(course);});
+    if(course.id==='motegi'&&!course.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{course.motegiTerrain=buildMotegiTerrain(course);});
+    if(course.id==='suzuka'&&!course.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{course.suzukaScenery=buildSuzukaScenery(course);});
     if((course.id==='fuji'||course.id==='motegi')&&!course.regionalScenery)
-      await stage('コース周辺の施設・森林を配置中…',()=>{course.regionalScenery=buildRegionalScenery(currentCourse);});
+      await stage('コース周辺の施設・森林を配置中…',()=>{course.regionalScenery=buildRegionalScenery(course);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   async function recoverRenderer(){

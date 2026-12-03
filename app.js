@@ -879,13 +879,11 @@ function resolvePlayerCarContacts(player,dt){
       if(!peer||peer.finished===true||Number(peer.lap)>game.laps)continue;
       if(now-(peer.received||0)>1800||!Number.isFinite(peer.x)||!Number.isFinite(peer.z))continue;
       const peerProgress=Number.isFinite(peer.progress)?peer.progress:player.progress;
-      let road=peer.aiCollisionSample;
-      if(!road){
-        road=window.GT500Race3D.sampleAtInto
-          ?window.GT500Race3D.sampleAtInto(peerProgress,{pos:[0,0,0],tangent:[0,0]})
-          :window.GT500Race3D.sampleAt(peerProgress);
-        peer.aiCollisionSample=road;
-      }
+      const peerSampleInto=window.GT500Race3D.sampleAtInto;
+      const road=peerSampleInto
+        ?peerSampleInto(peerProgress,peer.aiCollisionSample||(peer.aiCollisionSample={pos:[0,0,0],tangent:[0,0]}))
+        :window.GT500Race3D.sampleAt(peerProgress);
+      peer.aiCollisionSample=road;
       if(Math.abs(py-road.pos[1])>1.35)continue;
       const yaw=Number.isFinite(peer.headingWorld)?peer.headingWorld:road.yaw;
       const rfx=Math.sin(yaw),rfz=Math.cos(yaw),rrx=Math.cos(yaw),rrz=-Math.sin(yaw);
@@ -1424,14 +1422,22 @@ function drawTrackMiniMap(){
   ctx.strokeStyle='#d9e1dc';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
   const dot=(x,z,color,r)=>{const q=xy(x,z);ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();};
   // AI opponents stay amber; connected online rivals use a bright cyan marker.
-  for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress);dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
+  for(const a of game.ai){
+     if(a.finish)continue;
+     const q=window.GT500Race3D.sampleAtInto
+       ?window.GT500Race3D.sampleAtInto(a.progress,a.minimapRoadSample||(a.minimapRoadSample={pos:[0,0,0],tangent:[0,0]}))
+       :window.GT500Race3D.sampleAt(a.progress);
+     dot(q.pos[0],q.pos[2],'#e0a24b',2.7);
+   }
   if(peerStates&&typeof peerStates.values==='function'){
     for(const peer of peerStates.values()){
       if(!peer||now-(peer.received||0)>4500)continue;
       let x=Number(peer.x),z=Number(peer.z);
       if(!Number.isFinite(x)||!Number.isFinite(z)){
         if(!Number.isFinite(peer.progress))continue;
-        const sample=window.GT500Race3D.sampleAt(peer.progress);
+        const sample=window.GT500Race3D.sampleAtInto
+          ?window.GT500Race3D.sampleAtInto(peer.progress,peer.minimapRoadSample||(peer.minimapRoadSample={pos:[0,0,0],tangent:[0,0]}))
+          :window.GT500Race3D.sampleAt(peer.progress);
         const lane=Number(peer.lane)||0;
         x=sample.pos[0]+sample.tangent[1]*lane;
         z=sample.pos[2]-sample.tangent[0]*lane;
@@ -1699,7 +1705,12 @@ function loop(now){
     }
     racePhysicsCpuMs=performance.now()-physicsStart;
     racePhysicsSteps=steps;
-    if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
+    // The physics still runs at 120 Hz; telemetry storage is sampled at 20 Hz.
+    // This avoids formatting/allocating a CSV row on every display frame.
+    if(game.raceActive&&!game.player.finish&&now-(game.telemetryLastRecord||0)>=50){
+      game.telemetryLastRecord=now;
+      window.GT500Telemetry?.record(game,now);
+    }
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);
     drawRace();

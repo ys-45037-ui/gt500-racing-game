@@ -734,25 +734,37 @@
       sx?.drawImage(source,0,0);
     }
 
+    let sharp=null,softTexture=null;
     const upload=(image,withMips)=>{
       const texture=gl.createTexture();
       if(!texture)return null;
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,withMips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
-      if(withMips)gl.generateMipmap(gl.TEXTURE_2D);
-      return texture;
+      try{
+        gl.bindTexture(gl.TEXTURE_2D,texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        verifyGlTransfer('環境反射テクスチャGPU転送');
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,withMips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
+        if(withMips){
+          gl.generateMipmap(gl.TEXTURE_2D);
+          verifyGlTransfer('環境反射テクスチャMipmap生成');
+        }
+        return texture;
+      }catch(error){
+        try{gl.deleteTexture(texture);}catch{}
+        throw error;
+      }
     };
     try{
-      const sharp=upload(source,true),softTexture=upload(soft,true);
+      sharp=upload(source,true);
+      softTexture=upload(soft,true);
       if(!sharp||!softTexture)throw new Error('environment texture allocation failed');
       return {sharp,soft:softTexture};
     }catch(error){
+      for(const texture of [sharp,softTexture])if(texture)try{gl.deleteTexture(texture);}catch{}
       console.warn('Racing environment reflections unavailable:',error);
       return null;
     }
@@ -768,6 +780,7 @@
       }
       if(!gpuTimerPool.length)gpuTimerExtension=null;
     }catch(error){
+      for(const slot of gpuTimerPool)if(slot?.query)try{gpuTimerExtension.deleteQueryEXT(slot.query);}catch{}
       gpuTimerPool=[];gpuTimerExtension=null;
       console.info('GPU timer queries unavailable:',error);
     }
@@ -1006,10 +1019,21 @@
     contextLossActive=false;rendererRecoveryFailed=false;
   }
   function resetFailedRendererInit(){
-    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleInstancing=null;vehicleInstanceBuffer=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
+    // An init can fail halfway through shader/buffer creation while the context
+    // itself is still valid. Release that partial generation before retrying.
+    rendererResourceGeneration++;
+    releaseLiveRendererGpuResources();
+    rendererReady=false;
+    loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
+    vehicleInstancing=null;vehicleInstanceBuffer=null;sceneryPostBuffer=null;
+    vehicleLiveryMeshes.clear();liveryBuildTarget=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
+    skyBuffer=null;liveryBuffer=null;particleBuffer=null;skidMarkBuffer=null;
+    courseBuffer=null;vertexCount=0;vehicleShadowBuffer=null;
+    showroomGround=null;showroomPlatform=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
-    gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
+    gpuTimerExtension=null;gpuTimerPool=[];gpuTimerActive=null;
+    resizeCanvas=null;gl=null;
   }
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
@@ -4577,6 +4601,25 @@
     await restoreVehicleModels();
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     const requiredMakers=['honda','toyota','nissan'];
+    // IndexedDB restoration may have started during a context-loss event. Always
+    // reconcile CPU-side model records with the currently active GPU context.
+    for(const maker of requiredMakers){
+      if(importedVehicleMeshes.has(maker))continue;
+      let model=importedVehicleModels.get(maker);
+      if(!model)model=makeGeneratedVehicleRecord(maker);
+      importedVehicleModels.set(maker,model);
+      if(model.procedural){
+        importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+      }else{
+        try{uploadImportedVehicleMesh(model);}
+        catch(error){
+          console.warn('Saved '+maker+' GLB could not be uploaded after renderer restore; using built-in body:',error);
+          model=makeGeneratedVehicleRecord(maker);
+          importedVehicleModels.set(maker,model);
+          importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+        }
+      }
+    }
     const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
     if(missing.length)throw new Error('ゲーム内蔵の標準3D車体を登録できませんでした：'+missing.join('・'));
     for(let i=0;i<cars.length;i++){

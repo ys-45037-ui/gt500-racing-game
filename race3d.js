@@ -18,6 +18,8 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
+  let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false;
+  const rendererContextEventCanvases=new WeakSet();
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
@@ -775,6 +777,32 @@
     }
     gpuTimerActive=null;
   }
+  function dispatchRendererEvent(name,detail={}){
+    try{window.dispatchEvent(new CustomEvent(name,{detail}));}catch{}
+  }
+  function bindRendererContextEvents(target){
+    if(!target||rendererContextEventCanvases.has(target))return;
+    rendererContextEventCanvases.add(target);
+    target.addEventListener('webglcontextlost',event=>{
+      event.preventDefault();
+      contextLossActive=true;rendererReady=false;rendererRecoveryFailed=false;
+      contextRecoveryRestartShowroom=!!showroomActive;
+      if(showroomRaf)cancelAnimationFrame(showroomRaf);
+      showroomRaf=0;showroomActive=false;
+      invalidateLostContextResources();
+      dispatchRendererEvent('gt500-renderer-context-lost');
+    },false);
+    target.addEventListener('webglcontextrestored',()=>{
+      contextLossActive=false;
+      dispatchRendererEvent('gt500-renderer-context-restoring');
+      recoverRenderer().then(()=>{
+        dispatchRendererEvent('gt500-renderer-context-recovered');
+      }).catch(error=>{
+        rendererRecoveryFailed=true;
+        dispatchRendererEvent('gt500-renderer-context-recovery-failed',{message:error?.message||String(error)});
+      });
+    },false);
+  }
   function init() {
     rendererReady=false;
     // A previous init may have failed after the WebGL context was created but
@@ -783,6 +811,7 @@
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
     canvas = document.getElementById('race-canvas');
     if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
+    bindRendererContextEvents(canvas);
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
     uintElementIndices=gl.getExtension('OES_element_index_uint');
@@ -871,7 +900,9 @@
     gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
     restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
-    courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    courseBuffer = gl.createBuffer();
+    if(!courseBuffer)throw new Error('コース描画用GPUバッファを確保できません。');
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
@@ -912,6 +943,7 @@
       throw new Error('3D描画シェーダーの初期化が完了していません。');
     }
     rendererReady=true;
+    contextLossActive=false;rendererRecoveryFailed=false;
   }
   function resetFailedRendererInit(){
     rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleInstancing=null;vehicleInstanceBuffer=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
@@ -4699,7 +4731,11 @@
     currentCourse=nextCourse;
   }
   function invalidateLostContextResources(){
+    rendererReady=false;
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
+    if(currentCourse)for(const key of COURSE_GPU_FIELDS)currentCourse[key]=null;
+    importedVehicleMeshes.clear();
+    liveryTextures.clear();
     carBuffers.clear();vehicleLiveryMeshes.clear();liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
@@ -5150,6 +5186,34 @@
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
+  }
+  async function recoverRenderer(){
+    if(rendererRecoveryPromise)return rendererRecoveryPromise;
+    if(gl?.isContextLost?.()||contextLossActive)throw new Error('GPUのWebGL復帰を待っています。');
+    rendererRecoveryFailed=false;
+    rendererRecoveryPromise=(async()=>{
+      const preservedCourse=currentCourse;
+      const restartShowroom=contextRecoveryRestartShowroom||showroomActive;
+      invalidateLostContextResources();
+      importedVehicleMeshes.clear();
+      resetFailedRendererInit();
+      init();
+      await restoreVehicleModels();
+      await prepareCars(window.GT500Cars||[],null);
+      if(preservedCourse){
+        currentCourse=preservedCourse;
+        await uploadCourse(message=>dispatchRendererEvent('gt500-renderer-recovery-progress',{message}));
+      }
+      contextRecoveryRestartShowroom=false;
+      if(restartShowroom)startShowroom(window.GT500Cars?.[0]);
+      if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('3D描画エンジンを再初期化できませんでした。');
+      rendererRecoveryFailed=false;
+      return true;
+    })().catch(error=>{
+      rendererRecoveryFailed=true;
+      throw error;
+    }).finally(()=>{rendererRecoveryPromise=null;});
+    return rendererRecoveryPromise;
   }
   function sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode){
     const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
@@ -5952,8 +6016,8 @@
   }
   function render(game, peers, cameraMode) {
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
-    if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
-      ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return;
+    if(!rendererReady||!gl||gl.isContextLost?.()||contextLossActive||!program||!frameUniforms
+      ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
     const frameCpuStart=performance.now();
     rendererVisibleCars=0;rendererSceneryDrawCalls=0;
     beginGpuFrameTimer();
@@ -6325,6 +6389,7 @@
     drawOnlineNameTags(onlineNameTags,projection,view);
     endGpuFrameTimer();
     rendererCpuMs=performance.now()-frameCpuStart;
+    return true;
   }
   function getPerformanceStats(){
     return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
@@ -6440,5 +6505,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

@@ -397,8 +397,8 @@ async function startRace(fromOnline){
     $('race-canvas')?.classList.remove('hidden');
     window.GT500Race3D?.startShowroom(selectedCar);
     const reason=e?.message||String(e);
-    $('launch-note').textContent=reason.includes('標準車体GLB')||reason.includes('本物の3D標準車体')
-      ?'レース開始にはCivic・Supra・Zの3つのGLB車体登録が必要です。上部の「2025 GT500 標準車体モデル」から登録してください。原因：'+reason
+    $('launch-note').textContent=reason.includes('標準3D車体')
+      ?'ゲーム内蔵の標準3D車体を準備できませんでした。ページを再読み込みして再試行してください。原因：'+reason
       :'3Dレースの準備に失敗しました。画質を下げずに再試行できます。原因：'+reason;
     $('race-note').textContent='3Dコースの読み込みに失敗しました：'+reason;
   }finally{startingRace=false;}
@@ -1490,8 +1490,8 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
     const models=window.GT500Race3D.getVehicleModelStatus();
     const ready=models.filter(model=>model.uploaded);
     status.textContent=ready.length===3
-      ?'3台の標準車体をゲーム内蔵データから自動登録しました。初回セットアップ完了。'
-      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'↓ ')+labels[model.maker]).join('　')+' — 標準車体データを自動準備しています。';
+      ?'3車種の標準3D車体を登録済みです。個別のGLB登録は不要です。'
+      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')+' — ゲーム内蔵の標準3D車体を準備しています。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{

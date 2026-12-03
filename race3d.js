@@ -6514,6 +6514,7 @@
     return true;
   }
   function render(game,peers,cameraMode){
+    const wrapperStart=performance.now();
     try{
       const rendered=renderFrameInternal(game,peers,cameraMode);
       if(rendered)rendererLastError='';
@@ -6524,6 +6525,7 @@
       console.warn('GT500 3D frame was isolated; renderer recovery can retry safely:',error);
       return false;
     }finally{
+      rendererCpuMs=performance.now()-wrapperStart;
       // A draw exception must not leave EXT_disjoint_timer_query active.
       if(gpuTimerActive)endGpuFrameTimer();
     }

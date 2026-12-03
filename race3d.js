@@ -4822,16 +4822,19 @@
     }
   }
   function disposeCourseGpuResources(course){
-    if(!course||!gl)return;
+    if(!course)return;
+    const buffers=new Set();
+    const add=value=>{if(value)buffers.add(value);};
     for(const key of COURSE_GPU_FIELDS){
       const resource=course[key];
       if(resource){
-        for(const buffer of new Set([resource.buffer,resource.lodBuffer,resource.instanceBuffer,resource.postFallback?.buffer])){
-          if(buffer)try{gl.deleteBuffer(buffer);}catch{}
-        }
+        add(resource.buffer);add(resource.indexBuffer);add(resource.lodBuffer);
+        add(resource.instanceBuffer);add(resource.postFallback?.buffer);
+        if(Array.isArray(resource.buffers))for(const item of resource.buffers)add(item?.buffer||item);
       }
       course[key]=null;
     }
+    if(gl&&!gl.isContextLost?.())for(const buffer of buffers)try{gl.deleteBuffer(buffer);}catch{}
   }
   function switchActiveCourse(nextCourse){
     if(currentCourse&&currentCourse!==nextCourse){
@@ -5136,10 +5139,17 @@
       assertCurrent();
       cache.set(id,c);
     }catch(error){
-      if(!isCurrent())throw error;
+      // A cancelled upload may already have allocated scenery/road buffers.
+      // Dispose only this course object; never touch a newer course's shared
+      // courseBuffer if another load has taken ownership in the meantime.
+      const ownsActiveCourse=currentCourse===c;
       disposeCourseGpuResources(c);
-      if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
-      currentCourse=null;
+      if(ownsActiveCourse){
+        if(courseBuffer&&gl&&!gl.isContextLost?.())try{gl.deleteBuffer(courseBuffer);}catch{}
+        courseBuffer=gl&&!gl.isContextLost?.()?gl.createBuffer():null;
+        currentCourse=null;vertexCount=0;
+      }
+      if(!isCurrent())throw error;
       throw new Error(`3DコースのCPUデータ受け渡し／GPU転送に失敗しました: ${error?.message||error}`);
     }
     return c;

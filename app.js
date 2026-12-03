@@ -491,6 +491,9 @@ async function startRace(fromOnline){
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
   }catch(e){
+    // Timed-out startup work must not keep uploading an abandoned course in
+    // the background or collide with the next launch attempt.
+    window.GT500Race3D?.cancelCourseLoad?.();
     clearInterval(countdownTimer);countdownTimer=0;
     setRaceLoading(false);$('countdown')?.classList.add('hidden');
     console.error('3D course load failed; no lower-detail fallback will be used',e);

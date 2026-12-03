@@ -335,6 +335,10 @@ function setRaceLoading(active,message=''){
   if(!panel)return;
   panel.classList.toggle('hidden',!active);
   if(message){const label=$('race-loading-text');if(label)label.textContent=message;}
+  if(active){
+    $('retry-renderer')?.classList.add('hidden');
+    $('race-render-spinner')?.classList.remove('hidden');
+  }
 }
 function waitForStartup(promise,timeoutMs,label){
   return new Promise((resolve,reject)=>{
@@ -1378,11 +1382,66 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
 }
 let lastRaceHudUpdate=0;
 let lastRenderStatsUpdate=0;
+let raceRendererRecoveryPending=false;
+function showRendererRecoveryFailure(message){
+  setRaceLoading(true,'3D画面を復旧できませんでした。レース状態は保持されています。');
+  $('race-render-spinner')?.classList.add('hidden');
+  $('retry-renderer')?.classList.remove('hidden');
+  const diagnostics=$('render-diagnostics');
+  if(diagnostics)diagnostics.textContent='描画復旧エラー：'+String(message||'原因不明').slice(0,180);
+}
+function requestRaceRendererRecovery(force=false){
+  const engine=window.GT500Race3D;
+  if(!game||raceRendererRecoveryPending||engine?.contextLost)return;
+  if(engine?.recoveryFailed&&!force)return;
+  if(typeof engine?.recoverRenderer!=='function'){
+    showRendererRecoveryFailure('復旧機能が読み込まれていません。ページを再読み込みしてください。');
+    return;
+  }
+  raceRendererRecoveryPending=true;
+  setRaceLoading(true,'3D描画を再構築しています。レースデータは保持しています…');
+  Promise.resolve().then(()=>engine.recoverRenderer()).then(()=>{
+    raceRendererRecoveryPending=false;
+    if(game){game.last=performance.now();game.physicsAccumulator=0;}
+    setRaceLoading(false);
+    $('race-note').textContent='3D画面を復旧しました。レースを続行できます。';
+  }).catch(error=>{
+    raceRendererRecoveryPending=false;
+    showRendererRecoveryFailure(error?.message||String(error));
+  });
+}
+window.addEventListener('gt500-renderer-context-lost',()=>{
+  if(!game)return;
+  raceRendererRecoveryPending=true;
+  setRaceLoading(true,'GPUの描画機能が一時停止しました。ブラウザの復旧を待っています…');
+  $('race-note').textContent='3D画面を復旧中です。レースデータとサウンドは保持しています。';
+});
+window.addEventListener('gt500-renderer-context-restoring',()=>{
+  if(!game)return;
+  raceRendererRecoveryPending=true;
+  setRaceLoading(true,'GPUを再初期化し、車両とコースを再転送しています…');
+});
+window.addEventListener('gt500-renderer-recovery-progress',event=>{
+  if(game&&event.detail?.message)setRaceLoading(true,'画面復旧中：'+event.detail.message);
+});
+window.addEventListener('gt500-renderer-context-recovered',()=>{
+  raceRendererRecoveryPending=false;
+  setRaceLoading(false);
+  if(game){game.last=performance.now();game.physicsAccumulator=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
+});
+window.addEventListener('gt500-renderer-context-recovery-failed',event=>{
+  raceRendererRecoveryPending=false;
+  if(game)showRendererRecoveryFailure(event.detail?.message||'WebGL復旧に失敗しました。');
+});
+$('retry-renderer')?.addEventListener('click',()=>requestRaceRendererRecovery(true));
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
   const viewMode=$('camera-mode').value;
   $('race-canvas')?.closest('.game-frame')?.classList.toggle('driver-view-active',viewMode==='driver');
-  window.GT500Race3D.render(game,peerStates,viewMode);
+  let rendered=false;
+  try{rendered=window.GT500Race3D.render(game,peerStates,viewMode)!==false;}
+  catch(error){console.warn('3D renderer failed; attempting in-place recovery:',error);}
+  if(!rendered)requestRaceRendererRecovery();
   const p=game.player;
   drawCockpitOverlay(false,p);
   const hudNow=performance.now();

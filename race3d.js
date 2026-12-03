@@ -963,6 +963,9 @@
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
+      // ResizeObserver can fire while Chrome is handling a context-loss event.
+      // Avoid issuing WebGL calls until the restored context has been initialized.
+      if(!gl||gl.isContextLost?.())return;
       const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
       const deviceScale = Math.min(window.devicePixelRatio || 1, 2);
       const qualityScale = QUALITY_RENDER_SCALE[graphicsQuality] || QUALITY_RENDER_SCALE.high;

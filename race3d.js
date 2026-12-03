@@ -9,8 +9,8 @@
   // Limit fill-rate on integrated GPUs without removing scene geometry or vehicle skins.
   const MAX_RENDER_PIXELS = 1572864;
   // Imported GLB silhouettes and liveries remain visible at every distance; only micro-detail changes.
-  const VEHICLE_DETAIL_RADIUS = { low: 42, medium: 60, high: 82, ultra: 108 };
-  const TEXTURE_ANISOTROPY = { low: 2, medium: 4, high: 8, ultra: 12 };
+  const VEHICLE_DETAIL_RADIUS = { low: 48, medium: 66, high: 90, ultra: 120 };
+  const TEXTURE_ANISOTROPY = { low: 2, medium: 6, high: 12, ultra: 16 };
   const SMOKE_PARTICLE_LIMIT = { low: 52, medium: 82, high: 128, ultra: 150 };
   const SKID_MARK_LIMIT = { low: 320, medium: 500, high: 720, ultra: 900 };
   let graphicsQuality = 'high';
@@ -25,6 +25,8 @@
   const LIVERY_SIDE_UPLOAD=new Float32Array((LIVERY_SIDE_ROWS-1)*(LIVERY_SIDE_COLS-1)*6*5);
   const liveryTextures=new Map();
   const liveryConfigCache=new Map();
+  // Curved team-wrap geometry is uploaded once per car mesh, then reused every frame.
+  const vehicleLiveryMeshes=new Map();
   let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
@@ -112,8 +114,8 @@
           float fastFine=noise21(vWorldPosition.xz*5.2)-.5;
           float fastBroad=noise21(vWorldPosition.xz*.19)-.5;
           float rubberLine=noise21(vec2(vWorldPosition.x*.10+vWorldPosition.z*.018,vWorldPosition.z*.42));
-          fastAlbedo*=1.0+(fastFine*.055+fastBroad*.065)*fastAsphaltMask;
-          fastAlbedo*=1.0-(1.0-smoothstep(.18,.72,rubberLine))*.035*fastAsphaltMask;
+          fastAlbedo*=1.0+(fastFine*.065+fastBroad*.075)*fastAsphaltMask;
+          fastAlbedo*=1.0-(1.0-smoothstep(.18,.72,rubberLine))*.042*fastAsphaltMask;
         }
         // Procedural ground detail: fine grass variation, sparse soil and gravel
         // mottling are generated in world space, so they remain stable while driving.
@@ -123,7 +125,7 @@
           float grassFine=noise21(vWorldPosition.xz*1.65)-.5;
           float grassPatch=noise21(vWorldPosition.xz*.105)-.5;
           float grassTuft=noise21(vWorldPosition.xz*4.8)-.5;
-          fastAlbedo*=1.0+(grassFine*.105+grassPatch*.16+grassTuft*.035)*greenMask;
+          fastAlbedo*=1.0+(grassFine*.11+grassPatch*.17+grassTuft*.04)*greenMask;
         }
         float neutralGround=1.0-smoothstep(.045,.15,length(vColor.rgb-vec3(dot(vColor.rgb,vec3(.333)))));
         float gravelMask=neutralGround*(1.0-fastAsphaltMask)
@@ -132,7 +134,7 @@
         if(gravelMask>.01){
           float gravelFine=noise21(vWorldPosition.xz*3.7)-.5;
           float gravelCoarse=noise21(vWorldPosition.xz*.72)-.5;
-          fastAlbedo*=1.0+(gravelFine*.13+gravelCoarse*.10)*gravelMask;
+          fastAlbedo*=1.0+(gravelFine*.145+gravelCoarse*.11)*gravelMask;
         }
         // A slightly lower sky fill and broader direct-light response create more readable
         // sun-facing and shaded surfaces without adding a shadow-map render pass.
@@ -293,18 +295,18 @@
         fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
         broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
       }
-      albedo*=1.0+(fineGrain*0.065+broadGrain*0.085)*asphaltMask;
+      albedo*=1.0+(fineGrain*0.072+broadGrain*0.095)*asphaltMask;
       // Reuse the same stable grain field to suggest subtle rubbered-in racing lines
       // without adding another texture fetch or fragment-noise octave.
       float rubberWear=smoothstep(0.06,0.24,broadGrain+fineGrain*0.22);
-      albedo*=1.0-rubberWear*0.052*asphaltMask;
+      albedo*=1.0-rubberWear*0.058*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,paintColor.g);
       float turfGrain=0.0;
       if(foliageMask>0.001)turfGrain=noise21(vWorldPosition.xz*1.25)-0.5;
       // One stable noise octave retains natural variation with less fragment work.
-      albedo*=1.0+turfGrain*0.28*foliageMask;
+      albedo*=1.0+turfGrain*0.30*foliageMask;
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
       // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
       float glassLike=(1.0-smoothstep(0.02,0.18,chroma))
@@ -822,7 +824,7 @@
     rendererReady=true;
   }
   function resetFailedRendererInit(){
-    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
+    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
     gl=null;resizeCanvas=null;
@@ -3171,7 +3173,8 @@
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,transform);
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    if(highDetail)drawCarLiveryDecals(car,position,yaw);
+    // Team logos and wraps remain visible at every distance; cached geometry is one draw call.
+    drawCarLiveryDecals(car,position,yaw);
     if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -4256,7 +4259,12 @@
       if(!body)throw new Error('No.'+(car?.no||'?')+' の標準3D車体データが見つかりません。');
       // Build every native fallback body before the grid is shown so the first race
       // frames do not need to generate 15 individual meshes at once.
-      if(body.procedural)getCarBuffer(car);
+      if(body.procedural){
+        const generated=getCarBuffer(car);
+        // Prepare the curved sponsor wrap once before the race starts; the race loop
+        // then issues one static decal draw per car instead of rebuilding UV geometry.
+        cacheVehicleLiveryGeometry(car,generated);
+      }
       getWheelBuffer(car);
     }
     if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
@@ -4430,7 +4438,7 @@
   }
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
-    carBuffers.clear();cockpitBuffers.clear();steeringWheelBuffers.clear();
+    carBuffers.clear();vehicleLiveryMeshes.clear();liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
@@ -4446,6 +4454,8 @@
       for(const resource of map.values())deleteBuffer(resource?.buffer);
       map.clear();
     }
+    for(const resource of vehicleLiveryMeshes.values())if(resource?.owned)deleteBuffer(resource.buffer);
+    vehicleLiveryMeshes.clear();
     deleteBuffer(vehicleShadowBuffer);vehicleShadowBuffer=null;
     deleteBuffer(showroomGround?.buffer);showroomGround=null;
     deleteBuffer(showroomPlatform?.buffer);showroomPlatform=null;
@@ -5049,7 +5059,13 @@
     }
     return state.texture;
   }
+  let liveryBuildTarget=null;
   function uploadLiveryVertices(vertices,count){
+    const usedCount=count*5;
+    if(liveryBuildTarget){
+      liveryBuildTarget.push(new Float32Array(vertices.subarray(0,usedCount)));
+      return true;
+    }
     if(!gl||!liveryBuffer||!liveryLoc||liveryLoc.position===undefined||liveryLoc.uv===undefined)return false;
     gl.bindBuffer(gl.ARRAY_BUFFER,liveryBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STREAM_DRAW);
@@ -5058,6 +5074,7 @@
     gl.enableVertexAttribArray(liveryLoc.uv);
     gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
     gl.drawArrays(gl.TRIANGLES,0,count);
+    return true;
   }
   function drawLiveryPanel(corners,uvRect){
     const [u0,v0,u1,v1]=uvRect,[a,b,c,d]=corners,v=LIVERY_PANEL_UPLOAD;
@@ -5079,34 +5096,20 @@
     }
     uploadLiveryVertices(v,at/5);
   }
-  function drawCarLiveryDecals(car,position,yaw){
-    const texture=ensureLiveryTexture(car);
-    const uniforms=liveryLoc,projectionUniform=uniforms?.projection;
-    if(!texture||!liveryProgram||!liveryBuffer||!uniforms||projectionUniform===undefined
-      ||uniforms.position===undefined||uniforms.uv===undefined)return;
-    gl.useProgram(liveryProgram);
-    gl.uniformMatrix4fv(projectionUniform,false,activeProjection);
-    gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
-    gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(position,yaw));
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,texture);
-    gl.uniform1i(liveryLoc.texture,0);
-    gl.disable(gl.BLEND);
-    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
-    gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
-    const mesh=getCarBuffer(car);
-    const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
-      model=String(car?.model||'').toLowerCase();
-    const isNissanAtlas=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
-    const isHondaAtlas=HONDA_CIVIC_LIVERY_NUMBERS.has(no)&&(maker==='honda'||model.includes('civic'));
-    if(mesh.atlasBuffer){
-      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.atlasBuffer);
-      gl.enableVertexAttribArray(liveryLoc.position);
-      gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
-      gl.enableVertexAttribArray(liveryLoc.uv);
-      gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
-      gl.drawArrays(gl.TRIANGLES,0,mesh.atlasCount);
+  function cacheVehicleLiveryGeometry(car,mesh=getCarBuffer(car)){
+    if(!mesh||vehicleLiveryMeshes.has(mesh))return vehicleLiveryMeshes.get(mesh)||null;
+    let cached=null;
+    if(mesh.atlasBuffer&&mesh.atlasCount){
+      cached={buffer:mesh.atlasBuffer,count:mesh.atlasCount};
     }else if(mesh.sideLivery){
+      const no=String(car?.no||''),maker=String(car?.manufacturer||'').toLowerCase(),
+        model=String(car?.model||'').toLowerCase();
+      const isNissanAtlas=NISSAN_Z_LIVERY_NUMBERS.has(no)&&(maker==='nissan'||model.includes('z nismo'));
+      const isHondaAtlas=HONDA_CIVIC_LIVERY_NUMBERS.has(no)&&(maker==='honda'||model.includes('civic'));
+      const segments=[];
+      liveryBuildTarget=segments;
+      try{
+    if(mesh.sideLivery){
       if(isNissanAtlas){
         const teamX=(no==='12'||no==='24')?600:0;
         const teamY=(no==='23'||no==='24')?448:0;
@@ -5193,6 +5196,49 @@
         }
       }
     }
+
+      }finally{
+        liveryBuildTarget=null;
+      }
+      const totalFloats=segments.reduce((sum,part)=>sum+part.length,0);
+      if(totalFloats>=15){
+        const vertices=new Float32Array(totalFloats);
+        let offset=0;
+        for(const part of segments){vertices.set(part,offset);offset+=part.length;}
+        const buffer=gl.createBuffer();
+        if(buffer){
+          gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+          gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+          cached={buffer,count:totalFloats/5,owned:true};
+        }
+      }
+    }
+    vehicleLiveryMeshes.set(mesh,cached);
+    return cached;
+  }
+  function drawCarLiveryDecals(car,position,yaw){
+    const texture=ensureLiveryTexture(car);
+    const uniforms=liveryLoc,projectionUniform=uniforms?.projection;
+    if(!texture||!liveryProgram||!liveryBuffer||!uniforms||projectionUniform===undefined
+      ||uniforms.position===undefined||uniforms.uv===undefined)return;
+    const mesh=getCarBuffer(car),cached=cacheVehicleLiveryGeometry(car,mesh);
+    if(!cached?.buffer||!cached.count)return;
+    gl.useProgram(liveryProgram);
+    gl.uniformMatrix4fv(projectionUniform,false,activeProjection);
+    gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
+    gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(position,yaw));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.uniform1i(liveryLoc.texture,0);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
+    gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
+    gl.bindBuffer(gl.ARRAY_BUFFER,cached.buffer);
+    gl.enableVertexAttribArray(liveryLoc.position);
+    gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
+    gl.enableVertexAttribArray(liveryLoc.uv);
+    gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
+    gl.drawArrays(gl.TRIANGLES,0,cached.count);
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }
@@ -5727,7 +5773,18 @@
     wheelFrameTime=frameNow;
     // Keep sponsor, glass, rotor and spoke detail close to the camera; lower-resolution
     // frames automatically use a tighter detail radius to protect Chromebook frame pacing.
-    const detailRadius=(VEHICLE_DETAIL_RADIUS[graphicsQuality]||98)*Math.max(.78,Math.sqrt(adaptiveRenderScale));
+    // In a full GT500 field, move only the expensive micro-detail threshold closer
+    // to the camera. Full body silhouettes and team liveries remain on every visible car.
+    let activeAICars=0;
+    for(const car of game.ai||[])if(!car.finish||!car.hidden)activeAICars++;
+    let activePeers=0;
+    if(peers&&typeof peers.values==='function')for(const peer of peers.values()){
+      if(frameNow-(peer.received||0)<=4500&&Number.isFinite(peer.progress))activePeers++;
+    }
+    const fieldSize=1+activeAICars+activePeers;
+    const crowdDetailScale=fieldSize>=13?.70:fieldSize>=10?.80:fieldSize>=7?.90:1;
+    const detailRadius=(VEHICLE_DETAIL_RADIUS[graphicsQuality]||98)
+      *Math.max(.78,Math.sqrt(adaptiveRenderScale))*crowdDetailScale;
     const detailRadiusSq=detailRadius*detailRadius;
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;

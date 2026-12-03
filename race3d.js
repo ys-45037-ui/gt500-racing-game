@@ -5434,7 +5434,15 @@
     })().catch(error=>{
       rendererRecoveryFailed=true;
       throw error;
-    }).finally(()=>{rendererRecoveryPromise=null;});
+    }).finally(()=>{
+      rendererRecoveryPromise=null;
+      // startShowroom requests made while recovery was active are queued here,
+      // after the shared recovery promise has released its lock.
+      if(contextRecoveryRestartShowroom&&rendererReady&&gl&&!gl.isContextLost?.()){
+        contextRecoveryRestartShowroom=false;
+        startShowroom(showroomCar||window.GT500Cars?.[0]);
+      }
+    });
     return rendererRecoveryPromise;
   }
   function sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin=0){

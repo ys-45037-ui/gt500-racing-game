@@ -5334,25 +5334,48 @@
     }
     drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
   }
+  function getCourseSegmentGeometry(){
+    const course=currentCourse,path=course.path;
+    let geometry=course.segmentGeometry;
+    if(geometry?.path===path)return geometry;
+    const n=path.length,dx=new Float64Array(n),dz=new Float64Array(n);
+    const lengthSq=new Float64Array(n),inverseLength=new Float64Array(n);
+    const tangentX=new Float64Array(n),tangentZ=new Float64Array(n),yaw=new Float64Array(n);
+    const bankA=new Float64Array(n),bankDelta=new Float64Array(n),cross=course.roadCross;
+    for(let i=0;i<n;i++){
+      const a=path[i],b=path[(i+1)%n],x=b[0]-a[0],z=b[2]-a[2];
+      const len2=x*x+z*z||1,len=Math.sqrt(len2),inv=1/len;
+      dx[i]=x;dz[i]=z;lengthSq[i]=len2;inverseLength[i]=inv;
+      tangentX[i]=x*inv;tangentZ[i]=z*inv;yaw[i]=Math.atan2(x,z);
+      const start=Number(cross?.[i])||0,end=Number(cross?.[(i+1)%n])||0;
+      bankA[i]=start;bankDelta[i]=end-start;
+    }
+    geometry={path,dx,dz,lengthSq,inverseLength,tangentX,tangentZ,yaw,bankA,bankDelta};
+    course.segmentGeometry=geometry;
+    return geometry;
+  }
   function sampleAtInto(progress,out){
-    const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n,i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const course=currentCourse,pts=course.path,n=pts.length;
+    const p=((progress%1)+1)%1*n,i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
+    const geometry=getCourseSegmentGeometry();
     const pos=out.pos||(out.pos=[0,0,0]),tangent=out.tangent||(out.tangent=[0,0]);
-    pos[0]=a[0]+(b[0]-a[0])*t;pos[1]=a[1]+(b[1]-a[1])*t;pos[2]=a[2]+(b[2]-a[2])*t;
-    const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
-    tangent[0]=dx/d;tangent[1]=dz/d;
-    const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
-    out.yaw=Math.atan2(dx,dz);out.bank=bankA+(bankB-bankA)*t;
+    pos[0]=a[0]+geometry.dx[i]*t;pos[1]=a[1]+(b[1]-a[1])*t;pos[2]=a[2]+geometry.dz[i]*t;
+    tangent[0]=geometry.tangentX[i];tangent[1]=geometry.tangentZ[i];
+    out.yaw=geometry.yaw[i];out.bank=geometry.bankA[i]+geometry.bankDelta[i]*t;
     return out;
   }
   function sampleAt(progress){return sampleAtInto(progress,{pos:[0,0,0],tangent:[0,0]});}
   function sampleYawAt(progress){
-    const pts=currentCourse.path,n=pts.length;
-    const p=((progress%1)+1)%1*n,i=Math.floor(p),a=pts[i],b=pts[(i+1)%n];
-    return Math.atan2(b[0]-a[0],b[2]-a[2]);
+    const n=currentCourse.path.length,p=((progress%1)+1)%1*n,i=Math.floor(p);
+    return getCourseSegmentGeometry().yaw[i];
   }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1]+(Number(s.bank)||0)*lane,s.pos[2]+right[1]*lane];
+  }
+  function spatialCellKey(x,z){
+    if(x>=-32768&&x<=32767&&z>=-32768&&z<=32767)return ((x&65535)<<16)|(z&65535);
+    return x+','+z;
   }
   function buildCourseSpatialIndex(path,cellSize=32){
     const cells=new Map(),n=path.length;
@@ -5361,7 +5384,7 @@
       const minX=Math.floor(Math.min(a[0],b[0])/cellSize),maxX=Math.floor(Math.max(a[0],b[0])/cellSize);
       const minZ=Math.floor(Math.min(a[2],b[2])/cellSize),maxZ=Math.floor(Math.max(a[2],b[2])/cellSize);
       for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){
-        const key=x+','+z;
+        const key=spatialCellKey(x,z);
         let bucket=cells.get(key);
         if(!bucket){bucket=[];cells.set(key,bucket);}
         bucket.push(i);
@@ -5369,8 +5392,8 @@
     }
     return {cells,cellSize,visited:new Uint32Array(n),stamp:0};
   }
-  function projectPosition(x,z,hintProgress=null,allowFullSearch=true) {
-    const pts=currentCourse.path,n=pts.length,index=currentCourse.spatialIndex;
+  function projectPosition(x,z,hintProgress=null,allowFullSearch=true,out=null) {
+    const pts=currentCourse.path,n=pts.length,index=currentCourse.spatialIndex,geometry=getCourseSegmentGeometry();
     let bestDistanceSq=Infinity,bestScore=Infinity,bestProgress=0,bestLane=0,bestY=0,bestX=0,bestZ=0;
     const hint=Number.isFinite(hintProgress)?((hintProgress%1)+1)%1:null;
     let stamp=0;
@@ -5382,8 +5405,8 @@
     const testSegment=i=>{
       if(index&&index.visited[i]===stamp)return;
       if(index)index.visited[i]=stamp;
-      const a=pts[i],b=pts[(i+1)%n],dx=b[0]-a[0],dz=b[2]-a[2];
-      const len2=dx*dx+dz*dz||1;
+      const a=pts[i],b=pts[(i+1)%n],dx=geometry.dx[i],dz=geometry.dz[i];
+      const len2=geometry.lengthSq[i];
       const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/len2));
       const px=a[0]+dx*t,pz=a[2]+dz*t,ex=x-px,ez=z-pz,distanceSq=ex*ex+ez*ez;
       const candidateProgress=(i+t)/n;
@@ -5396,12 +5419,11 @@
         score+=alongGap*alongGap*.0015;
       }
       if(score<bestScore){
-        const len=Math.sqrt(len2),rightX=dz/len,rightZ=-dx/len;
+        const rightX=dz*geometry.inverseLength[i],rightZ=-dx*geometry.inverseLength[i];
         bestScore=score;bestDistanceSq=distanceSq;
         bestProgress=candidateProgress>=1?0:candidateProgress;
         bestLane=ex*rightX+ez*rightZ;
-        const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
-        bestY=a[1]+(b[1]-a[1])*t+bestLane*(bankA+(bankB-bankA)*t);
+        bestY=a[1]+(b[1]-a[1])*t+bestLane*(geometry.bankA[i]+geometry.bankDelta[i]*t);
         bestX=px;bestZ=pz;
       }
     };
@@ -5410,7 +5432,7 @@
       // Search all track segments in the surrounding 5x5 spatial cells. The AABB index
       // includes every segment intersecting a cell, including adjacent hairpins and crossovers.
       for(let cx=cellX-2;cx<=cellX+2;cx++)for(let cz=cellZ-2;cz<=cellZ+2;cz++){
-        const bucket=index.cells.get(cx+','+cz);
+        const bucket=index.cells.get(spatialCellKey(cx,cz));
         if(bucket)for(const segment of bucket)testSegment(segment);
       }
       // Normal driving stays within this radius, so the local query is exact. Fall back
@@ -5422,7 +5444,10 @@
     }else{
       for(let i=0;i<n;i++)testSegment(i);
     }
-    return {progress:bestProgress,lane:bestLane,distance:Math.sqrt(bestDistanceSq),y:bestY,centerX:bestX,centerZ:bestZ};
+    const result=out&&typeof out==='object'?out:{};
+    result.progress=bestProgress;result.lane=bestLane;result.distance=Math.sqrt(bestDistanceSq);
+    result.y=bestY;result.centerX=bestX;result.centerZ=bestZ;
+    return result;
   }
   let vehicleShadowBuffer=null,vehicleShadowVertexCount=0;
   function getVehicleShadowBuffer(){

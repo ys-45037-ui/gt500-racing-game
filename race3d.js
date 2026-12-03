@@ -110,7 +110,11 @@
       return vec3(srgbChannelToLinear(c.r),srgbChannelToLinear(c.g),srgbChannelToLinear(c.b));
     }
     vec3 acesToneMap(vec3 x){
-      return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);
+      // Guard HDR-like PBR peaks before tone mapping. Keeping a small highlight
+      // headroom prevents reflections and bright paint from hard-clipping to white.
+      x=clamp(x*0.78,vec3(0.0),vec3(6.0));
+      vec3 mapped=(x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14);
+      return clamp(mapped,vec3(0.0),vec3(0.90));
     }
     void main(){
       // Static track geometry uses compact lighting; the imported GT500 shell keeps full PBR.
@@ -355,7 +359,9 @@
       float Gv=ndv/(ndv*(1.0-k)+k), Gl=ndl/(ndl*(1.0-k)+k);
       vec3 f0=mix(vec3(0.04),albedo,metalness);
       vec3 F=f0+(1.0-f0)*pow(1.0-vdh,5.0);
-      vec3 specular=(D*Gv*Gl*F)/max(0.001,4.0*ndv*max(ndl,0.001));
+      // The GGX peak can become extremely large at grazing angles on glossy paint.
+      // Bound it so a single reflected highlight cannot wash out the whole body.
+      vec3 specular=min((D*Gv*Gl*F)/max(0.001,4.0*ndv*max(ndl,0.001)),vec3(1.35));
       // A restrained clearcoat lobe gives painted panels the tight highlight of race-car lacquer.
       float paintMask=smoothstep(0.10,0.42,chroma)*smoothstep(0.13,0.31,luminance);
       float coatA=0.13,coatA2=coatA*coatA*coatA*coatA;
@@ -364,7 +370,7 @@
       float coatK=(0.13+1.0)*(0.13+1.0)*0.125;
       float coatGv=ndv/(ndv*(1.0-coatK)+coatK),coatGl=ndl/(ndl*(1.0-coatK)+coatK);
       float coatF=0.04+0.96*pow(1.0-vdh,5.0);
-      vec3 clearcoat=vec3(coatD*coatGv*coatGl*coatF/max(0.001,4.0*ndv*max(ndl,0.001)))*paintMask*0.38;
+      vec3 clearcoat=min(vec3(coatD*coatGv*coatGl*coatF/max(0.001,4.0*ndv*max(ndl,0.001)))*paintMask*0.38,vec3(0.42));
       vec3 diffuseColor=albedo*(1.0-metalness);
       vec3 sky=vec3(0.48,0.57,0.68), ground=vec3(0.20,0.19,0.16);
       float hemi=clamp(n.y*0.5+0.5,0.0,1.0);
@@ -388,7 +394,7 @@
       // Broad sky reflections and a restrained grazing-angle Fresnel response give the
       // painted bodywork more depth without adding another texture or render pass.
       float viewFresnel=pow(1.0-ndv,5.0);
-      vec3 environmentSpecular=environmentTint*F*(0.30+0.92*(1.0-roughness));
+      vec3 environmentSpecular=min(environmentTint*F*(0.30+0.92*(1.0-roughness)),vec3(0.48));
       vec3 edgeReflection=environmentTint*mix(vec3(0.018),albedo*0.20,metalness)
         *viewFresnel*(0.22+0.38*(1.0-roughness));
       vec3 color=ambient+direct+environmentSpecular+edgeReflection+clearcoat;
@@ -526,7 +532,9 @@
         float townMask=1.0-smoothstep(lowTown-.002,lowTown+.002,h);
         sky=mix(sky,vec3(.34,.43,.46),townMask*.75);
       }
-      gl_FragColor=vec4(clamp(sky,0.0,1.0),1.0);
+      // Keep sun and cloud highlights below display white so sky detail remains visible.
+      sky=clamp(sky*0.94,vec3(0.0),vec3(0.94));
+      gl_FragColor=vec4(sky,1.0);
     }
   `;
   const PARTICLE_VERT = `
@@ -6079,6 +6087,16 @@
     }
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     activeProjection=projection;activeView=view;
+    // Re-establish a known opaque baseline every frame. A failed/early-returning
+    // transparent pass must never leave additive blending or a partial color mask
+    // active for the next full-scene render.
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.colorMask(true,true,true,true);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // A missing sky attribute object must never abort the vehicle/circuit frame.
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);

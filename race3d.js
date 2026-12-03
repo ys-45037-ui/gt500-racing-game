@@ -2901,25 +2901,45 @@
     const readAccessor=(index,expectedType)=>{
       const accessor=json.accessors?.[index],bufferView=json.bufferViews?.[accessor?.bufferView];
       if(!accessor||!bufferView||accessor.type!==expectedType||bufferView.buffer!==0)throw new Error('GLBアクセサー構造に対応していません');
-      const componentBytes=accessor.componentType===5126?4:accessor.componentType===5125?4:accessor.componentType===5123?2:accessor.componentType===5121?1:0;
+      const componentBytes=accessor.componentType===5126||accessor.componentType===5125?4
+        :accessor.componentType===5123||accessor.componentType===5122?2
+        :accessor.componentType===5121||accessor.componentType===5120?1:0;
       if(!componentBytes)throw new Error('GLBの頂点形式に対応していません');
       const components=expectedType==='SCALAR'?1:expectedType==='VEC3'?3:0;
       if(!components)throw new Error('GLBの頂点属性形式に対応していません');
       const stride=bufferView.byteStride||componentBytes*components;
       const base=(bufferView.byteOffset||0)+(accessor.byteOffset||0);
-      const values=new (accessor.componentType===5126?Float32Array:accessor.componentType===5125?Uint32Array:accessor.componentType===5123?Uint16Array:Uint8Array)(accessor.count*components);
+      const typeMap={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5122:Int16Array,5121:Uint8Array,5120:Int8Array};
+      const values=new (accessor.normalized?Float32Array:typeMap[accessor.componentType])(accessor.count*components);
       const dataView=new DataView(binBytes.buffer,binBytes.byteOffset,binBytes.byteLength);
       for(let i=0;i<accessor.count;i++)for(let c=0;c<components;c++){
         const offset=base+i*stride+c*componentBytes;
         if(offset<0||offset+componentBytes>binBytes.byteLength)throw new Error('GLB頂点データがファイル範囲外です');
         const at=offset;
-        values[i*components+c]=accessor.componentType===5126?dataView.getFloat32(at,true)
-          :accessor.componentType===5125?dataView.getUint32(at,true)
-          :accessor.componentType===5123?dataView.getUint16(at,true):dataView.getUint8(at);
+        const component=accessor.componentType;
+        let value=component===5126?dataView.getFloat32(at,true)
+          :component===5125?dataView.getUint32(at,true)
+          :component===5123?dataView.getUint16(at,true)
+          :component===5122?dataView.getInt16(at,true)
+          :component===5121?dataView.getUint8(at):dataView.getInt8(at);
+        if(accessor.normalized){
+          if(component===5120)value=Math.max(-1,value/127);
+          else if(component===5121)value/=255;
+          else if(component===5122)value=Math.max(-1,value/32767);
+          else if(component===5123)value/=65535;
+        }
+        values[i*components+c]=value;
       }
       return values;
     };
+    const positionAccessor=json.accessors?.[primitive.attributes.POSITION];
     const positions=readAccessor(primitive.attributes.POSITION,'VEC3');
+    // Bundled positions are normalized 16-bit values; restore their source range
+    // before applying the same scaling used by the original user-imported GLBs.
+    const decodeMin=positionAccessor?.extras?.decodeMin,decodeMax=positionAccessor?.extras?.decodeMax;
+    if(Array.isArray(decodeMin)&&Array.isArray(decodeMax)&&decodeMin.length===3&&decodeMax.length===3){
+      for(let i=0;i<positions.length;i++)positions[i]=decodeMin[i%3]+positions[i]*(decodeMax[i%3]-decodeMin[i%3]);
+    }
     const normals=readAccessor(primitive.attributes.NORMAL,'VEC3');
     const rawIndices=readAccessor(primitive.indices,'SCALAR');
     if(positions.length!==normals.length||positions.length%3||rawIndices.length%3)throw new Error('GLB頂点数または三角形数が一致しません');
@@ -2974,23 +2994,62 @@
     if(file.size>50000000)throw new Error('GLBは50MB以下のファイルを選択してください');
     const bytes=await file.arrayBuffer();
     const model=parseGlbVehicle(bytes,key,file.name||key+'.glb');
-    await writeVehicleModelRecord({maker:key,fileName:model.fileName,arrayBuffer:bytes,updatedAt:Date.now()});
+    await writeVehicleModelRecord({maker:key,fileName:model.fileName,arrayBuffer:bytes,updatedAt:Date.now(),source:'user'});
     importedVehicleModels.set(key,model);
     if(gl&&!gl.isContextLost?.())uploadImportedVehicleMesh(model);
     window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
     return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,bounds:model.bounds,savedLocally:true};
   }
+  const BUILTIN_VEHICLE_MODELS={
+    honda:{url:'./assets/vehicles/civic-gt500-2025.glb.gz.b64',fileName:'Civic Type R-GT 2025 (built-in).glb'},
+    toyota:{url:'./assets/vehicles/supra-gt500-2025.glb.gz.b64',fileName:'GR Supra GT500 2025 (built-in).glb'},
+    nissan:{url:'./assets/vehicles/z-gt500-2025.glb.gz.b64',fileName:'Z NISMO GT500 2025 (built-in).glb'}
+  };
+  async function fetchBuiltinVehicleBytes(url,label){
+    const response=await fetch(url,{cache:'force-cache'});
+    if(!response.ok)throw new Error(label+'の取得に失敗しました (HTTP '+response.status+')');
+    const encoded=(await response.text()).trim();
+    if(!encoded)throw new Error(label+'のデータが空でした。');
+    const binary=atob(encoded),compressed=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
+    if(typeof DecompressionStream!=='function')throw new Error('このブラウザは内蔵車体データの展開に対応していません。Chromeを最新版にしてください。');
+    const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const bytes=await new Response(stream).arrayBuffer();
+    if(!bytes.byteLength)throw new Error(label+'の展開結果が空でした。');
+    return bytes;
+  }
   async function restoreVehicleModels(){
-    const records=await readVehicleModelRecords();
-    for(const record of records){
-      if(!['honda','toyota','nissan'].includes(record.maker)||!record.arrayBuffer)continue;
-      if(!importedVehicleModels.has(record.maker)){
-        const model=parseGlbVehicle(record.arrayBuffer,record.maker,record.fileName||record.maker+'.glb');
-        importedVehicleModels.set(record.maker,model);
+    if(vehicleRestorePromise)return vehicleRestorePromise;
+    vehicleRestorePromise=(async()=>{
+      let records=[];
+      try{records=await readVehicleModelRecords();}
+      catch(error){console.warn('Browser model storage unavailable; built-in models will be kept in memory:',error);}
+      const saved=new Map(records.filter(record=>record?.arrayBuffer&&['honda','toyota','nissan'].includes(record.maker)).map(record=>[record.maker,record]));
+      for(const maker of ['honda','toyota','nissan']){
+        let model=importedVehicleModels.get(maker)||null;
+        if(!model){
+          const record=saved.get(maker);
+          if(record){
+            try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
+            catch(error){console.warn('Saved '+maker+' model was invalid; using the bundled standard model:',error);}
+          }
+        }
+        if(!model){
+          const builtin=BUILTIN_VEHICLE_MODELS[maker];
+          const bytes=await fetchBuiltinVehicleBytes(builtin.url,builtin.fileName);
+          model=parseGlbVehicle(bytes,maker,builtin.fileName);
+          if(window.indexedDB){
+            try{await writeVehicleModelRecord({maker,fileName:builtin.fileName,arrayBuffer:bytes,updatedAt:Date.now(),source:'builtin'});}
+            catch(error){console.warn('Built-in '+maker+' model could not be cached locally:',error);}
+          }
+        }
+        importedVehicleModels.set(maker,model);
+        if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker))uploadImportedVehicleMesh(model);
+        window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
       }
-      if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(record.maker))uploadImportedVehicleMesh(importedVehicleModels.get(record.maker));
-    }
-    return getVehicleModelStatus();
+      return getVehicleModelStatus();
+    })().finally(()=>{vehicleRestorePromise=null;});
+    return vehicleRestorePromise;
   }
   function getVehicleModelStatus(){
     return ['honda','toyota','nissan'].map(maker=>{

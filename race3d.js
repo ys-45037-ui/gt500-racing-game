@@ -75,13 +75,15 @@
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
     attribute vec4 aInstance0; attribute vec4 aInstance1; attribute vec4 aInstance2; attribute vec4 aInstance3;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel; uniform float uVehicleInstanced;
+    uniform float uGlbPaint; uniform float uGlbPositionScale;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     varying vec3 vLocalPosition; varying vec3 vLocalNormal;
     void main(){
-      vLocalPosition=aPosition; vLocalNormal=aNormal;
+      vec3 localPosition=aPosition*(uGlbPaint>0.5?uGlbPositionScale:1.0);
+      vLocalPosition=localPosition; vLocalNormal=aNormal;
       mat4 activeModel=uModel;
       if(uVehicleInstanced>0.5)activeModel=mat4(aInstance0,aInstance1,aInstance2,aInstance3);
-      vec4 world=activeModel*vec4(aPosition,1.0);
+      vec4 world=activeModel*vec4(localPosition,1.0);
       float asphaltMatch=1.0-smoothstep(0.025,0.14,length(aColor.rgb-vec3(0.27,0.29,0.31)));
       // Lift only the asphalt surface color used by the track mesh; keep showroom platforms,
       // concrete buildings and fence geometry at their authored heights.
@@ -931,6 +933,7 @@
       light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
       fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
       glbBaseColor:gl.getUniformLocation(program,'uGlbBaseColor'),glbPaint:gl.getUniformLocation(program,'uGlbPaint'),
+      glbPositionScale:gl.getUniformLocation(program,'uGlbPositionScale'),
       glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),glbHighDetail:gl.getUniformLocation(program,'uGlbHighDetail'),
       vehicleGeneratedPBR:gl.getUniformLocation(program,'uVehicleGeneratedPBR'),
       vehicleLivery:gl.getUniformLocation(program,'uVehicleLivery'),
@@ -3457,22 +3460,14 @@
     gl.enableVertexAttribArray(loc.normal);gl.vertexAttribPointer(loc.normal,3,gl.SHORT,true,16,6);
     gl.enableVertexAttribArray(loc.color);gl.vertexAttribPointer(loc.color,4,gl.UNSIGNED_BYTE,true,16,12);
   }
-  function modelMatrixScaled(p,yaw,positionScale=1){
-    const m=modelMatrix(p,yaw);
-    if(positionScale!==1){
-      m[0]*=positionScale;m[1]*=positionScale;m[2]*=positionScale;
-      m[4]*=positionScale;m[5]*=positionScale;m[6]*=positionScale;
-      m[8]*=positionScale;m[9]*=positionScale;m[10]*=positionScale;
-    }
-    return m;
-  }
   function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
     gl.useProgram(program);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
     bindImportedVehicleInterleaved(mesh);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrixScaled(position,yaw,mesh.positionScale||1));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
     gl.uniform4fv(loc.glbBaseColor,parseHex(importedBodyColor(car)));
+    gl.uniform1f(loc.glbPositionScale,mesh.positionScale||1);
     gl.uniform1f(loc.glbPaint,1);
     gl.uniform1f(loc.glbHighDetail,highDetail?1:0);
     gl.uniform1f(loc.glbWheelMask,1);

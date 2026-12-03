@@ -1417,11 +1417,13 @@ let adaptiveRenderScale=1;
 let adaptiveFrameAverage=16.7;
 let adaptiveFrameSamples=0;
 let adaptiveLastAdjustment=0;
+let adaptiveHoldUntil=0;
 function resetAdaptiveRenderScale(){
   adaptiveRenderScale=1;
   adaptiveFrameAverage=16.7;
   adaptiveFrameSamples=0;
   adaptiveLastAdjustment=performance.now();
+  adaptiveHoldUntil=adaptiveLastAdjustment+5000;
   window.GT500Race3D?.setAdaptiveScale?.(1);
 }
 function tuneAdaptiveRenderScale(now,frameMilliseconds){
@@ -1432,7 +1434,7 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
   if(!Number.isFinite(sample)||sample<7||sample>55)return;
   adaptiveFrameAverage=adaptiveFrameAverage*.90+sample*.10;
   adaptiveFrameSamples++;
-  if(adaptiveFrameSamples<30||now-adaptiveLastAdjustment<1100)return;
+  if(adaptiveFrameSamples<30||now<adaptiveHoldUntil||now-adaptiveLastAdjustment<1100)return;
 
   const stats=window.GT500Race3D?.getPerformanceStats?.();
   const gpuMs=Number(stats?.gpuMs);
@@ -1440,10 +1442,10 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
   // Prefer actual asynchronous GPU timer data when the browser exposes it. Without
   // that extension, use frame cadence with a wide dead band for common 60 Hz displays.
   const loadMs=hasGpuTiming?gpuMs:adaptiveFrameAverage;
-  const overload=hasGpuTiming?19.0:23.5;
-  const recovery=hasGpuTiming?15.0:20.5;
+  const overload=hasGpuTiming?20.5:25.0;
+  const recovery=hasGpuTiming?17.5:22.5;
   let next=adaptiveRenderScale;
-  if(loadMs>overload)next=Math.max(.72,adaptiveRenderScale-.05);
+  if(loadMs>overload)next=Math.max(.82,adaptiveRenderScale-.04);
   else if(loadMs<recovery)next=Math.min(1,adaptiveRenderScale+.025);
   if(Math.abs(next-adaptiveRenderScale)<.005)return;
   adaptiveRenderScale=next;

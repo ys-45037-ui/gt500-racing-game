@@ -313,7 +313,11 @@ function connectSocket(){
   connectionSocket.addEventListener('message',event=>{
     if(!isActiveSocket())return;
     let m;try{m=JSON.parse(event.data)}catch{return;}
-    handleServerMessage(m);
+    try{handleServerMessage(m);}
+    catch(error){
+      console.warn('Online message was ignored after a state validation error:',error);
+      lobbyNotice('オンライン通信の一部を読み取れませんでした。接続を維持して再同期します。');
+    }
   });
   connectionSocket.addEventListener('close',()=>{
     if(!isActiveSocket())return;
@@ -402,9 +406,11 @@ function handleServerMessage(m){
     if(typeof peerId!=='string'||peerId===myPlayerId)return;
     const previous=peerStates.get(peerId)||{};
     const roomPlayer=room?.players?.find(p=>p.id===peerId);
-    const result=m.result||{};
-    const finishTime=Number(result.time);
-    const finishLap=Number(result.lap);
+    const result=m.result&&typeof m.result==='object'?m.result:{};
+    const hasFinishTime=result.time!==null&&result.time!==undefined&&result.time!=='';
+    const hasFinishLap=result.lap!==null&&result.lap!==undefined&&result.lap!=='';
+    const finishTime=hasFinishTime?Number(result.time):NaN;
+    const finishLap=hasFinishLap?Number(result.lap):NaN;
     const received=performance.now();
     peerStates.set(peerId,{
       ...previous,id:peerId,

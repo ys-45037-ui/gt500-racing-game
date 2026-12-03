@@ -4933,7 +4933,7 @@
   }
   // Persistent CPU-side course cache. GPU buffers are deliberately rebuilt per WebGL context.
   const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v1:';
-  let courseCacheDbPromise=null;
+  let courseCacheDbPromise=null,courseLoadGeneration=0;
   function openCourseCacheDb(){
     if(!('indexedDB' in window))return Promise.resolve(null);
     if(courseCacheDbPromise)return courseCacheDbPromise;
@@ -5055,8 +5055,18 @@
     report('コースデータを端末に保存しました。レース開始時の読み込みを短縮できます。');
     return {trackId:id,meshBytes:mesh?.byteLength||0,pathPoints:path.courses[id].length};
   }
+  function cancelCourseLoad(){
+    courseLoadGeneration++;
+    return courseLoadGeneration;
+  }
   async function loadCourse(trackId,onProgress=null) {
-    const report=message=>{try{onProgress?.(message);}catch{}};
+    const loadGeneration=++courseLoadGeneration;
+    const isCurrent=()=>loadGeneration===courseLoadGeneration;
+    const assertCurrent=()=>{
+      if(!isCurrent())throw new Error('コース読み込みは新しい操作によってキャンセルされました。');
+      if(!gl||gl.isContextLost?.())throw new Error('コース読み込み中にWebGLコンテキストが失われました。');
+    };
+    const report=message=>{try{if(isCurrent())onProgress?.(message);}catch{}};
     report('3Dコースの読み込みを開始しています…');
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
@@ -5065,16 +5075,19 @@
       resetFailedRendererInit();
       init();
     }
-    if (gl.isContextLost?.()) throw new Error('WebGLコンテキストが失われています。Chromeのハードウェアアクセラレーションを確認してください。');
-    // The garage preview is no longer visible during a race; release its GPU resources first.
+    assertCurrent();
     releaseTransientGpuResourcesForCourse();
     const id=COURSE_IDS[trackId] || trackId;
     if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
     if(cache.has(id)){
       const cached=cache.get(id);
       switchActiveCourse(cached);
-      try{await uploadCourse(report);return currentCourse;}
-      catch(error){
+      try{
+        await uploadCourse(report,isCurrent);
+        assertCurrent();
+        return cached;
+      }catch(error){
+        if(!isCurrent())throw error;
         disposeCourseGpuResources(cached);
         if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
         currentCourse=null;
@@ -5092,6 +5105,7 @@
         return parsed;
       })
     ]);
+    assertCurrent();
     if(meshBytes&&(meshBytes.byteLength<28*1000||meshBytes.byteLength%28!==0))
       throw new Error(`${id}の3Dメッシュデータが不完全です（${meshBytes.byteLength.toLocaleString()} bytes）。再読み込みしてください。`);
     const path=pathBytes?.courses?.[id];
@@ -5107,17 +5121,20 @@
       sectionRanges:Array.isArray(metadata.sections)?metadata.sections:[],
       spatialIndex:buildCourseSpatialIndex(path)
     };
+    assertCurrent();
     switchActiveCourse(c);
     try{
-      await uploadCourse(report);
+      await uploadCourse(report,isCurrent);
+      assertCurrent();
       cache.set(id,c);
     }catch(error){
+      if(!isCurrent())throw error;
       disposeCourseGpuResources(c);
       if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
       currentCourse=null;
       throw new Error(`3DコースのCPUデータ受け渡し／GPU転送に失敗しました: ${error?.message||error}`);
     }
-    return currentCourse;
+    return c;
   }
   // Rendering-only LOD: preserve the full precision path for physics, but cap
   // decorative mesh density so lower-memory Chromebooks can upload the course.
@@ -5331,28 +5348,38 @@
     return uploadStaticCourseMesh(data,'路面オーバーレイ');
   }
   const yieldCourseFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  async function uploadCourse(onProgress=null){
+  async function uploadCourse(onProgress=null,isCurrent=()=>true){
+    const course=currentCourse;
+    const assertCurrent=()=>{
+      if(!isCurrent())throw new Error('コース描画の準備はキャンセルされました。');
+      if(!gl||gl.isContextLost?.())throw new Error('コース描画中にWebGLコンテキストが失われました。');
+      if(currentCourse!==course)throw new Error('準備対象のコースが切り替わりました。');
+    };
     const stage=async(label,work)=>{
+      assertCurrent();
       try{onProgress?.(label);}catch{}
       // Let the loading overlay paint before the next CPU/GPU-heavy build step.
       await yieldCourseFrame();
-      return work();
+      assertCurrent();
+      const result=work();
+      assertCurrent();
+      return result;
     };
     await stage('コース本体メッシュをGPUへ転送中…',()=>{
       uploadMainCourseMesh(currentCourse);
-      vertexCount=currentCourse.vertexCount;
+      vertexCount=course.vertexCount;
     });
-    if(!currentCourse.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{currentCourse.runoffAreas=buildRunoffAreas(currentCourse);});
-    if(!currentCourse.roadOverlay)await stage('アスファルト路面を構築中…',()=>{currentCourse.roadOverlay=buildRoadOverlay(currentCourse);});
-    if(!currentCourse.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{currentCourse.outerBarrier=buildOuterBarrier(currentCourse);});
-    if(!currentCourse.startGrid)await stage('スタートグリッドを配置中…',()=>{currentCourse.startGrid=buildStartGrid(currentCourse);});
-    if(!currentCourse.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{currentCourse.trackDetails=buildTrackDetails(currentCourse);});
-    if(!currentCourse.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);});
-    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{currentCourse.suzukaTerrain=buildSuzukaTerrain(currentCourse);});
-    if(currentCourse.id==='motegi'&&!currentCourse.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{currentCourse.motegiTerrain=buildMotegiTerrain(currentCourse);});
-    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
-    if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
-      await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
+    if(!course.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{course.runoffAreas=buildRunoffAreas(currentCourse);});
+    if(!course.roadOverlay)await stage('アスファルト路面を構築中…',()=>{course.roadOverlay=buildRoadOverlay(currentCourse);});
+    if(!course.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{course.outerBarrier=buildOuterBarrier(currentCourse);});
+    if(!course.startGrid)await stage('スタートグリッドを配置中…',()=>{course.startGrid=buildStartGrid(currentCourse);});
+    if(!course.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{course.trackDetails=buildTrackDetails(currentCourse);});
+    if(!course.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{course.brakingBoards=buildFujiBrakingBoards(currentCourse);});
+    if(course.id==='suzuka'&&!course.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{course.suzukaTerrain=buildSuzukaTerrain(currentCourse);});
+    if(course.id==='motegi'&&!course.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{course.motegiTerrain=buildMotegiTerrain(currentCourse);});
+    if(course.id==='suzuka'&&!course.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{course.suzukaScenery=buildSuzukaScenery(currentCourse);});
+    if((course.id==='fuji'||course.id==='motegi')&&!course.regionalScenery)
+      await stage('コース周辺の施設・森林を配置中…',()=>{course.regionalScenery=buildRegionalScenery(currentCourse);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   async function recoverRenderer(){
@@ -6802,5 +6829,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

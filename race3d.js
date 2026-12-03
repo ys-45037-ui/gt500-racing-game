@@ -4596,7 +4596,10 @@
     vehiclePrepareGeneration++;
     return vehiclePrepareGeneration;
   }
-  async function prepareCars(list=window.GT500Cars||[],driverCar=null){
+  async function prepareCars(list=window.GT500Cars||[],driverCar=null,internalRecovery=false){
+    // A new race must never upload vehicle buffers while recovery is rebuilding
+    // the same shared maps. The recovery task itself bypasses this wait.
+    if(!internalRecovery&&rendererRecoveryPromise)await rendererRecoveryPromise;
     const prepareGeneration=rendererResourceGeneration;
     const prepareToken=++vehiclePrepareGeneration;
     const assertPrepareContext=()=>{
@@ -5108,6 +5111,10 @@
       if(!gl||gl.isContextLost?.())throw new Error('コース読み込み中にWebGLコンテキストが失われました。');
     };
     const report=message=>{try{if(isCurrent())onProgress?.(message);}catch{}};
+    // Renderer recovery rebuilds the course and vehicle buffers as one operation.
+    // Wait before selecting a course or releasing any global GPU resources.
+    if(rendererRecoveryPromise)await rendererRecoveryPromise;
+    assertCurrent();
     report('3Dコースの読み込みを開始しています…');
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
@@ -5441,7 +5448,7 @@
       importedVehicleMeshes.clear();
       resetFailedRendererInit();
       init();
-      await prepareCars(window.GT500Cars||[],null);
+      await prepareCars(window.GT500Cars||[],null,true);
       if(preservedCourse){
         currentCourse=preservedCourse;
         await uploadCourse(message=>dispatchRendererEvent('gt500-renderer-recovery-progress',{message}));

@@ -1417,21 +1417,45 @@ let adaptiveRenderScale=1;
 let adaptiveFrameAverage=16.7;
 let adaptiveFrameSamples=0;
 let adaptiveLastAdjustment=0;
+function resetAdaptiveRenderScale(){
+  adaptiveRenderScale=1;
+  adaptiveFrameAverage=16.7;
+  adaptiveFrameSamples=0;
+  adaptiveLastAdjustment=performance.now();
+  window.GT500Race3D?.setAdaptiveScale?.(1);
+}
 function tuneAdaptiveRenderScale(now,frameMilliseconds){
   if(!game?.is3d)return;
-  const sample=Math.min(80,Math.max(0,frameMilliseconds));
-  adaptiveFrameAverage=adaptiveFrameAverage*.84+sample*.16;
+  const sample=Number(frameMilliseconds);
+  // Ignore one-off tab switches, debugger pauses and major hitch frames. They are
+  // not sustained GPU pressure and must not permanently lower the race resolution.
+  if(!Number.isFinite(sample)||sample<7||sample>55)return;
+  adaptiveFrameAverage=adaptiveFrameAverage*.90+sample*.10;
   adaptiveFrameSamples++;
-  // Respond promptly to sustained frame drops; restore resolution more cautiously.
-  if(adaptiveFrameSamples<20||now-adaptiveLastAdjustment<650)return;
+  if(adaptiveFrameSamples<30||now-adaptiveLastAdjustment<1100)return;
+
+  const stats=window.GT500Race3D?.getPerformanceStats?.();
+  const gpuMs=Number(stats?.gpuMs);
+  const hasGpuTiming=stats?.gpuTimerSupported&&Number.isFinite(gpuMs)&&gpuMs>0;
+  // Prefer actual asynchronous GPU timer data when the browser exposes it. Without
+  // that extension, use frame cadence with a wide dead band for common 60 Hz displays.
+  const loadMs=hasGpuTiming?gpuMs:adaptiveFrameAverage;
+  const overload=hasGpuTiming?19.0:23.5;
+  const recovery=hasGpuTiming?15.0:20.5;
   let next=adaptiveRenderScale;
-  if(adaptiveFrameAverage>18.2)next=Math.max(.52,adaptiveRenderScale-.09);
-  else if(adaptiveFrameAverage<15.8)next=Math.min(1,adaptiveRenderScale+.015);
-  if(Math.abs(next-adaptiveRenderScale)<.009)return;
+  if(loadMs>overload)next=Math.max(.72,adaptiveRenderScale-.05);
+  else if(loadMs<recovery)next=Math.min(1,adaptiveRenderScale+.025);
+  if(Math.abs(next-adaptiveRenderScale)<.005)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;
   window.GT500Race3D?.setAdaptiveScale?.(adaptiveRenderScale);
 }
+graphicsQualitySelect?.addEventListener('change',()=>{
+  resetAdaptiveRenderScale();
+});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)resetAdaptiveRenderScale();
+});
 function loop(now){
   if(!game||paused)return;
   try{

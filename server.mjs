@@ -18,7 +18,14 @@ const contentTypes = {
 };
 
 const server = http.createServer((req, res) => {
-  const requestPath = decodeURIComponent(new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname);
+  let requestPath;
+  try{
+    requestPath=decodeURIComponent(new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname);
+  }catch{
+    res.writeHead(400,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
+    res.end('Bad Request');
+    return;
+  }
   const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
   const filePath = path.resolve(PUBLIC, relative);
   if (!filePath.startsWith(PUBLIC + path.sep) && filePath !== path.join(PUBLIC, 'index.html')) {

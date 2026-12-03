@@ -536,7 +536,9 @@ async function startRace(fromOnline){
     // All three imported manufacturer bodies are required for the full 15-car grid.
     if(!window.GT500Race3D?.prepareCars)throw new Error('標準3D車体エンジンを初期化できません。ページを再読み込みしてください。');
     $('launch-note').textContent='ゲーム内蔵の3D標準車体を確認しています…';
-    await waitForStartup(window.GT500Race3D.prepareCars(cars,selectedCar),30000,'標準車体データの確認');
+    // Recover a lost/partially initialized WebGL context before preparing the
+    // selected vehicle. This avoids the old one-shot "context switched" failure.
+    await waitForStartup(window.GT500Race3D.ensureRendererReady(cars,selectedCar),45000,'標準車体データと3D描画エンジンの復旧');
     if(!startupIsCurrent())return;
     window.GT500Race3D?.stopShowroom();
     adaptiveRenderScale=1;adaptiveFrameAverage=16.7;adaptiveFrameSamples=0;adaptiveLastAdjustment=performance.now();

@@ -4964,12 +4964,22 @@
     skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
   }
   function releaseTransientGpuResourcesForCourse(){
-    const deleteBuffer=buffer=>{if(buffer&&gl)try{gl.deleteBuffer(buffer);}catch{}};
+    const deleteBuffer=buffer=>{if(buffer&&gl&&!gl.isContextLost?.())try{gl.deleteBuffer(buffer);}catch{}};
+    const deleteResource=resource=>{
+      if(!resource)return;
+      const handles=new Set([
+        resource.buffer,resource.indexBuffer,resource.shellBuffer,
+        resource.cockpitBuffer,resource.glassBuffer,resource.atlasBuffer,
+        resource.lodBuffer,resource.instanceBuffer,resource.postFallback?.buffer
+      ]);
+      if(Array.isArray(resource.buffers))for(const item of resource.buffers)handles.add(item?.buffer||item);
+      for(const handle of handles)deleteBuffer(handle);
+    };
     for(const map of [carBuffers,cockpitBuffers,steeringWheelBuffers,brakeLightBuffers,headlightGlowBuffers,brakeCaliperBuffers,wheelBuffers]){
-      for(const resource of map.values())deleteBuffer(resource?.buffer);
+      for(const resource of map.values())deleteResource(resource);
       map.clear();
     }
-    for(const resource of vehicleLiveryMeshes.values())if(resource?.owned)deleteBuffer(resource.buffer);
+    for(const resource of vehicleLiveryMeshes.values())if(resource?.owned)deleteResource(resource);
     vehicleLiveryMeshes.clear();
     deleteBuffer(vehicleShadowBuffer);vehicleShadowBuffer=null;
     deleteBuffer(showroomGround?.buffer);showroomGround=null;

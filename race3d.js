@@ -3339,7 +3339,9 @@
     // Move to the lightweight path for the separate decal and glass passes.
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
     gl.uniform1f(loc.glbHighDetail,1);
-    if(highDetail)drawCarLiveryDecals(car,position,yaw);
+    // Cached sponsor/team-wrap geometry is one compact draw, so keep it visible
+    // on every car even when distant wheel/glass/PBR detail is simplified.
+    drawCarLiveryDecals(car,position,yaw);
     if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -6267,7 +6269,7 @@
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
-      if(Number(peer.brake)>.08&&peerDetailed)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
       rendererVisibleCars++;
     }
     if(cameraMode!=='driver'){

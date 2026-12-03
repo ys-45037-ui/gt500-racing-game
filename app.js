@@ -1456,6 +1456,11 @@ graphicsQualitySelect?.addEventListener('change',()=>{
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)resetAdaptiveRenderScale();
 });
+$('reset-render-quality')?.addEventListener('click',()=>{
+  resetAdaptiveRenderScale();
+  const note=$('render-diagnostics');
+  if(note)note.textContent='解像度を復元しました。負荷が続く場合のみ、ゆっくり自動調整します。';
+});
 function loop(now){
   if(!game||paused)return;
   try{

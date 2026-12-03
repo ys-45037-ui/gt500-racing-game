@@ -29,6 +29,8 @@
   const vehicleLiveryMeshes=new Map();
   let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
+  let vehicleInstancing=null,vehicleInstanceBuffer=null;
+  const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
@@ -57,17 +59,23 @@
 
   const VERT = `
     attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor;
-    uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
+    attribute vec4 aInstance0; attribute vec4 aInstance1; attribute vec4 aInstance2; attribute vec4 aInstance3;
+    uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel; uniform float uVehicleInstanced;
     varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vWorldPosition; varying vec4 vColor;
     varying vec3 vLocalPosition; varying vec3 vLocalNormal;
-    void main(){ vLocalPosition=aPosition; vLocalNormal=aNormal; vec4 world=uModel*vec4(aPosition,1.0);
+    void main(){
+      vLocalPosition=aPosition; vLocalNormal=aNormal;
+      mat4 activeModel=uModel;
+      if(uVehicleInstanced>0.5)activeModel=mat4(aInstance0,aInstance1,aInstance2,aInstance3);
+      vec4 world=activeModel*vec4(aPosition,1.0);
       float asphaltMatch=1.0-smoothstep(0.025,0.14,length(aColor.rgb-vec3(0.27,0.29,0.31)));
       // Lift only the asphalt surface color used by the track mesh; keep showroom platforms,
       // concrete buildings and fence geometry at their authored heights.
-      if(asphaltMatch>0.55) world.y+=0.10;
+      if(uVehicleInstanced<0.5&&asphaltMatch>0.55)world.y+=0.10;
       vec4 view=uView*world;
-      vViewPosition=view.xyz; vWorldPosition=world.xyz; vNormal=normalize(mat3(uView*uModel)*aNormal);
-      vColor=aColor; gl_Position=uProjection*view; }
+      vViewPosition=view.xyz;vWorldPosition=world.xyz;vNormal=normalize(mat3(uView*activeModel)*aNormal);
+      vColor=aColor;gl_Position=uProjection*view;
+    }
   `;
   const FRAG = `
     precision mediump float;
@@ -755,6 +763,9 @@
     gl.useProgram(program);
     loc = {
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
+      instance0:gl.getAttribLocation(program,'aInstance0'),instance1:gl.getAttribLocation(program,'aInstance1'),
+      instance2:gl.getAttribLocation(program,'aInstance2'),instance3:gl.getAttribLocation(program,'aInstance3'),
+      vehicleInstanced:gl.getUniformLocation(program,'uVehicleInstanced'),
       projection: gl.getUniformLocation(program, 'uProjection'), view: gl.getUniformLocation(program, 'uView'), model: gl.getUniformLocation(program, 'uModel'),
       light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
       fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
@@ -769,6 +780,9 @@
       environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft'),
       environmentEnabled:gl.getUniformLocation(program,'uEnvironmentEnabled')
     };
+    vehicleInstancing=gl.getExtension('ANGLE_instanced_arrays');
+    vehicleInstanceBuffer=vehicleInstancing?gl.createBuffer():null;
+    gl.uniform1f(loc.vehicleInstanced,0);
     const environmentTextures=buildRacingEnvironmentTextures();
     environmentTextureSharp=environmentTextures?.sharp||null;
     environmentTextureSoft=environmentTextures?.soft||null;
@@ -824,10 +838,10 @@
     rendererReady=true;
   }
   function resetFailedRendererInit(){
-    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
+    rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleInstancing=null;vehicleInstanceBuffer=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
-    gl=null;resizeCanvas=null;
+    gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
   function perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
@@ -985,8 +999,8 @@
     const lateral=width/.34;
     for(const side of [-1,1]){
       const x=cx+side*.194*lateral;
-      for(let i=0;i<10;i++){
-        const a=i*Math.PI*2/10,half=.035;
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI*2/12,half=.030;
         const point=(r,t)=>[x,cy+Math.sin(t)*r,cz+Math.cos(t)*r];
         const p1=point(.045,a-half),p2=point(.178,a-half*.58),p3=point(.178,a+half*.58),p4=point(.045,a+half);
         if(side>0)pushQuad(data,p1,p2,p3,p4,parseHex(rimColor));
@@ -997,8 +1011,8 @@
       cylinderX(data,cx+side*.207*lateral,cy,cz,.043,.020,'#59656d');
       cylinderX(data,cx+side*.220*lateral,cy,cz,.029,.010,'#c0c9ce');
       cylinderX(data,cx+side*.228*lateral,cy,cz,.014,.008,'#303a41');
-      for(let bolt=0;bolt<6;bolt++){
-        const a=bolt*Math.PI*2/6;
+      for(let bolt=0;bolt<8;bolt++){
+        const a=bolt*Math.PI*2/8;
         cylinderX(data,cx+side*.220*lateral,cy+Math.sin(a)*.047,cz+Math.cos(a)*.047,.006,.010,'#dce2e4');
       }
     }
@@ -1991,8 +2005,8 @@
       cylinderX(d,0,0,0,.218,.365*lateral,'#7b858a');
       cylinderX(d,0,0,0,.195,.372*lateral,'#30383d');
       // Cross-drilled rotor holes follow the rotating disc, while the caliper stays fixed to the chassis.
-      for(const side of [-1,1])for(let hole=0;hole<18;hole++){
-        const angle=hole*Math.PI*2/18;
+      for(const side of [-1,1])for(let hole=0;hole<24;hole++){
+        const angle=hole*Math.PI*2/24;
         const hy=Math.sin(angle)*.168,hz=Math.cos(angle)*.168;
         cylinderX(d,side*.187*lateral,hy,hz,.010,.012,'#20292e');
       }
@@ -3195,14 +3209,57 @@
   }
   function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
-    for(const wx of [-.77,.77])for(const wz of [-1.40,1.40]){
-      const front=wz>0,wheel=getWheelBuffer(car,front,detailed);
-      bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-        position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
-      ],yaw+(front?steer:0),spin));
-      gl.drawArrays(gl.TRIANGLES,0,wheel.count);
+    const instanceAttrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
+    const canInstance=!!vehicleInstancing&&!!vehicleInstanceBuffer
+      &&instanceAttrs.every(attribute=>Number.isInteger(attribute)&&attribute>=0)
+      &&loc.vehicleInstanced!==null;
+    if(!canInstance){
+      for(const wx of [-.77,.77])for(const wz of [-1.40,1.40]){
+        const front=wz>0,wheel=getWheelBuffer(car,front,detailed);
+        bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
+        gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
+          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
+        ],yaw+(front?steer:0),spin));
+        gl.drawArrays(gl.TRIANGLES,0,wheel.count);
+      }
+      return;
     }
+    // Four wheel transforms are uploaded together. Each axle is drawn with two
+    // instances, cutting wheel draw calls from four to two per visible vehicle.
+    let matrixOffset=0;
+    for(const front of [true,false]){
+      const wz=front?1.40:-1.40;
+      for(const wx of [-.77,.77]){
+        const matrix=wheelModelMatrix([
+          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
+        ],yaw+(front?steer:0),spin);
+        VEHICLE_WHEEL_INSTANCE_DATA.set(matrix,matrixOffset);
+        matrixOffset+=16;
+      }
+    }
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA,gl.DYNAMIC_DRAW);
+    gl.uniform1f(loc.vehicleInstanced,1);
+    gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+    for(let axle=0;axle<2;axle++){
+      const front=axle===0,wheel=getWheelBuffer(car,front,detailed);
+      bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
+      gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+      const baseOffset=axle*128;
+      for(let column=0;column<4;column++){
+        const attribute=instanceAttrs[column];
+        gl.enableVertexAttribArray(attribute);
+        gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,baseOffset+column*16);
+        vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
+      }
+      vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,wheel.count,2);
+    }
+    for(const attribute of instanceAttrs){
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
+      gl.disableVertexAttribArray(attribute);
+    }
+    gl.uniform1f(loc.vehicleInstanced,0);
   }
 
   function getCarBuffer(car) {
@@ -4444,7 +4501,7 @@
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
     courseBuffer=null;vertexCount=0;
-    particleBuffer=null;skidMarkBuffer=null;
+    particleBuffer=null;skidMarkBuffer=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
     smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
     skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
   }
@@ -4850,6 +4907,11 @@
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
     const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
     return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz),bank:bankA+(bankB-bankA)*t};
+  }
+  function sampleYawAt(progress){
+    const pts=currentCourse.path,n=pts.length;
+    const p=((progress%1)+1)%1*n,i=Math.floor(p),a=pts[i],b=pts[(i+1)%n];
+    return Math.atan2(b[0]-a[0],b[2]-a[2]);
   }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
@@ -5803,8 +5865,8 @@
       const renderedYaw=hereAI.yaw+laneHeading;
       const aiRoadY=hereAI.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+(Number(hereAI.bank)||0)*lane;
       if(a.collisionFxPending)emitCollisionSparks(a,aiRoadY,renderedYaw);
-      const lookAI=sampleAt(aiProgress+.0035);
-      const headingDelta=Math.atan2(Math.sin(lookAI.yaw-hereAI.yaw),Math.cos(lookAI.yaw-hereAI.yaw));
+      const lookYaw=sampleYawAt(aiProgress+.0035);
+      const headingDelta=Math.atan2(Math.sin(lookYaw-hereAI.yaw),Math.cos(lookYaw-hereAI.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;

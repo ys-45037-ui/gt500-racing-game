@@ -560,6 +560,7 @@ function endRace(message='レースを終了しました。'){
     startingRace=false;
     cancelRaceFrameSession();
     window.GT500Race3D?.cancelCourseLoad?.();
+    window.GT500Race3D?.cancelVehiclePreparation?.();
     clearRaceInputs();
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');

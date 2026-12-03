@@ -142,9 +142,27 @@ function renderTrackSpecs(){
   const driverViewHtml=p?`<div class="track-section-heading"><span class="eyebrow">ONBOARD DRIVER VIEW</span><strong>ドライバー視点映像の観察メモ</strong></div><div class="track-data-context"><p><strong>${p.title}</strong></p><p>${p.recording}</p><p>ゲームへの用途：コックピット視点、操舵の見え方、コース脇の視覚情報の参考</p></div><div class="track-section-list">${p.observations.map(([name,detail,application],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${detail}</p><p class="track-data-application">ゲームへの活用：${application}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${p.caveat}</p>`:'';
   panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
 }
+let coursePreloadToken=0;
+async function preloadSelectedCourse(){
+  const status=$('course-cache-status'),engine=window.GT500Race3D;
+  if(!status||!engine?.preloadCourseData)return;
+  const token=++coursePreloadToken,track=selectedTrack;
+  status.textContent=track.name+' のコースデータを先読みしています…';
+  try{
+    const result=await engine.preloadCourseData(track.id,message=>{if(token===coursePreloadToken)status.textContent=message;});
+    if(token===coursePreloadToken)status.textContent=track.name+'：端末保存済み（走行ライン '+result.pathPoints.toLocaleString()+' 点）。レース開始前にGPUへ転送します。';
+  }catch(error){
+    if(token===coursePreloadToken)status.textContent='先読みは保留しました。レース開始時に通常読み込みします（'+(error?.message||String(error))+'）';
+  }
+}
 function renderTracks(){
   $('track-grid').innerHTML=tracks.map((t,i)=>`<button class="track-card ${t.id===selectedTrack.id?'selected':''}" data-track="${t.id}"><span class="select-mark">✓</span><span class="track-preview"><canvas width="500" height="220" data-track="${t.id}"></canvas></span><span class="track-card-body"><span class="track-number">${t.kicker} / ${String(i+1).padStart(2,'0')}</span><strong class="track-title">${t.name}</strong><span class="track-desc">${t.desc}</span></span></button>`).join('');
-  document.querySelectorAll('.track-card').forEach(el=>el.addEventListener('click',()=>{selectedTrack=tracks.find(t=>t.id===el.dataset.track);renderTracks();if(room&&isHost)send({type:'player:profile',name:playerName(),carId:selectedCar.id});}));
+  document.querySelectorAll('.track-card').forEach(el=>el.addEventListener('click',()=>{
+    selectedTrack=tracks.find(t=>t.id===el.dataset.track);renderTracks();
+preloadSelectedCourse();
+    if(room&&isHost)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
+    preloadSelectedCourse();
+  }));
   paintTrackPreviews();
   renderTrackSpecs();
 }

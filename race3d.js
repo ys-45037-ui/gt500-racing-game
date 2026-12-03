@@ -4667,17 +4667,22 @@
   // One idempotent entry point for every transition back into the renderer.
   // It waits out a lost context before touching shared GPU maps, rebuilds a partial
   // initialization when needed, then verifies all standard bodies before UI use.
-  async function ensureRendererReady(list=window.GT500Cars||[],driverCar=null){
-    if(contextLossActive||gl?.isContextLost?.())await waitForRendererRecovery(30000);
-    if(rendererRecoveryPromise)await rendererRecoveryPromise;
-    if(!rendererReady||!gl||gl.isContextLost?.()){
+  let rendererEnsurePromise=null;
+  function ensureRendererReady(list=window.GT500Cars||[],driverCar=null){
+    if(rendererEnsurePromise)return rendererEnsurePromise;
+    rendererEnsurePromise=(async()=>{
       if(contextLossActive||gl?.isContextLost?.())await waitForRendererRecovery(30000);
-      else{resetFailedRendererInit();init();}
-    }
-    if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('WebGL描画エンジンを復旧できませんでした。');
-    await prepareCars(list,driverCar);
-    if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('標準車体の準備中にWebGLが再び切り替わりました。');
-    return true;
+      if(rendererRecoveryPromise)await rendererRecoveryPromise;
+      if(!rendererReady||!gl||gl.isContextLost?.()){
+        if(contextLossActive||gl?.isContextLost?.())await waitForRendererRecovery(30000);
+        else{resetFailedRendererInit();init();}
+      }
+      if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('WebGL描画エンジンを復旧できませんでした。');
+      await prepareCars(list,driverCar);
+      if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('標準車体の準備中にWebGLが再び切り替わりました。');
+      return true;
+    })().finally(()=>{rendererEnsurePromise=null;});
+    return rendererEnsurePromise;
   }
   async function prepareCars(list=window.GT500Cars||[],driverCar=null,internalRecovery=false,recoveryRetry=0){
     // A new race must never upload vehicle buffers while recovery is rebuilding

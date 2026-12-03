@@ -186,6 +186,15 @@ wss.on('connection', (ws) => {
       broadcastRoom(room, { type: 'race:started', room: publicRoom(room), startedAt: Date.now() });
       return;
     }
+    if (msg.type === 'race:restart') {
+      if (room.hostId !== ws.playerId) { safeSend(ws, { type: 'error', message: '再戦を開始できるのはホストだけです。' }); return; }
+      if (room.status !== 'racing') { safeSend(ws, { type: 'error', message: '再戦できる状態ではありません。' }); return; }
+      room.trackId = String(msg.trackId || room.trackId).slice(0, 24);
+      // All room members already confirmed readiness for this race. Keep the
+      // roster intact and tell every client to discard the previous race state.
+      broadcastRoom(room, { type: 'race:started', room: publicRoom(room), startedAt: Date.now(), restart: true });
+      return;
+    }
     if (msg.type === 'race:finish') {
       const result = msg.result || {};
       const time = Number(result.time);

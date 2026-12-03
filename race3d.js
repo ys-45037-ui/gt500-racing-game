@@ -3001,20 +3001,16 @@
     return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,bounds:model.bounds,savedLocally:true};
   }
   const BUILTIN_VEHICLE_MODELS={
-    honda:{url:'./assets/vehicles/civic-gt500-2025.glb.gz.b64',fileName:'Civic Type R-GT 2025 (built-in).glb'},
-    toyota:{url:'./assets/vehicles/supra-gt500-2025.glb.gz.b64',fileName:'GR Supra GT500 2025 (built-in).glb'},
-    nissan:{url:'./assets/vehicles/z-gt500-2025.glb.gz.b64',fileName:'Z NISMO GT500 2025 (built-in).glb'}
+    honda:{url:'./assets/vehicles/civic-gt500-2025.glb.br',fileName:'Civic Type R-GT 2025 (built-in).glb'},
+    toyota:{url:'./assets/vehicles/supra-gt500-2025.glb.br',fileName:'GR Supra GT500 2025 (built-in).glb'},
+    nissan:{url:'./assets/vehicles/z-gt500-2025.glb.br',fileName:'Z NISMO GT500 2025 (built-in).glb'}
   };
   async function fetchBuiltinVehicleBytes(url,label){
     const response=await fetch(url,{cache:'force-cache'});
     if(!response.ok)throw new Error(label+'の取得に失敗しました (HTTP '+response.status+')');
-    const encoded=(await response.text()).trim();
-    if(!encoded)throw new Error(label+'のデータが空でした。');
-    const binary=atob(encoded),compressed=new Uint8Array(binary.length);
-    for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
-    if(typeof DecompressionStream!=='function')throw new Error('このブラウザは内蔵車体データの展開に対応していません。Chromeを最新版にしてください。');
-    const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const bytes=await new Response(stream).arrayBuffer();
+    // The server advertises Content-Encoding: br, so fetch transparently
+    // decompresses the built-in model before returning its ArrayBuffer.
+    const bytes=await response.arrayBuffer();
     if(!bytes.byteLength)throw new Error(label+'の展開結果が空でした。');
     return bytes;
   }

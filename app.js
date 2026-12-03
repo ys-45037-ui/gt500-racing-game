@@ -1536,7 +1536,10 @@ function requestRaceRendererRecovery(force=false){
   if(!game||(raceRendererRecoveryPending&&!force))return;
   const recoveryNow=performance.now();
   if(!force&&recoveryNow<raceRendererRecoveryRetryAt)return;
-  if(!force)raceRendererRecoveryAttempts++;
+  if(!force){
+    raceRendererRecoveryAttempts++;
+    raceRendererRecoveryRetryAt=recoveryNow+Math.min(20000,1500*Math.pow(2,Math.min(4,Math.max(0,raceRendererRecoveryAttempts-1))));
+  }
   if(engine?.contextLost){
     if(!force)return;
     const requested=engine.requestContextRestore?.();

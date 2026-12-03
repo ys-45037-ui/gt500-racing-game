@@ -253,3 +253,12 @@
 .race-loading-spinner{width:34px;height:34px;border:3px solid #ffffff24;border-top-color:#6fe0d3;border-radius:50%;animation:race-loading-spin .8s linear infinite}
 @keyframes race-loading-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.race-loading-spinner{animation-duration:2s}}
+
+
+/* Optional personal GLB replacement is secondary to the automatic built-in library. */
+.vehicle-model-override{grid-column:1/-1;margin-top:5px;border-top:1px solid #304653;padding-top:9px}
+.vehicle-model-override summary{font-size:10px;color:#9fcacb;cursor:pointer;font-weight:700}
+.vehicle-model-override-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.vehicle-model-override-grid label{display:block;color:#b6c8d0;font-size:9px;line-height:1.5}
+.vehicle-model-override-grid input{display:block;width:100%;margin-top:5px;padding:6px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#e9f1f2;font-size:9px}
+@media(max-width:760px){.vehicle-model-override-grid{grid-template-columns:1fr}}

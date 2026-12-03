@@ -16,7 +16,7 @@
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null,rendererResizeObserver=null,rendererResizeHandler=null;
-  let rendererLastError='',rendererRenderErrorCount=0;
+  let rendererLastError='',rendererRenderErrorCount=0,rendererResourceGeneration=0;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
   let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
@@ -595,9 +595,42 @@
       const precision=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT);
       if(precision&&precision.precision>0)source=source.replace(/precision mediump float;/g,'precision highp float;');
     }
-    const sh = gl.createShader(type); gl.shaderSource(sh, source); gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
-    return sh;
+    const shader=gl.createShader(type);
+    if(!shader)throw new Error('GPUにシェーダーを確保できません');
+    try{
+      gl.shaderSource(shader,source);gl.compileShader(shader);
+      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(shader)||'Shader compile failed');
+      return shader;
+    }catch(error){
+      try{gl.deleteShader(shader);}catch{}
+      throw error;
+    }
+  }
+  function createLinkedProgram(vertexSource,fragmentSource,label){
+    let vertexShader=null,fragmentShader=null,linkedProgram=null;
+    try{
+      vertexShader=compile(gl.VERTEX_SHADER,vertexSource);
+      fragmentShader=compile(gl.FRAGMENT_SHADER,fragmentSource);
+      linkedProgram=gl.createProgram();
+      if(!linkedProgram)throw new Error('GPUにシェーダープログラムを確保できません');
+      gl.attachShader(linkedProgram,vertexShader);
+      gl.attachShader(linkedProgram,fragmentShader);
+      gl.linkProgram(linkedProgram);
+      if(!gl.getProgramParameter(linkedProgram,gl.LINK_STATUS))
+        throw new Error(gl.getProgramInfoLog(linkedProgram)||'Shader link failed');
+      return linkedProgram;
+    }catch(error){
+      if(linkedProgram)try{gl.deleteProgram(linkedProgram);}catch{}
+      throw new Error(label+': '+(error?.message||String(error)));
+    }finally{
+      if(linkedProgram){
+        if(vertexShader)try{gl.detachShader(linkedProgram,vertexShader);}catch{}
+        if(fragmentShader)try{gl.detachShader(linkedProgram,fragmentShader);}catch{}
+      }
+      if(vertexShader)try{gl.deleteShader(vertexShader);}catch{}
+      if(fragmentShader)try{gl.deleteShader(fragmentShader);}catch{}
+    }
   }
   function buildRacingEnvironmentTextures(){
     // A lightweight procedural 360-degree lighting probe: sky, sun, treeline,
@@ -844,17 +877,9 @@
     webglContextExtension=gl.getExtension('WEBGL_lose_context')||null;
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     initializeGpuTimerQueries();
-    program = gl.createProgram();
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'Shader link failed');
+    program=createLinkedProgram(VERT,FRAG,'標準3Dシェーダー');
     gl.useProgram(program);
-    liveryProgram=gl.createProgram();
-    gl.attachShader(liveryProgram,compile(gl.VERTEX_SHADER,LIVERY_VERTEX_SHADER));
-    gl.attachShader(liveryProgram,compile(gl.FRAGMENT_SHADER,LIVERY_FRAGMENT_SHADER));
-    gl.linkProgram(liveryProgram);
-    if(!gl.getProgramParameter(liveryProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(liveryProgram)||'Livery shader link failed');
+    liveryProgram=createLinkedProgram(LIVERY_VERTEX_SHADER,LIVERY_FRAGMENT_SHADER,'カラーリングシェーダー');
     liveryLoc={
       position:gl.getAttribLocation(liveryProgram,'aPosition'),
       uv:gl.getAttribLocation(liveryProgram,'aUv'),
@@ -865,11 +890,7 @@
     };
     liveryBuffer=gl.createBuffer();
     if(!liveryBuffer)throw new Error('カラーリング画像用バッファを確保できません');
-    particleProgram=gl.createProgram();
-    gl.attachShader(particleProgram,compile(gl.VERTEX_SHADER,PARTICLE_VERT));
-    gl.attachShader(particleProgram,compile(gl.FRAGMENT_SHADER,PARTICLE_FRAG));
-    gl.linkProgram(particleProgram);
-    if(!gl.getProgramParameter(particleProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(particleProgram)||'Particle shader link failed');
+    particleProgram=createLinkedProgram(PARTICLE_VERT,PARTICLE_FRAG,'パーティクルシェーダー');
     particleLoc={
       position:gl.getAttribLocation(particleProgram,'aPosition'),
       uv:gl.getAttribLocation(particleProgram,'aUv'),
@@ -881,11 +902,7 @@
     };
     particleBuffer=gl.createBuffer();smokeUploadAt=0;smokeVertexCount=0;smokeGpuAllocated=false;
     skidMarkBuffer=gl.createBuffer();skidMarkUploadAt=0;skidMarkVertexCount=0;skidMarkGpuAllocated=false;
-    skyProgram=gl.createProgram();
-    gl.attachShader(skyProgram,compile(gl.VERTEX_SHADER,SKY_VERT));
-    gl.attachShader(skyProgram,compile(gl.FRAGMENT_SHADER,SKY_FRAG));
-    gl.linkProgram(skyProgram);
-    if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
+    skyProgram=createLinkedProgram(SKY_VERT,SKY_FRAG,'空シェーダー');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
       trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle')};
     skyBuffer=gl.createBuffer();
@@ -4833,6 +4850,9 @@
     return true;
   }
   function invalidateLostContextResources(){
+    // Invalidate in-flight image callbacks before dropping references to old
+    // GPU resources. They must never upload into a newly restored context.
+    rendererResourceGeneration++;
     // On a real context-loss event, WebGL objects are already invalid and must
     // not be deleted. On an in-place recovery, explicitly free them first.
     releaseLiveRendererGpuResources();
@@ -5659,17 +5679,24 @@
     let state=liveryTextures.get(cacheKey);
     if(state?.texture)return state.texture;
     if(!state){
-      state={texture:null,loading:true,image:new Image()};
+      const resourceGeneration=rendererResourceGeneration;
+      state={texture:null,loading:true,image:new Image(),generation:resourceGeneration};
       liveryTextures.set(cacheKey,state);
       state.image.onload=()=>{
         state.loading=false;
-        if(!gl||gl.isContextLost?.())return;
+        // An image request started by an old renderer must not allocate resources
+        // after WebGL restore or a manual renderer rebuild.
+        if(resourceGeneration!==rendererResourceGeneration
+          ||liveryTextures.get(cacheKey)!==state||!gl||gl.isContextLost?.())return;
+        let texture=null;
         try{
-          const texture=gl.createTexture();
+          texture=gl.createTexture();
           if(!texture)throw new Error('チームラッピング用テクスチャを確保できません');
           gl.bindTexture(gl.TEXTURE_2D,texture);
           gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+          verifyGlTransfer('チームラッピング画像のGPU転送');
           const imageWidth=state.image.naturalWidth||state.image.width;
           const imageHeight=state.image.naturalHeight||state.image.height;
           const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;
@@ -5682,7 +5709,11 @@
           gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
           applyLiveryTextureAnisotropy(texture);
           state.texture=texture;
-        }catch(error){console.warn('Vehicle livery texture failed:',cacheKey,error);liveryTextures.delete(cacheKey);}
+        }catch(error){
+          if(texture)try{gl.deleteTexture(texture);}catch{}
+          if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
+          console.warn('Vehicle livery texture failed:',cacheKey,error);
+        }
       };
       state.image.onerror=()=>{state.loading=false;console.warn('Vehicle livery image could not load:',asset);};
       state.image.src=asset;
@@ -6630,7 +6661,7 @@
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
   }
-  function renderShowroomFrame(now){
+  function renderShowroomFrameInternal(now){
     if(!showroomActive)return;
     const showroomUniforms=loc,projectionUniform=showroomUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||!program||!showroomUniforms
@@ -6674,6 +6705,29 @@
       }
     }
     showroomRaf=requestAnimationFrame(renderShowroomFrame);
+  }
+  let showroomFrameErrorCount=0;
+  function renderShowroomFrame(now){
+    if(!showroomActive)return;
+    try{
+      renderShowroomFrameInternal(now);
+      if(showroomActive)showroomFrameErrorCount=0;
+    }catch(error){
+      showroomFrameErrorCount++;
+      rendererLastError=(error?.message||String(error)).slice(0,220);
+      rendererRenderErrorCount++;
+      console.warn('GT500 showroom frame was isolated:',error);
+      if(gl?.isContextLost?.()||contextLossActive){
+        showroomActive=false;showroomRaf=0;
+        return;
+      }
+      if(showroomFrameErrorCount>=3){
+        showroomActive=false;showroomRaf=0;
+        console.warn('3D showroom paused after repeated frame errors; the race renderer remains available.');
+        return;
+      }
+      showroomRaf=requestAnimationFrame(renderShowroomFrame);
+    }
   }
   function setQuality(name='high'){
     graphicsQuality=Object.prototype.hasOwnProperty.call(QUALITY_RENDER_SCALE,name)?name:'high';

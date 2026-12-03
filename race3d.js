@@ -3270,9 +3270,10 @@
     }
     // Use 16-bit element indices whenever the complete model fits; this halves
     // index-buffer memory for typical GT500 body meshes.
+    for(let i=0;i<rawIndices.length;i++)if(rawIndices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
+    if(rawIndices.length<3)throw new Error('GLBに有効な三角形がありません');
     const usesUint32Indices=vertexCount>65536;
     const indices=usesUint32Indices?new Uint32Array(rawIndices):new Uint16Array(rawIndices);
-    for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
     return {maker,fileName,interleaved:new Uint8Array(packedBuffer),vertexStride:16,positionScale:1/positionQuantization,
       indices,usesUint32Indices,vertexCount,indexCount:indices.length,triangleCount:indices.length/3,scale,
       bounds:{width:(maxX-minX)*scale,height:(maxY-minY)*scale,length:(maxZ-minZ)*scale}};

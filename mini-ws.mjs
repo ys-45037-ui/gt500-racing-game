@@ -27,9 +27,26 @@ class Peer extends EventEmitter {
     if (head?.length) this.#consume(head);
   }
   send(value) {
-    if (this.readyState !== OPEN) return;
+    if (this.readyState !== OPEN) return false;
     const data = Buffer.isBuffer(value) ? value : Buffer.from(String(value));
-    this.socket.write(makeFrame(1, data));
+    if(data.length>this.maxPayload){
+      this.close(1009,'Message too large');
+      return false;
+    }
+    // A slow or stalled peer must not accumulate an unbounded outbound queue
+    // when the host broadcasts frequent vehicle-state updates.
+    if(this.socket.writableLength>this.maxPayload*8){
+      this.socket.destroy();
+      this.#closed();
+      return false;
+    }
+    try{
+      return this.socket.write(makeFrame(1,data));
+    }catch(error){
+      this.emit('error',error);
+      this.#closed();
+      return false;
+    }
   }
   close(code = 1000, reason = '') {
     if (this.readyState !== OPEN) return;

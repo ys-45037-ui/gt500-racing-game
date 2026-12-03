@@ -2204,6 +2204,7 @@
   const IDENTITY_MATRIX=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   let wheelFrameTime=0;
   let showroomActive=false,showroomRaf=0,showroomCar=null,showroomYaw=0,showroomDragging=false,showroomPointerX=0,showroomLastFrame=0,showroomLastRender=0;
+  let showroomRequestGeneration=0;
   let showroomGround=null,showroomPlatform=null;
   function addTireSidewallMark(data,side,radius,width,tireCode){
     // Tiny embossed supplier marks use the tyre identity already registered for each 2025 entry.
@@ -4663,6 +4664,21 @@
       }
     });
   }
+  // One idempotent entry point for every transition back into the renderer.
+  // It waits out a lost context before touching shared GPU maps, rebuilds a partial
+  // initialization when needed, then verifies all standard bodies before UI use.
+  async function ensureRendererReady(list=window.GT500Cars||[],driverCar=null){
+    if(contextLossActive||gl?.isContextLost?.())await waitForRendererRecovery(30000);
+    if(rendererRecoveryPromise)await rendererRecoveryPromise;
+    if(!rendererReady||!gl||gl.isContextLost?.()){
+      if(contextLossActive||gl?.isContextLost?.())await waitForRendererRecovery(30000);
+      else{resetFailedRendererInit();init();}
+    }
+    if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('WebGL描画エンジンを復旧できませんでした。');
+    await prepareCars(list,driverCar);
+    if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('標準車体の準備中にWebGLが再び切り替わりました。');
+    return true;
+  }
   async function prepareCars(list=window.GT500Cars||[],driverCar=null,internalRecovery=false,recoveryRetry=0){
     // A new race must never upload vehicle buffers while recovery is rebuilding
     // the same shared maps. The recovery task itself bypasses this wait.
@@ -5608,8 +5624,11 @@
     const now=performance.now(),dx=eye[0]-state.x,dy=eye[1]-state.y,dz=eye[2]-state.z;
     const movedSq=dx*dx+dy*dy+dz*dz;
     const facingDot=forwardX*state.forwardX+forwardZ*state.forwardZ;
-    const refresh=state.cameraMode!==cameraMode||now-state.lastTime>=40||movedSq>=36
-      ||facingDot<.985||Math.abs(far-state.far)>1;
+    // Sharp bends can rotate the camera enough to invalidate every scenery chunk
+    // on consecutive frames. Use hysteresis + a bounded refresh cadence instead:
+    // the 18 m visibility margin keeps entering objects visible between updates.
+    const refresh=state.cameraMode!==cameraMode||now-state.lastTime>=90||movedSq>=100
+      ||(facingDot<.94&&now-state.lastTime>=55)||Math.abs(far-state.far)>1;
     if(!refresh)return state;
     state.full.length=0;state.lod.length=0;state.instances.length=0;
     rendererSceneryCullRefreshes++;
@@ -6996,26 +7015,32 @@
   }
   function startShowroom(car){
     showroomCar=car||showroomCar||window.GT500Cars?.[0];
-    if(rendererRecoveryPromise){
-      contextRecoveryRestartShowroom=true;
-      return;
-    }
-    if(contextLossActive||gl?.isContextLost?.()){
-      contextRecoveryRestartShowroom=true;
-      return;
-    }
-    try{
-      if(!rendererReady||!gl||gl.isContextLost?.()){
-        if(gl?.isContextLost?.())invalidateLostContextResources();
-        resetFailedRendererInit();init();
+    const request=++showroomRequestGeneration;
+    // A selection can be made while WebGL is still restoring. Queue the complete
+    // CPU/GPU vehicle preparation, then start only if this is still the latest car.
+    (async()=>{
+      try{
+        await ensureRendererReady(window.GT500Cars||[],showroomCar);
+        if(request!==showroomRequestGeneration||!canvas?.isConnected||contextLossActive||gl?.isContextLost?.())return;
+        if(!showroomActive){
+          showroomActive=true;showroomLastFrame=performance.now();showroomLastRender=0;
+          showroomFrameErrorCount=0;
+          showroomRaf=requestAnimationFrame(renderShowroomFrame);
+        }
+      }catch(error){
+        if(request===showroomRequestGeneration){
+          showroomActive=false;
+          dispatchRendererEvent('gt500-showroom-unavailable',{message:error?.message||String(error)});
+          console.warn('3D showroom recovery/preparation failed:',error);
+        }
       }
-      if(!showroomActive){showroomActive=true;showroomLastFrame=performance.now();showroomRaf=requestAnimationFrame(renderShowroomFrame);}
-    }catch(error){showroomActive=false;console.warn('3D showroom unavailable:',error);}
+    })();
   }
   function stopShowroom(){
+    showroomRequestGeneration++;
     showroomActive=false;
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

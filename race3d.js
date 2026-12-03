@@ -4534,7 +4534,53 @@
     skidMarkUploadAt=0;skidMarkVertexCount=0;
     wheelSpinPhases.clear();
   }
+  // Persistent CPU-side course cache. GPU buffers are deliberately rebuilt per WebGL context.
+  const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v1:';
+  let courseCacheDbPromise=null;
+  function openCourseCacheDb(){
+    if(!('indexedDB' in window))return Promise.resolve(null);
+    if(courseCacheDbPromise)return courseCacheDbPromise;
+    courseCacheDbPromise=new Promise(resolve=>{
+      let request;
+      try{request=indexedDB.open(COURSE_CACHE_DB,1);}catch{resolve(null);return;}
+      request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(COURSE_CACHE_STORE))db.createObjectStore(COURSE_CACHE_STORE);};
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>resolve(null);
+      request.onblocked=()=>resolve(null);
+    });
+    return courseCacheDbPromise;
+  }
+  function courseCacheKey(url){
+    const parsed=new URL(url,document.baseURI);parsed.hash='';parsed.searchParams.delete('_retry');
+    return COURSE_CACHE_PREFIX+parsed.pathname+parsed.search;
+  }
+  async function readCourseAssetCache(url){
+    const db=await openCourseCacheDb();if(!db)return null;
+    return new Promise(resolve=>{
+      try{const tx=db.transaction(COURSE_CACHE_STORE,'readonly'),request=tx.objectStore(COURSE_CACHE_STORE).get(courseCacheKey(url));
+        request.onsuccess=()=>resolve(request.result instanceof ArrayBuffer&&request.result.byteLength?request.result:null);
+        request.onerror=()=>resolve(null);
+      }catch{resolve(null);}
+    });
+  }
+  async function writeCourseAssetCache(url,bytes){
+    if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>96*1024*1024)return false;
+    const db=await openCourseCacheDb();if(!db)return false;
+    return new Promise(resolve=>{
+      try{const tx=db.transaction(COURSE_CACHE_STORE,'readwrite');tx.objectStore(COURSE_CACHE_STORE).put(bytes.slice(0),courseCacheKey(url));
+        tx.oncomplete=()=>resolve(true);tx.onerror=()=>resolve(false);tx.onabort=()=>resolve(false);
+      }catch{resolve(false);}
+    });
+  }
+  async function removeCourseAssetCache(url){
+    const db=await openCourseCacheDb();if(!db)return;
+    try{const tx=db.transaction(COURSE_CACHE_STORE,'readwrite');tx.objectStore(COURSE_CACHE_STORE).delete(courseCacheKey(url));}catch{}
+  }
   async function fetchCourseAsset(url,label,decode,attempts=3){
+    const saved=await readCourseAssetCache(url);
+    if(saved){
+      try{return decode(saved);}catch{await removeCourseAssetCache(url);}
+    }
     let lastError=null;
     for(let attempt=1;attempt<=attempts;attempt++){
       const controller=new AbortController();
@@ -4580,6 +4626,7 @@
           bytes=await response.arrayBuffer();
         }
         if(!bytes.byteLength)throw new Error(`${label}が空のデータでした。`);
+        await writeCourseAssetCache(url,bytes);
         return decode(bytes,response);
       }catch(error){
         lastError=error;
@@ -4590,6 +4637,26 @@
     }
     if(lastError?.name==='AbortError')throw new Error(`${label}の読み込みがタイムアウトしました。通信状態を確認して再試行してください。`);
     throw new Error(lastError?.message||`${label}を読み込めませんでした。`);
+  }
+  async function preloadCourseData(trackId,onProgress=null){
+    const id=COURSE_IDS[trackId]||trackId;
+    if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
+    const report=message=>{try{onProgress?.(message);}catch{}};
+    report('コースデータを端末ストレージへ保存しています…');
+    const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
+    const jobs=[
+      (id==='suzuka'||id==='motegi')?Promise.resolve(null):fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
+      fetchCourseAsset(pathUrl,'3D走行ライン',bytes=>{
+        let parsed;try{parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}
+        catch{throw new Error('走行ラインJSONの形式が正しくありません。');}
+        return parsed;
+      })
+    ];
+    const [mesh,path]=await Promise.all(jobs);
+    if(mesh&&(mesh.byteLength<28000||mesh.byteLength%28!==0))throw new Error('コースメッシュの保存データが不完全です。');
+    if(!Array.isArray(path?.courses?.[id])||path.courses[id].length<100)throw new Error('走行ラインの保存データが不完全です。');
+    report('コースデータを端末に保存しました。レース開始時の読み込みを短縮できます。');
+    return {trackId:id,meshBytes:mesh?.byteLength||0,pathPoints:path.courses[id].length};
   }
   async function loadCourse(trackId,onProgress=null) {
     const report=message=>{try{onProgress?.(message);}catch{}};
@@ -6077,5 +6144,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

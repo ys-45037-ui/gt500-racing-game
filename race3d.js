@@ -3000,26 +3000,23 @@
     window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
     return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,bounds:model.bounds,savedLocally:true};
   }
-  const BUILTIN_VEHICLE_MODELS={
-    honda:{url:'./assets/vehicles/civic-gt500-2025.glb.br',fileName:'Civic Type R-GT 2025 (built-in).glb'},
-    toyota:{url:'./assets/vehicles/supra-gt500-2025.glb.br',fileName:'GR Supra GT500 2025 (built-in).glb'},
-    nissan:{url:'./assets/vehicles/z-gt500-2025.glb.br',fileName:'Z NISMO GT500 2025 (built-in).glb'}
-  };
-  async function fetchBuiltinVehicleBytes(url,label){
-    const response=await fetch(url,{cache:'force-cache'});
-    if(!response.ok)throw new Error(label+'の取得に失敗しました (HTTP '+response.status+')');
-    // The server advertises Content-Encoding: br, so fetch transparently
-    // decompresses the built-in model before returning its ArrayBuffer.
-    const bytes=await response.arrayBuffer();
-    if(!bytes.byteLength)throw new Error(label+'の展開結果が空でした。');
-    return bytes;
+  function makeGeneratedVehicleRecord(maker){
+    const labels={honda:'Civic Type R-GT',toyota:'GR Supra GT500',nissan:'Z NISMO GT500'};
+    return {
+      maker,
+      fileName:labels[maker]+' 2025 (game built-in 3D model)',
+      source:'builtin',
+      procedural:true,
+      vertexCount:0,
+      triangleCount:0
+    };
   }
   async function restoreVehicleModels(){
     if(vehicleRestorePromise)return vehicleRestorePromise;
     vehicleRestorePromise=(async()=>{
       let records=[];
       try{records=await readVehicleModelRecords();}
-      catch(error){console.warn('Browser model storage unavailable; built-in models will be kept in memory:',error);}
+      catch(error){console.warn('Browser model storage unavailable; native GT500 models will be used in memory:',error);}
       const saved=new Map(records.filter(record=>record?.arrayBuffer&&['honda','toyota','nissan'].includes(record.maker)).map(record=>[record.maker,record]));
       for(const maker of ['honda','toyota','nissan']){
         let model=importedVehicleModels.get(maker)||null;
@@ -3027,20 +3024,24 @@
           const record=saved.get(maker);
           if(record){
             try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
-            catch(error){console.warn('Saved '+maker+' model was invalid; using the bundled standard model:',error);}
+            catch(error){console.warn('Saved '+maker+' GLB was invalid; the game built-in 3D body will be used:',error);}
           }
         }
-        if(!model){
-          const builtin=BUILTIN_VEHICLE_MODELS[maker];
-          const bytes=await fetchBuiltinVehicleBytes(builtin.url,builtin.fileName);
-          model=parseGlbVehicle(bytes,maker,builtin.fileName);
-          if(window.indexedDB){
-            try{await writeVehicleModelRecord({maker,fileName:builtin.fileName,arrayBuffer:bytes,updatedAt:Date.now(),source:'builtin'});}
-            catch(error){console.warn('Built-in '+maker+' model could not be cached locally:',error);}
-          }
-        }
+        if(!model)model=makeGeneratedVehicleRecord(maker);
         importedVehicleModels.set(maker,model);
-        if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker))uploadImportedVehicleMesh(model);
+        if(gl&&!gl.isContextLost?.()&&!importedVehicleMeshes.has(maker)){
+          if(model.procedural){
+            importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+          }else{
+            try{uploadImportedVehicleMesh(model);}
+            catch(error){
+              console.warn('Saved '+maker+' GLB is not supported by this GPU; using the game built-in 3D body:',error);
+              model=makeGeneratedVehicleRecord(maker);
+              importedVehicleModels.set(maker,model);
+              importedVehicleMeshes.set(maker,{...model,glbVehicle:false,procedural:true});
+            }
+          }
+        }
         window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
       }
       return getVehicleModelStatus();
@@ -3050,8 +3051,10 @@
   function getVehicleModelStatus(){
     return ['honda','toyota','nissan'].map(maker=>{
       const model=importedVehicleModels.get(maker)||importedVehicleMeshes.get(maker);
-      const uploaded=!!importedVehicleMeshes.get(maker)?.glbVehicle;
-      return {maker,loaded:!!model,uploaded,fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
+      const mesh=importedVehicleMeshes.get(maker);
+      const uploaded=!!mesh&&(!!mesh.glbVehicle||!!mesh.procedural);
+      return {maker,loaded:!!model,uploaded,builtIn:!!mesh?.procedural,
+        fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
     });
   }
   function getImportedVehicleMesh(car){return importedVehicleMeshes.get(vehicleMakerKey(car))||null;}
@@ -3149,6 +3152,43 @@
     gl.uniform1f(loc.glbPaint,0);
     gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
+  }
+  // Native game data provides a three-shape GT500 baseline even on a first visit
+  // where no optional user GLB has been imported. Team-specific paint and sponsor
+  // artwork are still applied from the same per-entry vehicle data.
+  function drawGeneratedVehicleBody(car,position,yaw,highDetail=true){
+    const mesh=getCarBuffer(car),transform=modelMatrix(position,yaw);
+    gl.useProgram(program);
+    gl.uniform1f(loc.glbPaint,0);
+    gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.glbHighDetail,1);
+    gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    if(mesh.shellBuffer&&mesh.shellCount){
+      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,transform);
+      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
+    }
+    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
+    gl.uniformMatrix4fv(loc.model,false,transform);
+    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    if(highDetail)drawCarLiveryDecals(car,position,yaw);
+    if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      bindInterleaved(mesh.glassBuffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,transform);
+      gl.drawArrays(gl.TRIANGLES,0,mesh.glassCount);
+      gl.depthMask(true);gl.disable(gl.BLEND);
+    }
+    gl.uniform1f(loc.glbPaint,0);
+    gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.glbHighDetail,1);
+    gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    gl.useProgram(program);
+  }
+  function drawVehicleBody(mesh,car,position,yaw,highDetail=true){
+    if(mesh?.procedural)drawGeneratedVehicleBody(car,position,yaw,highDetail);
+    else drawImportedVehicleBody(mesh,car,position,yaw,highDetail);
   }
   function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
@@ -4210,12 +4250,13 @@
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     const requiredMakers=['honda','toyota','nissan'];
     const missing=requiredMakers.filter(maker=>!importedVehicleMeshes.has(maker));
-    if(missing.length){
-      const labels={honda:'Honda Civic GLB',toyota:'Toyota Supra GLB',nissan:'Nissan Z GLB'};
-      throw new Error('本物の標準車体GLBが未登録です：'+missing.map(maker=>labels[maker]).join('・')+'。画面上部の「2025 GT500 標準車体モデル」から3ファイルすべてを登録してください。');
-    }
+    if(missing.length)throw new Error('ゲーム内蔵の標準3D車体を登録できませんでした：'+missing.join('・'));
     for(const car of cars){
-      if(!getImportedVehicleMesh(car))throw new Error('No.'+(car?.no||'?')+' の標準GLB車体が見つかりません。メーカー別の3Dモデル登録を確認してください。');
+      const body=getImportedVehicleMesh(car);
+      if(!body)throw new Error('No.'+(car?.no||'?')+' の標準3D車体データが見つかりません。');
+      // Build every native fallback body before the grid is shown so the first race
+      // frames do not need to generate 15 individual meshes at once.
+      if(body.procedural)getCarBuffer(car);
       getWheelBuffer(car);
     }
     if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
@@ -4945,11 +4986,9 @@
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
     const baseY=y+extraHeight;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
-    const imported=getImportedVehicleMesh(car);
-    if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawImportedVehicleBody(imported,car,[x,baseY,z],yaw,detailed);
-    // The chassis shell is 100% the supplied GLB. Only independently animated tyre
-    // assemblies are generated by the renderer.
+    const body=getImportedVehicleMesh(car);
+    if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
+    drawVehicleBody(body,car,[x,baseY,z],yaw,detailed);
     drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
   }
   function applyLiveryTextureAnisotropy(texture){
@@ -5163,9 +5202,9 @@
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
     const yaw=s.yaw+headingOffset;
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
-    const imported=getImportedVehicleMesh(car);
-    if(!imported)throw new Error('本物の3D標準車体がGPUに登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawImportedVehicleBody(imported,car,p,yaw,detail);
+    const body=getImportedVehicleMesh(car);
+    if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
+    drawVehicleBody(body,car,p,yaw,detail);
     drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
   }
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
@@ -5868,7 +5907,7 @@
         // Garage preview must use the exact same imported shell and surface materials
         // as the race renderer; do not fall back to the procedural legacy body.
         const position=[0,baseY,0];
-        drawImportedVehicleBody(imported,car,position,yaw);
+        drawVehicleBody(imported,car,position,yaw,true);
         drawImportedVehicleWheels(car,position,yaw,0,0,true);
       }else{
         // No simplified replacement body: the setup panel shows which native GLBs remain to be imported.

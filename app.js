@@ -589,6 +589,7 @@ async function startRace(fromOnline){
     if(!startupIsCurrent())return;
     // Timed-out startup work must not keep uploading an abandoned course.
     window.GT500Race3D?.cancelCourseLoad?.();
+    window.GT500Race3D?.cancelVehiclePreparation?.();
     clearInterval(countdownTimer);countdownTimer=0;
     setRaceLoading(false);$('countdown')?.classList.add('hidden');
     console.error('3D course load failed; no lower-detail fallback will be used',e);

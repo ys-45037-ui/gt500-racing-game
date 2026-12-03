@@ -366,8 +366,9 @@ function handleServerMessage(m){
   if(m.type==='player:state'){
     const state=m.state;
     if(!state||typeof state.id!=='string'||state.id===myPlayerId)return;
-    const hasProgress=Number.isFinite(Number(state.progress));
-    const hasWorldPosition=Number.isFinite(Number(state.x))&&Number.isFinite(Number(state.z));
+    const hasUsableNumber=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value));
+    const hasProgress=hasUsableNumber(state.progress);
+    const hasWorldPosition=hasUsableNumber(state.x)&&hasUsableNumber(state.z);
     if(!hasProgress&&!hasWorldPosition)return;
     const received=performance.now();
     const previous=peerStates.get(state.id);

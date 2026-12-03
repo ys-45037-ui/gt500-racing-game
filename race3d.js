@@ -82,6 +82,7 @@
     uniform vec3 uLightDirection; uniform vec3 uFogColor;
     uniform float uFogNear; uniform float uFogFar;
     uniform vec4 uGlbBaseColor; uniform float uGlbPaint; uniform float uGlbWheelMask; uniform float uGlbHighDetail;
+    uniform float uVehicleGeneratedPBR;
     uniform sampler2D uVehicleLivery; uniform float uVehicleLiveryEnabled; uniform float uVehicleLiveryType;
     uniform vec4 uVehicleSideLowerRect; uniform vec4 uVehicleSideUpperRect;
     uniform vec4 uVehicleHoodRect; uniform vec4 uVehicleRoofRect; uniform vec4 uVehicleDeckRect;
@@ -110,7 +111,9 @@
     }
     void main(){
       // Static track geometry uses compact lighting; the imported GT500 shell keeps full PBR.
-      if(uGlbPaint<0.5){
+      // Native standard-body cars use the full vehicle material only inside the close-detail radius.
+      // Track geometry and distant vehicles stay on the lighter path.
+      if(uGlbPaint<0.5&&uVehicleGeneratedPBR<0.5){
         vec3 fastNormal=normalize(vNormal),fastLight=normalize(uLightDirection);
         vec3 fastView=normalize(-vViewPosition);
         float fastDiffuse=max(dot(fastNormal,fastLight),0.0);
@@ -297,7 +300,8 @@
       float luminance=(paintColor.r+paintColor.g+paintColor.b)/3.0;
       // Spatially stable micro-grain gives asphalt a less synthetic, uniformly flat finish.
       float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
-      float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)*(1.0-smoothstep(0.48,0.72,luminance));
+      float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)
+        *(1.0-smoothstep(0.48,0.72,luminance))*(1.0-uVehicleGeneratedPBR);
       float fineGrain=0.0,broadGrain=0.0;
       if(asphaltMask>0.001){
         fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
@@ -310,7 +314,8 @@
       albedo*=1.0-rubberWear*0.058*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
-      float foliageMask=smoothstep(0.035,0.15,greenDominance)*smoothstep(0.11,0.28,paintColor.g);
+      float foliageMask=smoothstep(0.035,0.15,greenDominance)
+        *smoothstep(0.11,0.28,paintColor.g)*(1.0-uVehicleGeneratedPBR);
       float turfGrain=0.0;
       if(foliageMask>0.001)turfGrain=noise21(vWorldPosition.xz*1.25)-0.5;
       // One stable noise octave retains natural variation with less fragment work.
@@ -771,6 +776,7 @@
       fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
       glbBaseColor:gl.getUniformLocation(program,'uGlbBaseColor'),glbPaint:gl.getUniformLocation(program,'uGlbPaint'),
       glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),glbHighDetail:gl.getUniformLocation(program,'uGlbHighDetail'),
+      vehicleGeneratedPBR:gl.getUniformLocation(program,'uVehicleGeneratedPBR'),
       vehicleLivery:gl.getUniformLocation(program,'uVehicleLivery'),
       vehicleLiveryEnabled:gl.getUniformLocation(program,'uVehicleLiveryEnabled'),vehicleLiveryType:gl.getUniformLocation(program,'uVehicleLiveryType'),
       vehicleSideLowerRect:gl.getUniformLocation(program,'uVehicleSideLowerRect'),vehicleSideUpperRect:gl.getUniformLocation(program,'uVehicleSideUpperRect'),
@@ -783,6 +789,7 @@
     vehicleInstancing=gl.getExtension('ANGLE_instanced_arrays');
     vehicleInstanceBuffer=vehicleInstancing?gl.createBuffer():null;
     gl.uniform1f(loc.vehicleInstanced,0);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);
     const environmentTextures=buildRacingEnvironmentTextures();
     environmentTextureSharp=environmentTextures?.sharp||null;
     environmentTextureSoft=environmentTextures?.soft||null;
@@ -3145,6 +3152,7 @@
   }
   function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
     gl.useProgram(program);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
@@ -3174,10 +3182,12 @@
   // artwork are still applied from the same per-entry vehicle data.
   function drawGeneratedVehicleBody(car,position,yaw,highDetail=true){
     const mesh=getCarBuffer(car),transform=modelMatrix(position,yaw);
+    const useNearPBR=!!highDetail;
     gl.useProgram(program);
     gl.uniform1f(loc.glbPaint,0);
     gl.uniform1f(loc.glbWheelMask,0);
-    gl.uniform1f(loc.glbHighDetail,1);
+    gl.uniform1f(loc.glbHighDetail,useNearPBR?1:0);
+    gl.uniform1f(loc.vehicleGeneratedPBR,useNearPBR?1:0);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
     if(mesh.shellBuffer&&mesh.shellCount){
       bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
@@ -3187,8 +3197,10 @@
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,transform);
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Team logos and wraps remain visible at every distance; cached geometry is one draw call.
-    drawCarLiveryDecals(car,position,yaw);
+    // Move to the lightweight path for the separate decal and glass passes.
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);
+    gl.uniform1f(loc.glbHighDetail,1);
+    if(highDetail)drawCarLiveryDecals(car,position,yaw);
     if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -3200,6 +3212,7 @@
     gl.uniform1f(loc.glbPaint,0);
     gl.uniform1f(loc.glbWheelMask,0);
     gl.uniform1f(loc.glbHighDetail,1);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
     gl.useProgram(program);
   }

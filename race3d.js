@@ -4411,7 +4411,9 @@
     if(lastError?.name==='AbortError')throw new Error(`${label}の読み込みがタイムアウトしました。通信状態を確認して再試行してください。`);
     throw new Error(lastError?.message||`${label}を読み込めませんでした。`);
   }
-  async function loadCourse(trackId) {
+  async function loadCourse(trackId,onProgress=null) {
+    const report=message=>{try{onProgress?.(message);}catch{}};
+    report('3Dコースの読み込みを開始しています…');
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
     if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
     if (!rendererReady || !gl || gl.isContextLost?.()) {
@@ -4427,7 +4429,7 @@
     if(cache.has(id)){
       const cached=cache.get(id);
       switchActiveCourse(cached);
-      try{uploadCourse();return currentCourse;}
+      try{await uploadCourse(report);return currentCourse;}
       catch(error){
         disposeCourseGpuResources(cached);
         if(courseBuffer){try{gl.deleteBuffer(courseBuffer);}catch{}courseBuffer=gl.createBuffer();}
@@ -4435,6 +4437,7 @@
         throw new Error('3Dコース再転送に失敗しました: '+(error?.message||error));
       }
     }
+    report('コースの走行ライン・地形データを取得中…');
     const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
     const [meshBytes,pathBytes]=await Promise.all([
       (id==='suzuka'||id==='motegi')?Promise.resolve(null):fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
@@ -4462,7 +4465,7 @@
     };
     switchActiveCourse(c);
     try{
-      uploadCourse();
+      await uploadCourse(report);
       cache.set(id,c);
     }catch(error){
       disposeCourseGpuResources(c);
@@ -4502,27 +4505,36 @@
     return uploadStaticCourseMesh(data,'路面メッシュ');
   }
   function buildSuzukaTerrain(course){
-    const pts=course.path,n=pts.length;if(n<100)return null;
+    // Broad backdrop terrain can use a lighter centreline sample. The actual road
+    // mesh and physics continue to use every original path point.
+    const fullPath=course.path,fullCount=fullPath.length;
+    if(fullCount<100)return null;
+    const stride=Math.max(1,Math.ceil(fullCount/560)),sourceIndices=[];
+    for(let i=0;i<fullCount;i+=stride)sourceIndices.push(i);
+    if(sourceIndices[sourceIndices.length-1]!==fullCount-1)sourceIndices.push(fullCount-1);
+    const pts=sourceIndices.map(i=>fullPath[i]),n=pts.length;
     let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
     for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
     const margin=230,steps=96;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
     const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearestGrid=[];
-    const routeDistance=new Float64Array(n+1);
-    for(let i=0;i<n;i++){
-      const a=pts[i],b=pts[(i+1)%n];
-      routeDistance[i+1]=routeDistance[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+    const fullRouteDistance=new Float64Array(fullCount+1);
+    for(let i=0;i<fullCount;i++){
+      const a=fullPath[i],b=fullPath[(i+1)%fullCount];
+      fullRouteDistance[i+1]=fullRouteDistance[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
     }
+    const routeDistance=sourceIndices.map(index=>fullRouteDistance[index]);
     const crossings=(course.gradeSeparatedCrossings||[]).map(c=>({
       lower:Number(c.lowerDistance),upper:Number(c.upperDistance)
     })).filter(c=>Number.isFinite(c.lower)&&Number.isFinite(c.upper));
     const inRange=(value,center,radius)=>Math.abs(value-center)<=radius;
     const segments=pts.map((p,i)=>{
+      const sourceIndex=sourceIndices[i],nextIndex=sourceIndices[(i+1)%n];
       const along=routeDistance[i];
       return {
         a:p,b:pts[(i+1)%n],
-        bankA:Number(course.roadCross?.[i])||0,
-        bankB:Number(course.roadCross?.[(i+1)%n])||0,
+        bankA:Number(course.roadCross?.[sourceIndex])||0,
+        bankB:Number(course.roadCross?.[nextIndex])||0,
         crossingLower:crossings.some(c=>inRange(along,c.lower,150)),
         crossingUpper:crossings.some(c=>inRange(along,c.upper,150))
       };
@@ -4674,20 +4686,30 @@
     }
     return uploadStaticCourseMesh(data,'路面オーバーレイ');
   }
-  function uploadCourse(){
-    uploadMainCourseMesh(currentCourse);
-    vertexCount=currentCourse.vertexCount;
-    if(!currentCourse.runoffAreas)currentCourse.runoffAreas=buildRunoffAreas(currentCourse);
-    if(!currentCourse.roadOverlay)currentCourse.roadOverlay=buildRoadOverlay(currentCourse);
-    if(!currentCourse.outerBarrier)currentCourse.outerBarrier=buildOuterBarrier(currentCourse);
-    if(!currentCourse.startGrid)currentCourse.startGrid=buildStartGrid(currentCourse);
-    if(!currentCourse.trackDetails)currentCourse.trackDetails=buildTrackDetails(currentCourse);
-    if(!currentCourse.brakingBoards)currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);
-    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaTerrain)currentCourse.suzukaTerrain=buildSuzukaTerrain(currentCourse);
-    if(currentCourse.id==='motegi'&&!currentCourse.motegiTerrain)currentCourse.motegiTerrain=buildMotegiTerrain(currentCourse);
-    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);
-    if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)currentCourse.regionalScenery=buildRegionalScenery(currentCourse);
-    cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;
+  const yieldCourseFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  async function uploadCourse(onProgress=null){
+    const stage=async(label,work)=>{
+      try{onProgress?.(label);}catch{}
+      // Let the loading overlay paint before the next CPU/GPU-heavy build step.
+      await yieldCourseFrame();
+      return work();
+    };
+    await stage('コース本体メッシュをGPUへ転送中…',()=>{
+      uploadMainCourseMesh(currentCourse);
+      vertexCount=currentCourse.vertexCount;
+    });
+    if(!currentCourse.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{currentCourse.runoffAreas=buildRunoffAreas(currentCourse);});
+    if(!currentCourse.roadOverlay)await stage('アスファルト路面を構築中…',()=>{currentCourse.roadOverlay=buildRoadOverlay(currentCourse);});
+    if(!currentCourse.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{currentCourse.outerBarrier=buildOuterBarrier(currentCourse);});
+    if(!currentCourse.startGrid)await stage('スタートグリッドを配置中…',()=>{currentCourse.startGrid=buildStartGrid(currentCourse);});
+    if(!currentCourse.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{currentCourse.trackDetails=buildTrackDetails(currentCourse);});
+    if(!currentCourse.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);});
+    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{currentCourse.suzukaTerrain=buildSuzukaTerrain(currentCourse);});
+    if(currentCourse.id==='motegi'&&!currentCourse.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{currentCourse.motegiTerrain=buildMotegiTerrain(currentCourse);});
+    if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
+    if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
+      await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
+    await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;

@@ -780,6 +780,18 @@
   function dispatchRendererEvent(name,detail={}){
     try{window.dispatchEvent(new CustomEvent(name,{detail}));}catch{}
   }
+  function requestContextRestore(){
+    if(!gl||!contextLossActive)return false;
+    try{
+      const extension=gl.getExtension('WEBGL_lose_context');
+      if(!extension)return false;
+      extension.restoreContext();
+      return true;
+    }catch(error){
+      console.warn('WebGL context restore request failed:',error);
+      return false;
+    }
+  }
   function bindRendererContextEvents(target){
     if(!target||rendererContextEventCanvases.has(target))return;
     rendererContextEventCanvases.add(target);
@@ -791,6 +803,11 @@
       showroomRaf=0;showroomActive=false;
       invalidateLostContextResources();
       dispatchRendererEvent('gt500-renderer-context-lost');
+      // The browser normally restores automatically after preventDefault; request
+      // restoration explicitly as a second chance on browsers exposing the extension.
+      setTimeout(()=>{
+        if(contextLossActive&&gl?.isContextLost?.())requestContextRestore();
+      },900);
     },false);
     target.addEventListener('webglcontextrestored',()=>{
       contextLossActive=false;
@@ -6505,5 +6522,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,preloadCourseData,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

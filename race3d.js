@@ -3226,13 +3226,25 @@
     if(!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
     if(!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
     const old=importedVehicleMeshes.get(model.maker);
-    if(old){if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);}
     const buffer=gl.createBuffer(),indexBuffer=gl.createBuffer();
-    if(!buffer||!indexBuffer)throw new Error('GPUに車体メッシュ用バッファを確保できません');
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,model.interleaved,gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
-    importedVehicleMeshes.set(model.maker,{...model,buffer,indexBuffer,glbVehicle:true});
-    return true;
+    if(!buffer||!indexBuffer){
+      if(buffer)try{gl.deleteBuffer(buffer);}catch{}
+      if(indexBuffer)try{gl.deleteBuffer(indexBuffer);}catch{}
+      throw new Error('GPUに車体メッシュ用バッファを確保できません');
+    }
+    try{
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,model.interleaved,gl.STATIC_DRAW);
+      verifyGlTransfer(model.maker+'車体頂点のGPU転送');
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
+      verifyGlTransfer(model.maker+'車体インデックスのGPU転送');
+      importedVehicleMeshes.set(model.maker,{...model,buffer,indexBuffer,glbVehicle:true});
+      if(old){if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);}
+      return true;
+    }catch(error){
+      try{gl.deleteBuffer(buffer);}catch{}
+      try{gl.deleteBuffer(indexBuffer);}catch{}
+      throw error;
+    }
   }
   async function importVehicleModel(file,maker){
     const key=vehicleMakerKey(maker);
@@ -4776,7 +4788,54 @@
     }
     currentCourse=nextCourse;
   }
+  function releaseLiveRendererGpuResources(){
+    // Manual recovery can happen while the WebGL context is still alive. Release
+    // every tracked allocation before rebuilding it; simply clearing Maps leaks
+    // GPU memory and can make the next recovery trigger another context loss.
+    if(!gl||contextLossActive||gl.isContextLost?.())return false;
+    const buffers=new Set(),textures=new Set(),programs=new Set();
+    const addBuffer=value=>{if(value)buffers.add(value);};
+    const addTexture=value=>{if(value)textures.add(value);};
+    const collectResource=resource=>{
+      if(!resource)return;
+      addBuffer(resource.buffer);addBuffer(resource.indexBuffer);
+      addBuffer(resource.lodBuffer);addBuffer(resource.instanceBuffer);
+      addBuffer(resource.postFallback?.buffer);
+      if(Array.isArray(resource.buffers))for(const item of resource.buffers)addBuffer(item?.buffer||item);
+    };
+    const courses=new Set(cache.values());
+    if(currentCourse)courses.add(currentCourse);
+    for(const course of courses)for(const key of COURSE_GPU_FIELDS)collectResource(course[key]);
+    for(const resource of importedVehicleMeshes.values())collectResource(resource);
+    for(const map of [carBuffers,cockpitBuffers,steeringWheelBuffers,brakeLightBuffers,
+      headlightGlowBuffers,brakeCaliperBuffers,wheelBuffers]){
+      for(const resource of map.values())collectResource(resource);
+    }
+    for(const resource of vehicleLiveryMeshes.values())if(resource?.owned)collectResource(resource);
+    collectResource(showroomGround);collectResource(showroomPlatform);
+    addBuffer(courseBuffer);addBuffer(particleBuffer);addBuffer(skidMarkBuffer);
+    addBuffer(vehicleInstanceBuffer);addBuffer(sceneryPostBuffer);addBuffer(vehicleShadowBuffer);
+    addBuffer(skyBuffer);addBuffer(liveryBuffer);
+    for(const state of liveryTextures.values())addTexture(state?.texture);
+    addTexture(environmentTextureSharp?.sharp);addTexture(environmentTextureSharp?.soft);
+    addTexture(environmentTextureSharp?.texture);addTexture(environmentTextureSoft);
+    for(const value of [program,skyProgram,liveryProgram,particleProgram])if(value)programs.add(value);
+    try{
+      if(gpuTimerExtension){
+        if(gpuTimerActive?.query)gpuTimerExtension.deleteQueryEXT(gpuTimerActive.query);
+        for(const slot of gpuTimerPool)if(slot?.query)gpuTimerExtension.deleteQueryEXT(slot.query);
+      }
+    }catch{}
+    for(const buffer of buffers)try{gl.deleteBuffer(buffer);}catch{}
+    for(const texture of textures)try{gl.deleteTexture(texture);}catch{}
+    for(const handle of programs)try{gl.deleteProgram(handle);}catch{}
+    try{gl.useProgram(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);}catch{}
+    return true;
+  }
   function invalidateLostContextResources(){
+    // On a real context-loss event, WebGL objects are already invalid and must
+    // not be deleted. On an in-place recovery, explicitly free them first.
+    releaseLiveRendererGpuResources();
     rendererReady=false;
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
     if(currentCourse)for(const key of COURSE_GPU_FIELDS)currentCourse[key]=null;

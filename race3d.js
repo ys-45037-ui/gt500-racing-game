@@ -1286,7 +1286,7 @@
       }
       travelled+=len;
     }
-    return uploadStaticCourseMesh(data,'コース路面ディテール');
+    return uploadStaticCourseMesh(data,'コース路面ディテール',course.id==='motegi',768);
   }
   // Suzuka-specific scenery built from the measured path trace. Distances are approximate
   // placements from the official course diagram, not surveyed object coordinates.
@@ -2124,7 +2124,7 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'コース外側バリア');
+    return uploadStaticCourseMesh(data,'コース外側バリア',course.id==='motegi',1536);
   }
   function buildStartGrid(course){
     const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
@@ -4686,7 +4686,7 @@
   }
   // Transfer scenery vertices with a small reusable staging array.
   // Avoid duplicating a complete JS number array into a second full-size Float32Array.
-  function uploadStaticCourseMesh(data,label,spatialChunks=false){
+  function uploadStaticCourseMesh(data,label,spatialChunks=false,chunkVertexCount=12288){
     if(!data||!data.length)return null;
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
     const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
@@ -4702,7 +4702,7 @@
     };
     if(spatialChunks){
       chunks=[];
-      const verticesPerChunk=12288;
+      const verticesPerChunk=Math.max(192,Math.floor((Number(chunkVertexCount)||12288)/3)*3);
       for(let first=0;first<count;first+=verticesPerChunk){
         const end=Math.min(count,first+verticesPerChunk);
         let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
@@ -5246,7 +5246,7 @@
       const a=edges[i],b=edges[(i+1)%n];
       pushQuad(data,a.left,b.left,b.right,a.right,color);
     }
-    return uploadStaticCourseMesh(data,'路面メッシュ');
+    return uploadStaticCourseMesh(data,'路面メッシュ',course.id==='motegi',192);
   }
   function buildSuzukaTerrain(course){
     // Broad backdrop terrain can use a lighter centreline sample. The actual road
@@ -5428,7 +5428,7 @@
         pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
       }
     }
-    return uploadStaticCourseMesh(data,'路面オーバーレイ');
+    return uploadStaticCourseMesh(data,'路面オーバーレイ',course.id==='motegi',384);
   }
   const yieldCourseFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   async function uploadCourse(onProgress=null,isCurrent=()=>true){
@@ -6546,36 +6546,39 @@
       const side=Math.abs(dx*camRightX+dz*camRightZ);
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
+    // Reuse the same chunk/frustum culling path for Motegi's long, detailed track
+    // meshes. The road return and hairpin used to submit the complete circuit's
+    // kerbs, runoff and barriers every frame, even when hidden behind the camera.
+    const drawTrackResource=resource=>{
+      if(!resource?.buffer)return;
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+      drawCourseScenery(resource,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,
+        camRightX,camRightZ,cameraHalfWidth,fogFar);
+    };
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
     if(courseTerrain){
       gl.enable(gl.DEPTH_TEST);
-      bindInterleaved(courseTerrain.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      drawCourseScenery(courseTerrain,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+      drawTrackResource(courseTerrain);
     }
     if(currentCourse.runoffAreas){
-      bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.runoffAreas.count);
+      gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.runoffAreas);
     }
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
-      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+      gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.regionalScenery);
     }
     // Draw asphalt after nearby scenery; depth testing remains enabled so distant objects stay correctly occluded.
     if(currentCourse.roadOverlay){
       gl.enable(gl.DEPTH_TEST);
-      bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
+      drawTrackResource(currentCourse.roadOverlay);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     if(currentCourse.outerBarrier){
-      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.outerBarrier.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.outerBarrier.count);
+      gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.outerBarrier);
     }
     if(currentCourse.startGrid){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.startGrid.buffer,40,gl.FLOAT,false,24);
@@ -6583,10 +6586,11 @@
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
     if(currentCourse.trackDetails){
+      // Keep the existing Motegi overlay ordering/visibility behaviour, but submit
+      // only nearby track-detail chunks instead of the entire lap's mesh.
       if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
-      bindInterleaved(currentCourse.trackDetails.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.trackDetails.count);
+      else gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.trackDetails);
       gl.enable(gl.DEPTH_TEST);
     }
     if(currentCourse.brakingBoards){
@@ -6595,14 +6599,12 @@
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
     if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
-      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+      gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.regionalScenery);
     }
     if(currentCourse.suzukaScenery){
-      gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+      gl.enable(gl.DEPTH_TEST);
+      drawTrackResource(currentCourse.suzukaScenery);
     }
     // AI cars
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;

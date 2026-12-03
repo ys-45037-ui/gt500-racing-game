@@ -1711,7 +1711,15 @@ function loop(now){
     }
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);
-    drawRace();
+    // Keep simulation at 120 Hz, but cap expensive full-scene rendering at 60 Hz.
+    // On 120/144 Hz displays this avoids duplicate GPU work without reducing
+    // vehicle detail, circuit geometry, texture quality or physics update rate.
+    game.renderAccumulator=(Number(game.renderAccumulator)||0)+frameDt;
+    const renderInterval=1/60;
+    if(game.renderAccumulator>=renderInterval){
+      game.renderAccumulator%=renderInterval;
+      drawRace();
+    }
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{

@@ -6,9 +6,13 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
-  const MAX_RENDER_PIXELS = 2097152;
-  const VEHICLE_DETAIL_RADIUS = { low: 58, medium: 76, high: 98, ultra: 116 };
+  // Limit fill-rate on integrated GPUs without removing scene geometry or vehicle skins.
+  const MAX_RENDER_PIXELS = 1572864;
+  // Imported GLB silhouettes and liveries remain visible at every distance; only micro-detail changes.
+  const VEHICLE_DETAIL_RADIUS = { low: 42, medium: 60, high: 82, ultra: 108 };
   const TEXTURE_ANISOTROPY = { low: 2, medium: 4, high: 8, ultra: 12 };
+  const SMOKE_PARTICLE_LIMIT = { low: 52, medium: 82, high: 128, ultra: 150 };
+  const SKID_MARK_LIMIT = { low: 320, medium: 500, high: 720, ultra: 900 };
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
@@ -4818,7 +4822,7 @@
   let vehicleShadowBuffer=null,vehicleShadowVertexCount=0;
   function getVehicleShadowBuffer(){
     if(vehicleShadowBuffer)return vehicleShadowBuffer;
-    const data=[],segments=32;
+    const data=[],segments=24;
     const add=(v,alpha)=>data.push(v[0],v[1],v[2],0,1,0,.018,.022,.027,alpha);
     const center=[0,.045,0],inner=[.72,1.55],outer=[1.38,2.62];
     for(let i=0;i<segments;i++){
@@ -4837,8 +4841,8 @@
       const point=(rx,rz,angle)=>[
         wheelX+Math.cos(angle)*rx,.042,wheelZ+Math.sin(angle)*rz
       ];
-      for(let i=0;i<24;i++){
-        const a=i*Math.PI*2/24,b=(i+1)*Math.PI*2/24;
+      for(let i=0;i<16;i++){
+        const a=i*Math.PI*2/16,b=(i+1)*Math.PI*2/16;
         const innerA=point(.255,.39,a),innerB=point(.255,.39,b);
         const outerA=point(.36,.52,a),outerB=point(.36,.52,b);
         add(tireCenter,.25);add(innerA,.17);add(innerB,.17);
@@ -5149,11 +5153,15 @@
         skidMarkLast[index]=current;
       }
     }else skidMarkLast=[null,null];
-    for(let i=skidMarkSegments.length-1;i>=0;i--){
+    // Compact expired marks in one stable pass instead of repeated array splices.
+    let liveMarks=0;
+    for(let i=0;i<skidMarkSegments.length;i++){
       const mark=skidMarkSegments[i];mark.life+=dt;
-      if(mark.life>=mark.maxLife)skidMarkSegments.splice(i,1);
+      if(mark.life<mark.maxLife)skidMarkSegments[liveMarks++]=mark;
     }
-    if(skidMarkSegments.length>1000)skidMarkSegments.splice(0,skidMarkSegments.length-1000);
+    skidMarkSegments.length=liveMarks;
+    const markLimit=SKID_MARK_LIMIT[graphicsQuality]||720;
+    if(skidMarkSegments.length>markLimit)skidMarkSegments.splice(0,skidMarkSegments.length-markLimit);
     const uploadNow=performance.now();
     if(!skidMarkSegments.length)skidMarkVertexCount=0;
     else if(uploadNow-skidMarkUploadAt>=33||!skidMarkVertexCount){
@@ -5196,7 +5204,8 @@
         color:dust ? [.62,.54,.40] : [.76,.79,.80],alpha:dust ? .30 : .25
       });
     }
-    if(smokeParticles.length>150)smokeParticles.splice(0,smokeParticles.length-150);
+    const particleLimit=SMOKE_PARTICLE_LIMIT[graphicsQuality]||128;
+    if(smokeParticles.length>particleLimit)smokeParticles.splice(0,smokeParticles.length-particleLimit);
   }
   function emitCollisionSparks(player,baseY,yaw){
     if(!player?.collisionFxPending)return;
@@ -5223,7 +5232,8 @@
         alpha:.92
       });
     }
-    if(smokeParticles.length>150)smokeParticles.splice(0,smokeParticles.length-150);
+    const particleLimit=SMOKE_PARTICLE_LIMIT[graphicsQuality]||128;
+    if(smokeParticles.length>particleLimit)smokeParticles.splice(0,smokeParticles.length-particleLimit);
     player.collisionFxPending=false;
   }
   function updateAndDrawSmoke(player,baseY,yaw,dt,view,projection){
@@ -5247,7 +5257,12 @@
     for(let i=smokeParticles.length-1;i>=0;i--){
       const particle=smokeParticles[i];
       particle.life+=dt;
-      if(particle.life>=particle.maxLife){smokeParticles.splice(i,1);continue;}
+      if(particle.life>=particle.maxLife){
+        // Swap-remove avoids shifting the remaining particle list on every expiry.
+        const last=smokeParticles.pop();
+        if(i<smokeParticles.length)smokeParticles[i]=last;
+        continue;
+      }
       particle.x+=particle.vx*dt;particle.y+=particle.vy*dt;particle.z+=particle.vz*dt;
       particle.vx*=Math.exp(-.35*dt);particle.vz*=Math.exp(-.35*dt);
       particle.vy+=.24*dt;
@@ -5817,7 +5832,7 @@
     return graphicsQuality;
   }
   function setAdaptiveScale(value=1){
-    adaptiveRenderScale=Math.max(.64,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
+    adaptiveRenderScale=Math.max(.52,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
     if(resizeCanvas)resizeCanvas();
     return adaptiveRenderScale;
   }

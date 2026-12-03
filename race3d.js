@@ -18,7 +18,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false;
+  let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
   const rendererContextEventCanvases=new WeakSet();
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
@@ -783,8 +783,9 @@
   function requestContextRestore(){
     if(!gl||!contextLossActive)return false;
     try{
-      const extension=gl.getExtension('WEBGL_lose_context');
+      const extension=webglContextExtension||gl.getExtension('WEBGL_lose_context');
       if(!extension)return false;
+      webglContextExtension=extension;
       extension.restoreContext();
       return true;
     }catch(error){
@@ -831,6 +832,7 @@
     bindRendererContextEvents(canvas);
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    webglContextExtension=gl.getExtension('WEBGL_lose_context')||null;
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     initializeGpuTimerQueries();
     program = gl.createProgram();

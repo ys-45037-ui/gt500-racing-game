@@ -812,13 +812,11 @@ function resolvePlayerCarContacts(player,dt){
   const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
   for(const rival of game.ai){
     if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
-    let sample=rival.aiCollisionSample;
-    if(!sample){
-      sample=window.GT500Race3D.sampleAtInto
-        ?window.GT500Race3D.sampleAtInto(rival.progress,{pos:[0,0,0],tangent:[0,0]})
-        :window.GT500Race3D.sampleAt(rival.progress);
-      rival.aiCollisionSample=sample;
-    }
+    const sampleInto=window.GT500Race3D.sampleAtInto;
+    const sample=sampleInto
+      ?sampleInto(rival.progress,rival.aiCollisionSample||(rival.aiCollisionSample={pos:[0,0,0],tangent:[0,0]}))
+      :window.GT500Race3D.sampleAt(rival.progress);
+    rival.aiCollisionSample=sample;
     if(Math.abs(py-sample.pos[1])>1.35)continue;
     const rfx=sample.tangent[0],rfz=sample.tangent[1],rrx=sample.tangent[1],rrz=-sample.tangent[0];
     const rx=sample.pos[0]+rrx*(Number(rival.lane)||0),rz=sample.pos[2]+rrz*(Number(rival.lane)||0);

@@ -1150,9 +1150,11 @@
   }
   function attachCourseSceneryInstances(resource,transforms){
     if(!resource||!transforms?.length||!vehicleInstancing)return resource;
-    const matrices=new Float32Array(transforms),instanceBuffer=gl.createBuffer();
-    if(!instanceBuffer)return resource;
+    let matrices=null,instanceBuffer=null;
     try{
+      matrices=new Float32Array(transforms);
+      instanceBuffer=gl.createBuffer();
+      if(!instanceBuffer)throw new Error('景観インスタンス用GPUバッファを確保できません');
       gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
       gl.bufferData(gl.ARRAY_BUFFER,matrices,gl.STATIC_DRAW);
       verifyGlTransfer('景観インスタンス GPU転送');
@@ -1180,8 +1182,24 @@
       resource.instanceChunks=instanceChunks;
       return resource;
     }catch(error){
-      try{gl.deleteBuffer(instanceBuffer);}catch{}
-      console.warn('Course scenery instancing unavailable; static scenery remains active:',error);
+      if(instanceBuffer)try{gl.deleteBuffer(instanceBuffer);}catch{}
+      // Keep all repeated posts visible even if the optional instancing upload fails.
+      const fallbackData=[];
+      for(let i=0;i<transforms.length;i+=16){
+        const width=Math.hypot(transforms[i],transforms[i+1],transforms[i+2]);
+        const height=Math.hypot(transforms[i+4],transforms[i+5],transforms[i+6]);
+        const depth=Math.hypot(transforms[i+8],transforms[i+9],transforms[i+10]);
+        const center=[transforms[i+12],transforms[i+13],transforms[i+14]];
+        const forward=[transforms[i+8]/Math.max(.0001,depth),transforms[i+10]/Math.max(.0001,depth)];
+        orientedBox(fallbackData,center,[width,height,depth],forward,'#69767b');
+      }
+      try{
+        const fallback=uploadStaticCourseMesh(fallbackData,'景観支柱フォールバック',false);
+        if(fallback?.buffer)resource.postFallback=fallback;
+      }catch(fallbackError){
+        console.warn('Course scenery post fallback could not be uploaded:',fallbackError);
+      }
+      console.warn('Course scenery instancing unavailable; static post fallback selected:',error);
       return resource;
     }
   }
@@ -4469,24 +4487,31 @@
         verifyGlTransfer(label+' CPU→GPU転送 '+Math.floor(start/chunkFloats+1)+'/'+uploadChunkCount);
       }
       if(spatialChunks&&lodVertexCount>0){
-        const lodData=new Float32Array(lodVertexCount*10);
-        let write=0;
-        for(const chunk of chunks){
-          const first=write/10;
-          const end=chunk.first+chunk.count;
-          for(let vertex=chunk.first;vertex<end;vertex+=3){
-            const sourceOffset=vertex*10;
-            if(!keepForFarLod(sourceOffset))continue;
-            for(let k=0;k<30;k++)lodData[write++]=data[sourceOffset+k];
+        try{
+          const lodData=new Float32Array(lodVertexCount*10);
+          let write=0;
+          for(const chunk of chunks){
+            const first=write/10;
+            const end=chunk.first+chunk.count;
+            for(let vertex=chunk.first;vertex<end;vertex+=3){
+              const sourceOffset=vertex*10;
+              if(!keepForFarLod(sourceOffset))continue;
+              for(let k=0;k<30;k++)lodData[write++]=data[sourceOffset+k];
+            }
+            lodChunks.push({...chunk,first,count:(write/10)-first});
           }
-          lodChunks.push({...chunk,first,count:(write/10)-first});
+          if(write!==lodData.length)throw new Error(label+': 遠景LODデータの頂点数が一致しません');
+          lodBuffer=gl.createBuffer();
+          if(!lodBuffer)throw new Error(label+': 遠景LOD用GPUバッファを確保できません');
+          gl.bindBuffer(gl.ARRAY_BUFFER,lodBuffer);
+          gl.bufferData(gl.ARRAY_BUFFER,lodData,gl.STATIC_DRAW);
+          verifyGlTransfer(label+' 遠景LOD GPU転送');
+        }catch(lodError){
+          if(lodBuffer)try{gl.deleteBuffer(lodBuffer);}catch{}
+          lodBuffer=null;lodChunks=null;lodVertexCount=0;
+          clearGlErrors();
+          console.warn(label+' の遠景LODを無効化し、通常メッシュを維持します:',lodError);
         }
-        if(write!==lodData.length)throw new Error(label+': 遠景LODデータの頂点数が一致しません');
-        lodBuffer=gl.createBuffer();
-        if(!lodBuffer)throw new Error(label+': 遠景LOD用GPUバッファを確保できません');
-        gl.bindBuffer(gl.ARRAY_BUFFER,lodBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER,lodData,gl.STATIC_DRAW);
-        verifyGlTransfer(label+' 遠景LOD GPU転送');
       }
       return {buffer,count,byteLength,chunks,lodBuffer,lodCount:lodVertexCount,lodChunks};
     }catch(error){
@@ -4579,7 +4604,7 @@
     for(const key of COURSE_GPU_FIELDS){
       const resource=course[key];
       if(resource){
-        for(const buffer of new Set([resource.buffer,resource.lodBuffer,resource.instanceBuffer])){
+        for(const buffer of new Set([resource.buffer,resource.lodBuffer,resource.instanceBuffer,resource.postFallback?.buffer])){
           if(buffer)try{gl.deleteBuffer(buffer);}catch{}
         }
       }
@@ -5071,6 +5096,10 @@
     return dx*dx+dy*dy+dz*dz;
   }
   function drawInstancedCourseSceneryPosts(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    if(resource?.postFallback?.buffer){
+      bindInterleaved(resource.postFallback.buffer,40,gl.FLOAT,false,24);
+      gl.drawArrays(gl.TRIANGLES,0,resource.postFallback.count);
+    }
     if(!resource?.instanceBuffer||!resource.instanceChunks?.length||!vehicleInstancing)return;
     const template=ensureSceneryPostBuffer();
     if(!template)return;

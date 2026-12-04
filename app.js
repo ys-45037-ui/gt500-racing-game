@@ -196,6 +196,7 @@ function renderTrackSpecs(){
   panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
 }
 const COURSE_CACHE_TEST_DISABLED=(()=>{try{return new URLSearchParams(window.location.search).get('courseCache')==='off';}catch{return false;}})();
+const RENDER_TEST_MODE=(()=>{try{const value=new URLSearchParams(window.location.search).get('renderTest');return value==='ai-livery-off'||value==='scenery-off'?value:'none';}catch{return 'none';}})();
 let coursePreloadToken=0,coursePreloadIdleHandle=0,coursePreloadFallbackTimer=0;
 let coursePreloadTask=null,coursePreloadTaskTrackId=null;
 if(COURSE_CACHE_TEST_DISABLED){
@@ -601,7 +602,8 @@ async function startRace(fromOnline){
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
-    $('race-track-kicker').textContent=(COURSE_CACHE_TEST_DISABLED?'CACHE OFF TEST · ':'')+(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
+    const renderTestLabel=RENDER_TEST_MODE==='ai-livery-off'?'AI LIVERY OFF TEST · ':RENDER_TEST_MODE==='scenery-off'?'SCENERY OFF TEST · ':'';
+    $('race-track-kicker').textContent=renderTestLabel+(COURSE_CACHE_TEST_DISABLED?'CACHE OFF TEST · ':'')+(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{
@@ -1849,7 +1851,9 @@ function drawRace(){
         const shadowSaved=Number(stats.shadowBatchSavedDrawCalls)||0;
         const batchSaved=wheelSaved+shadowSaved;
         const batchText=' ／ 車輪・影の描画 '+((stats.wheelBatchDrawCalls||0)+(stats.shadowBatchDrawCalls||0))+'回（約'+batchSaved+'回削減）';
-        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/60Hz '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+batchText+renderErrorText+physicsState;
+        const vehicleText=' ／ 詳細AI '+(stats.detailedOpponents||0)+'台 ／ ラッピング描画 '+(stats.vehicleLiveryPasses||0)+'回';
+        const renderTestText=stats.renderTestMode&&stats.renderTestMode!=='none'?' ／ 比較テスト '+(stats.renderTestMode==='ai-livery-off'?'AIラッピングOFF':'景観OFF'):'';
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/60Hz '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+vehicleText+batchText+renderTestText+renderErrorText+physicsState;
       }
     }
     const kmh=Math.round(p.speed*3.6);

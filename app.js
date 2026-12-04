@@ -196,6 +196,7 @@ function renderTrackSpecs(){
   panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
 }
 let coursePreloadToken=0,coursePreloadIdleHandle=0,coursePreloadFallbackTimer=0;
+let coursePreloadTask=null,coursePreloadTaskTrackId=null;
 function cancelScheduledCoursePreload(){
   coursePreloadToken++;
   if(coursePreloadIdleHandle&&typeof window.cancelIdleCallback==='function'){
@@ -211,7 +212,7 @@ function scheduleSelectedCoursePreload(){
   if(coursePreloadFallbackTimer){clearTimeout(coursePreloadFallbackTimer);coursePreloadFallbackTimer=0;}
   const run=()=>{
     coursePreloadIdleHandle=0;coursePreloadFallbackTimer=0;
-    if(token!==coursePreloadToken||selectedTrack.id!==trackId||game||startingRace||document.hidden
+    if(token!==coursePreloadToken||selectedTrack.id!==trackId||game||startingRace||coursePreloadTask||document.hidden
       ||$('setup-screen')?.classList.contains('hidden'))return;
     preloadSelectedCourse(trackId,token);
   };
@@ -225,18 +226,24 @@ async function preloadSelectedCourse(trackId=selectedTrack.id,token=coursePreloa
   const track=tracks.find(item=>item.id===trackId);
   if(!track)return;
   status.textContent=track.name+' の端末キャッシュを確認しています…';
+  let preloadTask=null;
   try{
-    const result=await engine.preloadCourseData(trackId,message=>{
-      if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game)status.textContent=message;
+    preloadTask=engine.preloadCourseData(trackId,message=>{
+      if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game&&!startingRace)status.textContent=message;
     });
+    coursePreloadTask=preloadTask;coursePreloadTaskTrackId=trackId;
+    const result=await preloadTask;
     if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game){
       status.textContent=result.meshCached&&result.pathCached
         ?track.name+'：コースデータを端末に保存済みです。GPU展開はレース開始時に行います。'
         :'端末保存が利用できないため、レース開始時に通常読み込みします。';
     }
   }catch(error){
-    if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game)
+    if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game&&!startingRace)
       status.textContent='先読みは保留しました。レース開始時に通常読み込みします（'+(error?.message||String(error))+'）';
+  }finally{
+    if(coursePreloadTask===preloadTask){coursePreloadTask=null;coursePreloadTaskTrackId=null;}
+    if(selectedTrack.id!==trackId&&!game&&!startingRace)scheduleSelectedCoursePreload();
   }
 }
 function renderTracks(){
@@ -557,6 +564,11 @@ async function startRace(fromOnline){
   if(game||startingRace)return;
   startingRace=true;
   cancelScheduledCoursePreload();
+  const pendingCoursePreload=coursePreloadTask;
+  if(pendingCoursePreload){
+    $('launch-note').textContent='進行中のコース先読みを完了してから車両準備を開始します…';
+    try{await pendingCoursePreload;}catch(error){console.warn('Course preload was skipped; race startup will fetch assets normally:',error);}
+  }
   const startupGeneration=++raceStartupGeneration;
   const startupIsCurrent=()=>startupGeneration===raceStartupGeneration;
   try{

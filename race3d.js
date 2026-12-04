@@ -5806,6 +5806,22 @@
       await stage('コース周辺の施設・森林を配置中…',()=>{course.regionalScenery=buildRegionalScenery(course);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
+  async function recreateRendererCanvas(){
+    // Chrome can leave a WebGL context permanently lost even after restoreContext().
+    // A fresh canvas is the only reliable way to request a new context in that case.
+    if(rendererRecoveryPromise)return rendererRecoveryPromise;
+    const oldCanvas=document.getElementById('race-canvas');
+    if(!oldCanvas)throw new Error('GPU復旧用の3D Canvasが見つかりません。');
+    const replacement=oldCanvas.cloneNode(false);
+    oldCanvas.replaceWith(replacement);
+    canvas=replacement;
+    gl=null;
+    webglContextExtension=null;
+    contextLossActive=false;
+    rendererRecoveryFailed=false;
+    bindRendererContextEvents(replacement);
+    return recoverRenderer();
+  }
   async function recoverRenderer(){
     if(rendererRecoveryPromise)return rendererRecoveryPromise;
     if(gl?.isContextLost?.()||contextLossActive)throw new Error('GPUのWebGL復帰を待っています。');
@@ -7394,5 +7410,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,setSimulationCpuMs,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,setSimulationCpuMs,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,recreateRendererCanvas,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

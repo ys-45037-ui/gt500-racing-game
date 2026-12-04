@@ -1347,7 +1347,7 @@ function updateAI(dt){
       // Stagger 20 Hz road/traffic decisions across six 120 Hz ticks. All cars keep
       // the same decision frequency; only the CPU work is spread out to avoid bursts.
       if(!a.aiThinkStaggerInitialized){
-        const thinkDelay=(aiIndex%6)/120;
+        const thinkDelay=(aiIndex%6+1)/120;
         a.aiCurveTimer=.05-thinkDelay;
         a.aiTrafficTimer=.05-thinkDelay;
         a.aiNearestCar=null;

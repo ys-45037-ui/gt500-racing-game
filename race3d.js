@@ -5238,11 +5238,14 @@
   }
   // Persistent CPU-side course cache. GPU buffers are deliberately rebuilt per WebGL context.
   const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v2:';
+  // A/B test switch: ?courseCache=off bypasses the persistent course-asset cache
+  // completely (no IndexedDB reads or writes). The in-memory render cache stays on.
+  const COURSE_CACHE_TEST_DISABLED=(()=>{try{return new URLSearchParams(window.location.search).get('courseCache')==='off';}catch{return false;}})();
   let courseCacheDbPromise=null,courseLoadGeneration=0;
   // Share each raw asset request between idle preloading and race startup.
   const courseAssetInFlight=new Map();
   function openCourseCacheDb(){
-    if(!('indexedDB' in window))return Promise.resolve(null);
+    if(COURSE_CACHE_TEST_DISABLED||!('indexedDB' in window))return Promise.resolve(null);
     if(courseCacheDbPromise)return courseCacheDbPromise;
     courseCacheDbPromise=new Promise(resolve=>{
       let request;

@@ -54,6 +54,14 @@
   const compareAIDistance=(a,b)=>a.distanceSq-b.distanceSq;
   const compareNameTagDistance=(a,b)=>b.distance-a.distance;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
+  // A 15-car field needs at most 30 wheel transforms for one shared wheel mesh
+  // (two wheels per axle). Grouping by the exact wheel mesh preserves tire brand,
+  // rim finish, axle diameter and detail level while reducing per-car draw calls.
+  const MAX_WHEEL_BATCH_INSTANCES=30;
+  const vehicleWheelBatchGroups=[];
+  const vehicleWheelBatchLookup=new Map();
+  let vehicleWheelBatchActive=false;
+  let rendererWheelBatchDrawCalls=0,rendererWheelBatchInstances=0,rendererWheelBatchSavedDrawCalls=0;
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
@@ -960,7 +968,7 @@
       // Four wheel transforms fit in 64 floats. Allocate the GPU store once and
       // update its contents with bufferSubData for each visible car.
       gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA.byteLength,gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER,MAX_WHEEL_BATCH_INSTANCES*16*Float32Array.BYTES_PER_ELEMENT,gl.DYNAMIC_DRAW);
     }else vehicleInstancing=null;
     gl.uniform1f(loc.vehicleInstanced,0);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
@@ -3550,7 +3558,85 @@
     if(mesh?.procedural)drawGeneratedVehicleBody(car,position,yaw,highDetail);
     else drawImportedVehicleBody(mesh,car,position,yaw,highDetail);
   }
+  function resetVehicleWheelBatchQueues(dispose=false){
+    for(const group of vehicleWheelBatchGroups)group.count=0;
+    if(dispose){
+      vehicleWheelBatchGroups.length=0;
+      vehicleWheelBatchLookup.clear();
+    }
+    vehicleWheelBatchActive=false;
+  }
+  function beginVehicleWheelBatchFrame(){
+    resetVehicleWheelBatchQueues(false);
+    rendererWheelBatchDrawCalls=0;rendererWheelBatchInstances=0;rendererWheelBatchSavedDrawCalls=0;
+    vehicleWheelBatchActive=!!(vehicleInstancing&&vehicleInstanceBuffer
+      &&loc&&[loc.instance0,loc.instance1,loc.instance2,loc.instance3]
+        .every(attribute=>Number.isInteger(attribute)&&attribute>=0));
+  }
+  function flushVehicleWheelBatchGroup(group){
+    const count=group?.count||0;
+    if(!count||!vehicleInstancing||!vehicleInstanceBuffer)return;
+    const instanceAttrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,group.data.subarray(0,count*16));
+    gl.uniform1f(loc.vehicleInstanced,1);
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+    bindInterleaved(group.wheel.buffer,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+    for(let column=0;column<4;column++){
+      const attribute=instanceAttrs[column];
+      gl.enableVertexAttribArray(attribute);
+      gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,column*16);
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
+    }
+    vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,group.wheel.count,count);
+    for(const attribute of instanceAttrs){
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
+      gl.disableVertexAttribArray(attribute);
+    }
+    gl.uniform1f(loc.vehicleInstanced,0);
+    rendererWheelBatchDrawCalls++;
+    rendererWheelBatchInstances+=count;
+    rendererWheelBatchSavedDrawCalls+=Math.max(0,count/2-1);
+    group.count=0;
+  }
+  function queueVehicleWheelInstances(car,position,yaw,spin,steer,detailed){
+    const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
+    for(const front of [true,false]){
+      const wheel=getWheelBuffer(car,front,detailed);
+      let group=vehicleWheelBatchLookup.get(wheel);
+      if(!group){
+        group={wheel,data:new Float32Array(MAX_WHEEL_BATCH_INSTANCES*16),count:0};
+        vehicleWheelBatchLookup.set(wheel,group);
+        vehicleWheelBatchGroups.push(group);
+      }
+      if(group.count+2>MAX_WHEEL_BATCH_INSTANCES)flushVehicleWheelBatchGroup(group);
+      const wz=front?1.40:-1.40,wheelYaw=yaw+(front?steer:0);
+      for(const wx of [-.77,.77]){
+        const matrix=wheelModelMatrixXYZ(
+          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw,
+          wheelYaw,spin
+        );
+        group.data.set(matrix,group.count*16);
+        group.count++;
+      }
+    }
+  }
+  function flushVehicleWheelBatches(){
+    if(!vehicleWheelBatchActive)return;
+    // Flush once per unique wheel mesh (tire supplier, axle, rim and detail tier),
+    // rather than once for every car in the pack.
+    for(const group of vehicleWheelBatchGroups)flushVehicleWheelBatchGroup(group);
+    vehicleWheelBatchActive=false;
+  }
   function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
+    if(vehicleWheelBatchActive){
+      queueVehicleWheelInstances(car,position,yaw,spin,steer,detailed);
+      return;
+    }
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
     const instanceAttrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
     const canInstance=!!vehicleInstancing&&!!vehicleInstanceBuffer
@@ -5079,7 +5165,7 @@
     liveryTextures.clear();
     carBuffers.clear();vehicleLiveryMeshes.clear();liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
-    wheelBuffers.clear();wheelSpinPhases.clear();
+    wheelBuffers.clear();resetVehicleWheelBatchQueues(true);wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;sceneryPostBuffer=null;
     gpuTimerExtension=null;gpuTimerPool=[];gpuTimerActive=null;gpuFrameSamples=0;
     environmentTextureSharp=null;environmentTextureSoft=null;
@@ -6555,6 +6641,7 @@
     const frameCpuStart=performance.now();
     rendererVisibleCars=0;rendererSceneryDrawCalls=0;rendererSceneryCullChecks=0;rendererSceneryCullRefreshes=0;
     resetSceneryCullBudget();
+    beginVehicleWheelBatchFrame();
     beginGpuFrameTimer();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
@@ -6937,6 +7024,9 @@
       const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
+    // All car bodies and brake-light passes are now in the depth buffer. Submit
+    // the shared wheel batches together; depth testing preserves correct occlusion.
+    flushVehicleWheelBatches();
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
@@ -6960,11 +7050,15 @@
       rendererCpuMs=performance.now()-wrapperStart;
       // A draw exception must not leave EXT_disjoint_timer_query active.
       if(gpuTimerActive)endGpuFrameTimer();
+      // A failed/interrupted frame must not leave batching enabled for the garage.
+      vehicleWheelBatchActive=false;
     }
   }
   function getPerformanceStats(){
     return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
+      wheelBatchDrawCalls:rendererWheelBatchDrawCalls,wheelBatchInstances:rendererWheelBatchInstances,
+      wheelBatchSavedDrawCalls:rendererWheelBatchSavedDrawCalls,
       sceneryCullChecks:rendererSceneryCullChecks,sceneryCullRefreshes:rendererSceneryCullRefreshes,
       renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension,
       renderErrorCount:rendererRenderErrorCount,lastRenderError:rendererLastError};

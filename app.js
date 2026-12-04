@@ -1773,7 +1773,9 @@ function drawRace(){
         const renderError=Number(stats.renderErrorCount)||0;
         const renderErrorText=renderError?' ／ 描画エラー '+renderError+'回'+(stats.lastRenderError?'：'+stats.lastRenderError:''):'';
         const physicsState=game.loopPhysicsSuspended?' ／ 物理更新は安全停止中':'';
-        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+renderErrorText+physicsState;
+        const wheelSaved=Number(stats.wheelBatchSavedDrawCalls)||0;
+        const wheelBatchText=' ／ ホイール描画 '+(stats.wheelBatchDrawCalls||0)+'回（約'+wheelSaved+'回削減）';
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+wheelBatchText+renderErrorText+physicsState;
       }
     }
     const kmh=Math.round(p.speed*3.6);

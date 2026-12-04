@@ -6775,6 +6775,8 @@
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
     const renderAlpha=Math.max(0,Math.min(1,(Number(game.physicsAccumulator)||0)*120));
+    // AI advances at 60 Hz, so interpolate it against its own half-rate accumulator.
+    const aiRenderAlpha=Math.max(0,Math.min(1,(Number(game.aiPhysicsAccumulator)||0)*60));
     const mix=(a,b,t)=>a+(b-a)*t;
     const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
     const mixProgress=(a,b,t)=>{
@@ -7027,9 +7029,9 @@
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
-      const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
+      const aiProgress=mixProgress(previousAIProgress,a.progress,aiRenderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
-      const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
+      const lane=mix(Number(previousLane)||0,Number(a.lane)||0,aiRenderAlpha);
       const hereAI=sampleAtInto(aiProgress,a.renderRoadSample||(a.renderRoadSample={pos:[0,0,0],tangent:[0,0]}));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;

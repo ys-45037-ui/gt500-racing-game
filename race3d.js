@@ -912,7 +912,28 @@
       });
     },false);
   }
+  function createRaceWebGLContext(target,reuse=null){
+    if(reuse){try{if(!reuse.isContextLost?.())return reuse;}catch{}}
+    // Keep the full-quality request first. Only retry with reduced context-creation
+    // requirements when Chrome refuses the primary request (for example, under
+    // temporary GPU/context pressure). Normal devices keep antialiasing enabled.
+    const attempts=[
+      {antialias:true,alpha:false,powerPreference:'high-performance'},
+      {antialias:false,alpha:false,powerPreference:'default'},
+      {antialias:false,alpha:false}
+    ];
+    for(const attributes of attempts){
+      try{
+        const context=target.getContext('webgl',attributes);
+        if(context&&!context.isContextLost?.())return context;
+      }catch(error){
+        console.warn('WebGL context request failed; trying the next supported configuration:',error);
+      }
+    }
+    return null;
+  }
   function init() {
+    const reusableContext=gl;
     rendererReady=false;
     // A previous init may have failed after the WebGL context was created but
     // before the main uniform table existed. Rebuild all shader handles together.
@@ -921,8 +942,8 @@
     canvas = document.getElementById('race-canvas');
     if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
     bindRendererContextEvents(canvas);
-    gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    gl=createRaceWebGLContext(canvas,reusableContext);
+    if(!gl)throw new Error('WebGLコンテキストを作成できませんでした。高画質設定での作成と、負荷を抑えた代替設定の両方に失敗しました。Chromeのハードウェアアクセラレーションと、他のタブで使用中のGPUリソースを確認してください。');
     webglContextExtension=gl.getExtension('WEBGL_lose_context')||null;
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     initializeGpuTimerQueries();
@@ -1064,12 +1085,14 @@
     contextLossActive=false;rendererRecoveryFailed=false;
   }
   function resetFailedRendererInit(){
-    // Release a partially initialized live context; do not invalidate a pending
-    // load token merely because startup is rebuilding an incomplete renderer.
+    // Rebuild programs and buffers on the existing live canvas context whenever
+    // possible. Dropping the JS reference and requesting another context can fail
+    // on devices already close to Chrome's WebGL-context limit.
+    const reusableContext=gl&&!gl.isContextLost?.()?gl:null;
     invalidateLostContextResources(false);
     rendererReady=false;
     vehicleInstancing=null;sceneryPostBuffer=null;
-    resizeCanvas=null;gl=null;vertexCount=0;
+    resizeCanvas=null;gl=reusableContext;vertexCount=0;
   }
   // Matrices are reused on every frame to avoid short-lived typed arrays and
   // helper-array allocations in the main-thread rendering hot path.
@@ -5432,19 +5455,25 @@
   async function loadCourse(trackId,onProgress=null) {
     const loadGeneration=++courseLoadGeneration;
     const isCurrent=()=>loadGeneration===courseLoadGeneration;
-    const assertCurrent=()=>{
+    const assertLoadCurrent=()=>{
       if(!isCurrent())throw new Error('コース読み込みは新しい操作によってキャンセルされました。');
+    };
+    const assertCurrent=()=>{
+      assertLoadCurrent();
       if(!gl||gl.isContextLost?.())throw new Error('コース読み込み中にWebGLコンテキストが失われました。');
     };
     const report=message=>{try{if(isCurrent())onProgress?.(message);}catch{}};
     // Renderer recovery rebuilds the course and vehicle buffers as one operation.
     // Wait before selecting a course or releasing any global GPU resources.
     if(rendererRecoveryPromise)await rendererRecoveryPromise;
-    assertCurrent();
+    // Course loading may be the first renderer entry point on a fresh page.
+    // Check cancellation first, then acquire the canvas/context before requiring GL.
+    assertLoadCurrent();
     report('3Dコースの読み込みを開始しています…');
     stopShowroom();skidMarkSegments.length=0;skidMarkLast=[null,null];smokeParticles.length=0;smokeSpawnAccumulator=0;
-    if (!canvas || !canvas.isConnected) throw new Error('3D描画Canvasが画面に接続されていません。');
-    if (!rendererReady || !gl || gl.isContextLost?.()) {
+    if(!canvas)canvas=document.getElementById('race-canvas');
+    if(!canvas||!canvas.isConnected)throw new Error('3D描画Canvasが画面に接続されていません。');
+    if(!rendererReady||!gl||gl.isContextLost?.()){
       if(gl?.isContextLost?.())invalidateLostContextResources();
       resetFailedRendererInit();
       init();

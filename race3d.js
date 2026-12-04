@@ -37,10 +37,15 @@
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
   let rendererVisibleCars=0,rendererSceneryDrawCalls=0,rendererSceneryCullChecks=0,rendererSceneryCullRefreshes=0;
-  // Cap visibility tests per display frame and spread corner-triggered rebuilds
-  // over several frames instead of doing every resource in one expensive burst.
-  const SCENERY_CULL_BUDGET_PER_FRAME=1200,SCENERY_CULL_RESOURCE_BUDGET=360;
+  // Spread visibility rebuilds across frames. When the previous render was
+  // expensive, automatically yield more CPU time to drawing/physics; old complete
+  // visibility lists remain active until each replacement is ready.
+  const SCENERY_CULL_BUDGET_PER_FRAME=960,SCENERY_CULL_RESOURCE_BUDGET=240;
   let sceneryCullBudgetRemaining=SCENERY_CULL_BUDGET_PER_FRAME;
+  function resetSceneryCullBudget(){
+    const previousFrameCpu=rendererCpuMs;
+    sceneryCullBudgetRemaining=previousFrameCpu>24?360:previousFrameCpu>18?600:SCENERY_CULL_BUDGET_PER_FRAME;
+  }
   // Persistent render-state pools avoid creating dozens of short-lived objects
   // every frame in full 15-car races and online sessions.
   const aiRenderStatePool=[],aiRenderStateList=[];
@@ -4799,6 +4804,7 @@
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
     const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
     let chunks=null,lodChunks=null,lodVertexCount=0,lodBuffer=null;
+    let lodIndexBuffer=null,lodIndexType=0,lodIndexBytes=0;
     const keepForFarLod=(offset)=>{
       const ax=data[offset]-data[offset+10],ay=data[offset+1]-data[offset+11],az=data[offset+2]-data[offset+12];
       const bx=data[offset+10]-data[offset+20],by=data[offset+11]-data[offset+21],bz=data[offset+12]-data[offset+22];
@@ -4850,35 +4856,48 @@
       }
       if(spatialChunks&&lodVertexCount>0){
         try{
-          const lodData=new Float32Array(lodVertexCount*10);
+          // Far LOD is an index list over the original high-detail vertex buffer.
+          // This preserves exactly the same silhouette selection while avoiding a
+          // second 40-byte-per-vertex copy in GPU memory and a large temporary CPU mesh.
+          const useUint16=count<=65535;
+          if(!useUint16&&!uintElementIndices)
+            throw new Error('32-bit index extension unavailable; retain the full-detail mesh');
+          const IndexArray=useUint16?Uint16Array:Uint32Array;
+          const lodIndices=new IndexArray(lodVertexCount);
           let write=0;
           for(const chunk of chunks){
-            const first=write/10;
+            const first=write;
             const end=chunk.first+chunk.count;
             for(let vertex=chunk.first;vertex<end;vertex+=3){
-              const sourceOffset=vertex*10;
-              if(!keepForFarLod(sourceOffset))continue;
-              for(let k=0;k<30;k++)lodData[write++]=data[sourceOffset+k];
+              if(!keepForFarLod(vertex*10))continue;
+              lodIndices[write++]=vertex;
+              lodIndices[write++]=vertex+1;
+              lodIndices[write++]=vertex+2;
             }
-            lodChunks.push({...chunk,first,count:(write/10)-first});
+            lodChunks.push({...chunk,first,count:write-first});
           }
-          if(write!==lodData.length)throw new Error(label+': 遠景LODデータの頂点数が一致しません');
-          lodBuffer=gl.createBuffer();
-          if(!lodBuffer)throw new Error(label+': 遠景LOD用GPUバッファを確保できません');
-          gl.bindBuffer(gl.ARRAY_BUFFER,lodBuffer);
-          gl.bufferData(gl.ARRAY_BUFFER,lodData,gl.STATIC_DRAW);
-          verifyGlTransfer(label+' 遠景LOD GPU転送');
+          if(write!==lodIndices.length)throw new Error(label+': 遠景LODインデックス数が一致しません');
+          lodIndexBuffer=gl.createBuffer();
+          if(!lodIndexBuffer)throw new Error(label+': 遠景LODインデックス用GPUバッファを確保できません');
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,lodIndexBuffer);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,lodIndices,gl.STATIC_DRAW);
+          verifyGlTransfer(label+' 遠景LODインデックスGPU転送');
+          lodIndexType=useUint16?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+          lodIndexBytes=IndexArray.BYTES_PER_ELEMENT;
         }catch(lodError){
-          if(lodBuffer)try{gl.deleteBuffer(lodBuffer);}catch{}
-          lodBuffer=null;lodChunks=null;lodVertexCount=0;
+          if(lodIndexBuffer)try{gl.deleteBuffer(lodIndexBuffer);}catch{}
+          lodIndexBuffer=null;lodIndexType=0;lodIndexBytes=0;
+          lodChunks=null;lodVertexCount=0;
           clearGlErrors();
-          console.warn(label+' の遠景LODを無効化し、通常メッシュを維持します:',lodError);
+          console.warn(label+' の遠景LODインデックスを無効化し、通常メッシュを維持します:',lodError);
         }
       }
-      return {buffer,count,byteLength,chunks,lodBuffer,lodCount:lodVertexCount,lodChunks};
+      return {buffer,count,byteLength,chunks,lodBuffer,lodIndexBuffer,lodIndexType,lodIndexBytes,
+        lodCount:lodVertexCount,lodChunks};
     }catch(error){
       try{gl.deleteBuffer(buffer);}catch{}
       if(lodBuffer)try{gl.deleteBuffer(lodBuffer);}catch{}
+      if(lodIndexBuffer)try{gl.deleteBuffer(lodIndexBuffer);}catch{}
       throw new Error(label+' ('+(byteLength/1048576).toFixed(2)+' MB): '+(error?.message||error));
     }finally{
       data.length=0;
@@ -4968,7 +4987,7 @@
     for(const key of COURSE_GPU_FIELDS){
       const resource=course[key];
       if(resource){
-        add(resource.buffer);add(resource.indexBuffer);add(resource.lodBuffer);
+        add(resource.buffer);add(resource.indexBuffer);add(resource.lodBuffer);add(resource.lodIndexBuffer);
         add(resource.instanceBuffer);add(resource.postFallback?.buffer);
         if(Array.isArray(resource.buffers))for(const item of resource.buffers)add(item?.buffer||item);
       }
@@ -4998,7 +5017,7 @@
     const collectResource=resource=>{
       if(!resource)return;
       addBuffer(resource.buffer);addBuffer(resource.indexBuffer);
-      addBuffer(resource.lodBuffer);addBuffer(resource.instanceBuffer);
+      addBuffer(resource.lodBuffer);addBuffer(resource.lodIndexBuffer);addBuffer(resource.instanceBuffer);
       // Composite Supra atlas bodies use several separately allocated GPU buffers.
       // Collect every owned sub-mesh as well as the primary body buffer.
       addBuffer(resource.shellBuffer);addBuffer(resource.cockpitBuffer);
@@ -5078,7 +5097,7 @@
       const handles=new Set([
         resource.buffer,resource.indexBuffer,resource.shellBuffer,
         resource.cockpitBuffer,resource.glassBuffer,resource.atlasBuffer,
-        resource.lodBuffer,resource.instanceBuffer,resource.postFallback?.buffer
+        resource.lodBuffer,resource.lodIndexBuffer,resource.instanceBuffer,resource.postFallback?.buffer
       ]);
       if(Array.isArray(resource.buffers))for(const item of resource.buffers)handles.add(item?.buffer||item);
       for(const handle of handles)deleteBuffer(handle);
@@ -5670,9 +5689,10 @@
           pending.rightX,pending.rightZ,pending.halfWidth,pending.far,pending.cameraMode,pending.margin);
         rendererSceneryCullChecks++;budget--;sceneryCullBudgetRemaining--;
         if(distanceSq===Infinity)continue;
-        const lod=resource.lodBuffer&&distanceSq>pending.lodStartSq?resource.lodChunks?.[i]:null;
+        const hasFarLod=!!(resource.lodBuffer||resource.lodIndexBuffer);
+        const lod=hasFarLod&&distanceSq>pending.lodStartSq?resource.lodChunks?.[i]:null;
         if(lod&&lod.count>0)state.nextLod.push(lod);
-        else if(!lod||!resource.lodBuffer||distanceSq<=pending.lodStartSq)state.nextFull.push(chunk);
+        else if(!lod||!hasFarLod||distanceSq<=pending.lodStartSq)state.nextFull.push(chunk);
       }
       while(budget>0&&pending.chunkIndex>=chunkCount&&pending.instanceIndex<instanceCount){
         const chunk=instanceChunks[pending.instanceIndex++];
@@ -5714,21 +5734,54 @@
     gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
     bindInterleaved(template,40,gl.FLOAT,false,24);
     gl.bindBuffer(gl.ARRAY_BUFFER,resource.instanceBuffer);
-    for(const chunk of visibleChunks){
+    let batchFirst=visibleChunks[0].first,batchEnd=batchFirst+visibleChunks[0].count;
+    const drawInstanceBatch=(first,count)=>{
       for(let column=0;column<4;column++){
         const attribute=column===0?attr0:column===1?attr1:column===2?attr2:attr3;
         gl.enableVertexAttribArray(attribute);
-        gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,chunk.first*64+column*16);
+        gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,first*64+column*16);
         vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
       }
-      vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,36,chunk.count);
+      vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,36,count);
       rendererSceneryDrawCalls++;
+    };
+    for(let i=1;i<visibleChunks.length;i++){
+      const chunk=visibleChunks[i],chunkEnd=chunk.first+chunk.count;
+      if(chunk.first===batchEnd)batchEnd=chunkEnd;
+      else{drawInstanceBatch(batchFirst,batchEnd-batchFirst);batchFirst=chunk.first;batchEnd=chunkEnd;}
     }
+    drawInstanceBatch(batchFirst,batchEnd-batchFirst);
     vehicleInstancing.vertexAttribDivisorANGLE(attr0,0);gl.disableVertexAttribArray(attr0);
     vehicleInstancing.vertexAttribDivisorANGLE(attr1,0);gl.disableVertexAttribArray(attr1);
     vehicleInstancing.vertexAttribDivisorANGLE(attr2,0);gl.disableVertexAttribArray(attr2);
     vehicleInstancing.vertexAttribDivisorANGLE(attr3,0);gl.disableVertexAttribArray(attr3);
     gl.uniform1f(loc.vehicleInstanced,0);
+  }
+  function drawSceneryChunkRanges(buffer,chunks){
+    if(!buffer||!chunks?.length)return;
+    bindInterleaved(buffer,40,gl.FLOAT,false,24);
+    let first=chunks[0].first,end=first+chunks[0].count;
+    const flush=()=>{gl.drawArrays(gl.TRIANGLES,first,end-first);rendererSceneryDrawCalls++;};
+    for(let i=1;i<chunks.length;i++){
+      const chunk=chunks[i],chunkEnd=chunk.first+chunk.count;
+      if(chunk.first<=end){if(chunkEnd>end)end=chunkEnd;}
+      else{flush();first=chunk.first;end=chunkEnd;}
+    }
+    flush();
+  }
+  function drawSceneryIndexedRanges(resource,chunks){
+    if(!resource?.lodIndexBuffer||!chunks?.length)return;
+    // LOD indices point into the original vertex buffer; no duplicate vertex store.
+    bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,resource.lodIndexBuffer);
+    let first=chunks[0].first,end=first+chunks[0].count;
+    const flush=()=>{gl.drawElements(gl.TRIANGLES,end-first,resource.lodIndexType,first*resource.lodIndexBytes);rendererSceneryDrawCalls++;};
+    for(let i=1;i<chunks.length;i++){
+      const chunk=chunks[i],chunkEnd=chunk.first+chunk.count;
+      if(chunk.first===end){end=chunkEnd;}
+      else{flush();first=chunk.first;end=chunkEnd;}
+    }
+    flush();
   }
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;
@@ -5740,17 +5793,11 @@
       drawInstancedCourseSceneryPosts(resource,visible.instances);
       return;
     }
-    const fullDraws=visible.full,lodDraws=visible.lod;
-    // Full-detail scenery is retained around the car; simplified silhouette-only
-    // chunks replace it only after the distance threshold to cut distant vertices.
-    if(fullDraws.length){
-      bindInterleaved(resource.buffer,40,gl.FLOAT,false,24);
-      for(const chunk of fullDraws){gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);rendererSceneryDrawCalls++;}
-    }
-    if(lodDraws.length){
-      bindInterleaved(resource.lodBuffer,40,gl.FLOAT,false,24);
-      for(const chunk of lodDraws){gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);rendererSceneryDrawCalls++;}
-    }
+    // Merge neighbouring visible chunks into fewer GPU submissions. Geometry and
+    // material are unchanged; only redundant JavaScript/WebGL draw calls disappear.
+    drawSceneryChunkRanges(resource.buffer,visible.full);
+    if(resource.lodIndexBuffer)drawSceneryIndexedRanges(resource,visible.lod);
+    else if(resource.lodBuffer)drawSceneryChunkRanges(resource.lodBuffer,visible.lod);
     drawInstancedCourseSceneryPosts(resource,visible.instances);
   }
   function getCourseSegmentGeometry(){
@@ -6507,7 +6554,7 @@
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
     const frameCpuStart=performance.now();
     rendererVisibleCars=0;rendererSceneryDrawCalls=0;rendererSceneryCullChecks=0;rendererSceneryCullRefreshes=0;
-    sceneryCullBudgetRemaining=SCENERY_CULL_BUDGET_PER_FRAME;
+    resetSceneryCullBudget();
     beginGpuFrameTimer();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can

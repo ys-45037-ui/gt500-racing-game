@@ -40,6 +40,7 @@
   let vehicleInstancing=null,vehicleInstanceBuffer=null,sceneryPostBuffer=null;
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
+  let rendererCpuPeakMs=0,rendererCpuPeakWindowStart=0;
   let rendererVisibleCars=0,rendererSceneryDrawCalls=0,rendererSceneryCullChecks=0,rendererSceneryCullRefreshes=0;
   let rendererDetailedOpponents=0,rendererVehicleLiveryPasses=0;
   // Spread visibility rebuilds across frames. When the previous render was
@@ -7245,6 +7246,12 @@
       return false;
     }finally{
       rendererCpuMs=performance.now()-wrapperStart;
+      const cpuSampleTime=performance.now();
+      if(!rendererCpuPeakWindowStart||cpuSampleTime-rendererCpuPeakWindowStart>=1000){
+        rendererCpuPeakWindowStart=cpuSampleTime;
+        rendererCpuPeakMs=0;
+      }
+      rendererCpuPeakMs=Math.max(rendererCpuPeakMs,rendererCpuMs);
       // A draw exception must not leave EXT_disjoint_timer_query active.
       if(gpuTimerActive)endGpuFrameTimer();
       // A failed/interrupted frame must not leave batching enabled for the garage.
@@ -7252,7 +7259,7 @@
     }
   }
   function getPerformanceStats(){
-    return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,
+    return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,cpuPeakMs:rendererCpuPeakMs,
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
       wheelBatchDrawCalls:rendererWheelBatchDrawCalls,wheelBatchInstances:rendererWheelBatchInstances,
       wheelBatchSavedDrawCalls:rendererWheelBatchSavedDrawCalls,

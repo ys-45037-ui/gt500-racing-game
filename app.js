@@ -1918,6 +1918,48 @@ window.addEventListener('gt500-renderer-context-recovery-failed',event=>{
   if(game)showRendererRecoveryFailure(event.detail?.message||'WebGL復旧に失敗しました。');
 });
 $('retry-renderer')?.addEventListener('click',()=>startRaceRendererCanvasRebuild('停止している復旧処理を切り替え、新しいGPU画面を構築しています…'));
+function ensureRaceDiagnosticsPanel(){
+  let panel=$('render-diagnostics-panel'),diagnostics=$('render-diagnostics');
+  if(panel&&diagnostics)return diagnostics;
+  const raceScreen=$('race-screen');
+  const raceBottom=raceScreen?.querySelector('.race-bottom');
+  if(!raceScreen||!raceBottom)return null;
+  panel=document.createElement('section');
+  panel.id='render-diagnostics-panel';
+  panel.className='render-diagnostics-panel';
+  panel.setAttribute('aria-label','性能診断');
+  const heading=document.createElement('div');
+  heading.className='render-diagnostics-heading';
+  const eyebrow=document.createElement('span');eyebrow.textContent='PERFORMANCE TELEMETRY';
+  const title=document.createElement('strong');title.textContent='性能診断';
+  heading.append(eyebrow,title);
+  diagnostics=document.createElement('pre');
+  diagnostics.id='render-diagnostics';
+  diagnostics.className='render-diagnostics';
+  diagnostics.setAttribute('role','status');
+  diagnostics.setAttribute('aria-live','polite');
+  diagnostics.textContent='レース開始後にCPU・AI・描画負荷を計測します…';
+  panel.append(heading,diagnostics);
+  raceScreen.insertBefore(panel,raceBottom);
+  return diagnostics;
+}
+function refreshDiagnosticsWatchdog(){
+  const diagnostics=ensureRaceDiagnosticsPanel();
+  if(!diagnostics)return;
+  if(!game){
+    diagnostics.textContent='性能診断｜レース開始後にCPU・AI・描画負荷を計測します。';
+    return;
+  }
+  const now=performance.now();
+  if(now-lastRenderStatsUpdate>1600){
+    const engine=window.GT500Race3D;
+    const state=engine?.contextLost?'GPUコンテキスト喪失・復旧待ち':
+      raceRendererRecoveryPending?'GPU描画エンジンを復旧中':
+      '3D描画または診断更新が停止';
+    diagnostics.textContent='性能診断｜'+state+'\n診断表示は動作中です。復旧後にCPU・AI・描画負荷の数値を再開します。';
+  }
+}
+setInterval(refreshDiagnosticsWatchdog,700);
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
   const viewMode=$('camera-mode').value;

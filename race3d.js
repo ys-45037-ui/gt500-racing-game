@@ -2,6 +2,10 @@
 (() => {
   'use strict';
   const COURSE_IDS = { 'course-a': 'motegi', 'course-b': 'suzuka', 'course-c': 'fuji' };
+  // Diagnostic A/B modes. Defaults preserve the full visual feature set.
+  const RENDER_TEST_MODE=(()=>{try{const value=new URLSearchParams(window.location.search).get('renderTest');return value==='ai-livery-off'||value==='scenery-off'?value:'none';}catch{return 'none';}})();
+  const RENDER_TEST_AI_LIVERY_OFF=RENDER_TEST_MODE==='ai-livery-off';
+  const RENDER_TEST_SCENERY_OFF=RENDER_TEST_MODE==='scenery-off';
   const COURSE_WIDTHS = { motegi: 13.5, suzuka: 13, fuji: 18 };
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
@@ -37,6 +41,7 @@
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
   let rendererVisibleCars=0,rendererSceneryDrawCalls=0,rendererSceneryCullChecks=0,rendererSceneryCullRefreshes=0;
+  let rendererDetailedOpponents=0,rendererVehicleLiveryPasses=0;
   // Spread visibility rebuilds across frames. When the previous render was
   // expensive, automatically yield more CPU time to drawing/physics; old complete
   // visibility lists remain active until each replacement is ready.
@@ -3514,7 +3519,7 @@
     gl.enableVertexAttribArray(loc.normal);gl.vertexAttribPointer(loc.normal,3,gl.SHORT,true,16,6);
     gl.enableVertexAttribArray(loc.color);gl.vertexAttribPointer(loc.color,4,gl.UNSIGNED_BYTE,true,16,12);
   }
-  function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
+  function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true,renderLivery=true){
     gl.useProgram(program);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
     bindImportedVehicleInterleaved(mesh);
@@ -3525,7 +3530,7 @@
     gl.uniform1f(loc.glbPaint,1);
     gl.uniform1f(loc.glbHighDetail,highDetail?1:0);
     gl.uniform1f(loc.glbWheelMask,1);
-    const texture=ensureLiveryTexture(car),livery=importedLiveryConfig(car);
+    const texture=renderLivery?ensureLiveryTexture(car):null,livery=importedLiveryConfig(car);
     gl.uniform1f(loc.vehicleLiveryEnabled,texture?1:0);
     gl.uniform1f(loc.vehicleLiveryType,livery.type);
     setUniformRect(loc.vehicleSideLowerRect,livery.lower);
@@ -3535,7 +3540,7 @@
     setUniformRect(loc.vehicleDeckRect,livery.deck);
     setUniformRect(loc.vehicleFrontRect,livery.front);
     setUniformRect(loc.vehicleRearRect,livery.rear);
-    if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);}
+    if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);rendererVehicleLiveryPasses++;}
     gl.drawElements(gl.TRIANGLES,mesh.indexCount,
       mesh.usesUint32Indices?gl.UNSIGNED_INT:gl.UNSIGNED_SHORT,0);
     gl.uniform1f(loc.glbWheelMask,0);
@@ -3546,7 +3551,7 @@
   // Native game data provides a three-shape GT500 baseline even on a first visit
   // where no optional user GLB has been imported. Team-specific paint and sponsor
   // artwork are still applied from the same per-entry vehicle data.
-  function drawGeneratedVehicleBody(car,position,yaw,highDetail=true){
+  function drawGeneratedVehicleBody(car,position,yaw,highDetail=true,renderLivery=true){
     const mesh=getCarBuffer(car),transform=modelMatrix(position,yaw);
     const useNearPBR=!!highDetail;
     gl.useProgram(program);
@@ -3568,7 +3573,7 @@
     gl.uniform1f(loc.glbHighDetail,1);
     // Cached sponsor/team-wrap geometry is one compact draw, so keep it visible
     // on every car even when distant wheel/glass/PBR detail is simplified.
-    drawCarLiveryDecals(car,position,yaw);
+    if(renderLivery)drawCarLiveryDecals(car,position,yaw);
     if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
@@ -3584,9 +3589,9 @@
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
     gl.useProgram(program);
   }
-  function drawVehicleBody(mesh,car,position,yaw,highDetail=true){
-    if(mesh?.procedural)drawGeneratedVehicleBody(car,position,yaw,highDetail);
-    else drawImportedVehicleBody(mesh,car,position,yaw,highDetail);
+  function drawVehicleBody(mesh,car,position,yaw,highDetail=true,renderLivery=true){
+    if(mesh?.procedural)drawGeneratedVehicleBody(car,position,yaw,highDetail,renderLivery);
+    else drawImportedVehicleBody(mesh,car,position,yaw,highDetail,renderLivery);
   }
   function resetVehicleWheelBatchQueues(dispose=false){
     for(const group of vehicleWheelBatchGroups)group.count=0;
@@ -6456,10 +6461,11 @@
     gl.enableVertexAttribArray(liveryLoc.uv);
     gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
     gl.drawArrays(gl.TRIANGLES,0,cached.count);
+    rendererVehicleLiveryPasses++;
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }
-  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true){
+  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true,renderLivery=true){
     if(!s||!s.pos||!s.tangent)throw new Error('車両の走行位置データが不正です');
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
@@ -6467,11 +6473,11 @@
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const body=getImportedVehicleMesh(car);
     if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawVehicleBody(body,car,p,yaw,detail);
+    drawVehicleBody(body,car,p,yaw,detail,renderLivery);
     drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
   }
-  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
-    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
+  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true,renderLivery=true){
+    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail,renderLivery);
   }
   function updateAndDrawSkidMarks(player,baseY,yaw,dt){
     const speed=Math.max(0,Number(player.speed)||0);
@@ -6771,6 +6777,7 @@
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
     const frameCpuStart=performance.now();
     rendererVisibleCars=0;rendererSceneryDrawCalls=0;rendererSceneryCullChecks=0;rendererSceneryCullRefreshes=0;
+    rendererDetailedOpponents=0;rendererVehicleLiveryPasses=0;
     resetSceneryCullBudget();
     beginVehicleWheelBatchFrame();
     beginGpuFrameTimer();
@@ -6965,7 +6972,7 @@
       drawTrackResource(currentCourse.runoffAreas);
     }
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
-    if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
+    if(!RENDER_TEST_SCENERY_OFF&&currentCourse.id==='motegi'&&currentCourse.regionalScenery){
       gl.enable(gl.DEPTH_TEST);
       drawTrackResource(currentCourse.regionalScenery);
     }
@@ -6997,11 +7004,11 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
-    if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
+    if(!RENDER_TEST_SCENERY_OFF&&currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
       gl.enable(gl.DEPTH_TEST);
       drawTrackResource(currentCourse.regionalScenery);
     }
-    if(currentCourse.suzukaScenery){
+    if(!RENDER_TEST_SCENERY_OFF&&currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);
       drawTrackResource(currentCourse.suzukaScenery);
     }
@@ -7063,7 +7070,8 @@
       const headingDelta=Math.atan2(Math.sin(lookYaw-state.here.yaw),Math.cos(lookYaw-state.here.yaw));
       const steer=Math.max(-.42,Math.min(.42,headingDelta*1.18+state.laneHeading*.82));
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
-      drawVehicle(a.car,state.progress,state.lane,0,state.laneHeading,spin,steer,state.here,detailed);
+      if(detailed)rendererDetailedOpponents++;
+      drawVehicle(a.car,state.progress,state.lane,0,state.laneHeading,spin,steer,state.here,detailed,!RENDER_TEST_AI_LIVERY_OFF);
       if(a.braking&&detailed)drawBrakeLights(a.car,state.x,state.y,state.z,state.renderedYaw);
       rendererVisibleCars++;
     }
@@ -7197,6 +7205,7 @@
       wheelBatchSavedDrawCalls:rendererWheelBatchSavedDrawCalls,
       shadowBatchDrawCalls:rendererShadowBatchDrawCalls,shadowBatchSavedDrawCalls:rendererShadowBatchSavedDrawCalls,
       sceneryCullChecks:rendererSceneryCullChecks,sceneryCullRefreshes:rendererSceneryCullRefreshes,
+      detailedOpponents:rendererDetailedOpponents,vehicleLiveryPasses:rendererVehicleLiveryPasses,renderTestMode:RENDER_TEST_MODE,
       renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension,
       renderErrorCount:rendererRenderErrorCount,lastRenderError:rendererLastError};
   }

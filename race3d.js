@@ -23,7 +23,7 @@
   let rendererLastError='',rendererRenderErrorCount=0,rendererResourceGeneration=0,vehiclePrepareGeneration=0;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  let rendererRecoveryPromise=null,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
+  let rendererRecoveryPromise=null,rendererRecoveryGeneration=0,contextLossActive=false,contextRecoveryRestartShowroom=false,rendererRecoveryFailed=false,webglContextExtension=null;
   const rendererContextEventCanvases=new WeakSet();
   const rendererInteractionCanvases=new WeakSet();
   let skyProgram, skyLoc, skyBuffer;
@@ -5807,11 +5807,14 @@
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   async function recreateRendererCanvas(){
-    // Chrome can leave a WebGL context permanently lost even after restoreContext().
-    // A fresh canvas is the only reliable way to request a new context in that case.
-    if(rendererRecoveryPromise)return rendererRecoveryPromise;
+    // A restored-context recovery can hang while waiting for model/course uploads.
+    // Supersede that stale task and invalidate its asynchronous uploads before
+    // requesting a genuinely new WebGL context on a fresh canvas.
     const oldCanvas=document.getElementById('race-canvas');
     if(!oldCanvas)throw new Error('GPU復旧用の3D Canvasが見つかりません。');
+    rendererRecoveryGeneration++;
+    rendererRecoveryPromise=null;
+    invalidateLostContextResources();
     const replacement=oldCanvas.cloneNode(false);
     oldCanvas.replaceWith(replacement);
     canvas=replacement;
@@ -5826,6 +5829,10 @@
     if(rendererRecoveryPromise)return rendererRecoveryPromise;
     if(gl?.isContextLost?.()||contextLossActive)throw new Error('GPUのWebGL復帰を待っています。');
     rendererRecoveryFailed=false;
+    const recoveryGeneration=++rendererRecoveryGeneration;
+    const assertRecoveryCurrent=()=>{
+      if(recoveryGeneration!==rendererRecoveryGeneration)throw new Error('古いGPU復旧処理を停止し、新しい描画画面へ切り替えています。');
+    };
     rendererRecoveryPromise=(async()=>{
       const preservedCourse=currentCourse;
       const restartShowroom=contextRecoveryRestartShowroom||showroomActive;
@@ -5833,10 +5840,13 @@
       importedVehicleMeshes.clear();
       resetFailedRendererInit();
       init();
+      assertRecoveryCurrent();
       await prepareCars(window.GT500Cars||[],null,true);
+      assertRecoveryCurrent();
       if(preservedCourse){
         currentCourse=preservedCourse;
         await uploadCourse(message=>dispatchRendererEvent('gt500-renderer-recovery-progress',{message}));
+        assertRecoveryCurrent();
       }
       const shouldRestartShowroom=restartShowroom||contextRecoveryRestartShowroom||showroomActive;
       contextRecoveryRestartShowroom=false;
@@ -5845,13 +5855,11 @@
       rendererRecoveryFailed=false;
       return true;
     })().catch(error=>{
-      rendererRecoveryFailed=true;
+      if(recoveryGeneration===rendererRecoveryGeneration)rendererRecoveryFailed=true;
       throw error;
     }).finally(()=>{
-      rendererRecoveryPromise=null;
-      // startShowroom requests made while recovery was active are queued here,
-      // after the shared recovery promise has released its lock.
-      if(contextRecoveryRestartShowroom&&rendererReady&&gl&&!gl.isContextLost?.()){
+      if(recoveryGeneration===rendererRecoveryGeneration)rendererRecoveryPromise=null;
+      if(recoveryGeneration===rendererRecoveryGeneration&&contextRecoveryRestartShowroom&&rendererReady&&gl&&!gl.isContextLost?.()){
         contextRecoveryRestartShowroom=false;
         startShowroom(showroomCar||window.GT500Cars?.[0]);
       }

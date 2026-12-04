@@ -5401,6 +5401,11 @@
     const id=COURSE_IDS[trackId]||trackId;
     if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
     const report=message=>{try{onProgress?.(message);}catch{}};
+    const db=await openCourseCacheDb();
+    if(!db){
+      report('端末キャッシュが利用できないため、先読みを省略します。レース開始時に一度だけ取得します。');
+      return {trackId:id,meshCached:false,pathCached:false,skipped:true};
+    }
     report('コースの端末キャッシュを確認しています…');
     const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
     const jobs=[

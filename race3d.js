@@ -5237,7 +5237,7 @@
     wheelSpinPhases.clear();
   }
   // Persistent CPU-side course cache. GPU buffers are deliberately rebuilt per WebGL context.
-  const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v1:';
+  const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v2:';
   let courseCacheDbPromise=null,courseLoadGeneration=0;
   // Share each raw asset request between idle preloading and race startup.
   const courseAssetInFlight=new Map();
@@ -5246,9 +5246,20 @@
     if(courseCacheDbPromise)return courseCacheDbPromise;
     courseCacheDbPromise=new Promise(resolve=>{
       let request;
-      try{request=indexedDB.open(COURSE_CACHE_DB,1);}catch{resolve(null);return;}
-      request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(COURSE_CACHE_STORE))db.createObjectStore(COURSE_CACHE_STORE);};
-      request.onsuccess=()=>resolve(request.result);
+      try{request=indexedDB.open(COURSE_CACHE_DB,2);}catch{resolve(null);return;}
+      request.onupgradeneeded=event=>{
+        const db=request.result;
+        // Drop the old path-only cache once: the v2 keyspace prevents stale
+        // meshes/paths from silently surviving a deployed course-data update.
+        if(event.oldVersion>0&&db.objectStoreNames.contains(COURSE_CACHE_STORE))
+          db.deleteObjectStore(COURSE_CACHE_STORE);
+        if(!db.objectStoreNames.contains(COURSE_CACHE_STORE))db.createObjectStore(COURSE_CACHE_STORE);
+      };
+      request.onsuccess=()=>{
+        const db=request.result;
+        db.onversionchange=()=>db.close();
+        resolve(db);
+      };
       request.onerror=()=>resolve(null);
       request.onblocked=()=>resolve(null);
     });
@@ -5310,7 +5321,7 @@
         const response=await fetch(requestUrl.href,{cache:'no-store',credentials:'same-origin',signal:controller.signal});
         if(!response.ok){
           const error=new Error(`${label}の取得に失敗しました (HTTP ${response.status})`);
-          error.retryable=response.status===408||response.status===425||response.status>=500;
+          error.retryable=response.status===408||response.status===425||response.status===429||response.status>=500;
           throw error;
         }
         const rawLength=response.headers.get('content-length');

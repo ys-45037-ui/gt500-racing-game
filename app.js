@@ -1338,10 +1338,25 @@ function resolveAICarContacts(){
   game.aiCollisionCandidates=candidatePairs;
 }
 function updateAI(dt){
+  const aiUpdateStart=performance.now();
   if(game?.is3d){
     const length=window.GT500Race3D.length;
     const player=game.player;
+    let aiIndex=0;
     for(const a of game.ai){
+      // Stagger 20 Hz road/traffic decisions across six 120 Hz ticks. All cars keep
+      // the same decision frequency; only the CPU work is spread out to avoid bursts.
+      if(!a.aiThinkStaggerInitialized){
+        const thinkDelay=(aiIndex%6)/120;
+        a.aiCurveTimer=.05-thinkDelay;
+        a.aiTrafficTimer=.05-thinkDelay;
+        a.aiNearestCar=null;
+        a.aiTrafficReady=true;
+        a.aiBrakeSpeed=91;
+        a.aiCurvature=.00018;
+        a.aiThinkStaggerInitialized=true;
+      }
+      aiIndex++;
       // Keep the last fixed-step position so 60/90/120/144 Hz screens all see smooth motion.
       a.renderPrevProgress=Number.isFinite(a.progress)?a.progress:0;
       a.renderPrevLane=Number.isFinite(a.lane)?a.lane:0;
@@ -1352,7 +1367,7 @@ function updateAI(dt){
       // one long bend into a falsely generous speed limit.
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
       if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
-        a.aiCurveTimer=0;
+        a.aiCurveTimer=Math.max(0,a.aiCurveTimer-.05);
         const lookAheadStep=18,lookAheadCount=10;
         const roadSamples=a.aiRoadSamples||(a.aiRoadSamples=Array.from({length:lookAheadCount+1},()=>({pos:[0,0,0],tangent:[0,0]})));
         const sampleInto=window.GT500Race3D.sampleAtInto;
@@ -1400,8 +1415,8 @@ function updateAI(dt){
       const paceTarget=Math.max(12,Math.min(91,91*a.aiSkill*aiCarSpeed));
       let target=Math.min(cornerTarget,paceTarget);
       a.aiTrafficTimer=(Number(a.aiTrafficTimer)||0)+dt;
-      const refreshTraffic=!a.aiTrafficReady||a.aiTrafficTimer>=.05;
-      if(refreshTraffic)a.aiTrafficTimer=0;
+      const refreshTraffic=a.aiTrafficTimer>=.05;
+      if(refreshTraffic)a.aiTrafficTimer=Math.max(0,a.aiTrafficTimer-.05);
       let nearest=a.aiNearestCar;
       if(!nearest||nearest.finish||!Number.isFinite(nearest.progress))nearest=null;
       let nearestGap=nearest?((nearest.progress-a.progress+1)%1)*length:Infinity;
@@ -1544,6 +1559,9 @@ function updateAI(dt){
       game.aiCollisionAccumulator%=1/60;
       resolveAICarContacts();
     }
+    const aiUpdateMs=performance.now()-aiUpdateStart;
+    game.aiUpdateCpuMs=Number.isFinite(game.aiUpdateCpuMs)
+      ?game.aiUpdateCpuMs*.9+aiUpdateMs*.1:aiUpdateMs;
     return;
   }
   for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}
@@ -1777,7 +1795,7 @@ function drawRace(){
         const shadowSaved=Number(stats.shadowBatchSavedDrawCalls)||0;
         const batchSaved=wheelSaved+shadowSaved;
         const batchText=' ／ 車輪・影の描画 '+((stats.wheelBatchDrawCalls||0)+(stats.shadowBatchDrawCalls||0))+'回（約'+batchSaved+'回削減）';
-        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+batchText+renderErrorText+physicsState;
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/step '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+batchText+renderErrorText+physicsState;
       }
     }
     const kmh=Math.round(p.speed*3.6);
@@ -1879,6 +1897,7 @@ function loop(now){
     }
     racePhysicsCpuMs=performance.now()-physicsStart;
     racePhysicsSteps=steps;
+    window.GT500Race3D?.setSimulationCpuMs?.(racePhysicsCpuMs);
     // The physics still runs at 120 Hz; telemetry storage is sampled at 20 Hz.
     // This avoids formatting/allocating a CSV row on every display frame.
     if(game.raceActive&&!game.player.finish&&now-(game.telemetryLastRecord||0)>=50){

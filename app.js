@@ -1760,10 +1760,25 @@ function requestRaceRendererRecovery(force=false){
       raceRendererRecoveryPending=true;
       setRaceLoading(true,'GPUコンテキストの復帰を再要求しました。ブラウザの復旧を待っています…');
       setTimeout(()=>{
-        if(game&&engine.contextLost&&raceRendererRecoveryPending){
+        if(!game||!engine.contextLost||!raceRendererRecoveryPending)return;
+        // If Chrome never emits webglcontextrestored, replace the lost canvas and
+        // rebuild the renderer instead of leaving the race behind a permanent spinner.
+        if(typeof engine.recreateRendererCanvas!=='function'){
           raceRendererRecoveryPending=false;
-          showRendererRecoveryFailure('GPUの復旧イベントが戻ってきません。もう一度試すか、ページを再読み込みしてください。');
+          showRendererRecoveryFailure('GPUの復旧イベントが戻ってきません。ページを再読み込みしてください。');
+          return;
         }
+        setRaceLoading(true,'GPUコンテキストを新しい描画画面に切り替えて復旧しています…');
+        Promise.resolve(engine.recreateRendererCanvas()).then(()=>{
+          raceRendererRecoveryPending=false;
+          raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;
+          if(game){game.last=performance.now();game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
+          setRaceLoading(false);
+          $('race-note').textContent='GPU描画画面を再構築しました。レースを続行できます。';
+        }).catch(error=>{
+          raceRendererRecoveryPending=false;
+          showRendererRecoveryFailure(error?.message||String(error));
+        });
       },6000);
     }else{
       raceRendererRecoveryPending=false;

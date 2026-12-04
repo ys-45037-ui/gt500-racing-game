@@ -60,8 +60,10 @@
   const MAX_WHEEL_BATCH_INSTANCES=30;
   const vehicleWheelBatchGroups=[];
   const vehicleWheelBatchLookup=new Map();
-  let vehicleWheelBatchActive=false;
+  const VEHICLE_SHADOW_BATCH_DATA=new Float32Array(MAX_WHEEL_BATCH_INSTANCES*16);
+  let vehicleWheelBatchActive=false,vehicleShadowBatchActive=false,vehicleShadowBatchCount=0;
   let rendererWheelBatchDrawCalls=0,rendererWheelBatchInstances=0,rendererWheelBatchSavedDrawCalls=0;
+  let rendererShadowBatchDrawCalls=0,rendererShadowBatchSavedDrawCalls=0;
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
@@ -3564,14 +3566,16 @@
       vehicleWheelBatchGroups.length=0;
       vehicleWheelBatchLookup.clear();
     }
-    vehicleWheelBatchActive=false;
+    vehicleWheelBatchActive=false;vehicleShadowBatchActive=false;vehicleShadowBatchCount=0;
   }
   function beginVehicleWheelBatchFrame(){
     resetVehicleWheelBatchQueues(false);
     rendererWheelBatchDrawCalls=0;rendererWheelBatchInstances=0;rendererWheelBatchSavedDrawCalls=0;
+    rendererShadowBatchDrawCalls=0;rendererShadowBatchSavedDrawCalls=0;
     vehicleWheelBatchActive=!!(vehicleInstancing&&vehicleInstanceBuffer&&loc?.vehicleInstanced!==null
       &&loc&&[loc.instance0,loc.instance1,loc.instance2,loc.instance3]
         .every(attribute=>Number.isInteger(attribute)&&attribute>=0));
+    vehicleShadowBatchActive=vehicleWheelBatchActive;
   }
   function flushVehicleWheelBatchGroup(group){
     const count=group?.count||0;
@@ -6040,12 +6044,49 @@
   }
   function drawVehicleShadow(x,y,z,yaw){
     const buffer=getVehicleShadowBuffer();
+    if(vehicleShadowBatchActive){
+      if(vehicleShadowBatchCount>=MAX_WHEEL_BATCH_INSTANCES)flushVehicleShadowBatch();
+      VEHICLE_SHADOW_BATCH_DATA.set(modelMatrixXYZ(x,y,z,yaw),vehicleShadowBatchCount*16);
+      vehicleShadowBatchCount++;
+      return;
+    }
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     bindInterleaved(buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.drawArrays(gl.TRIANGLES,0,vehicleShadowVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);
+  }
+  function flushVehicleShadowBatch(){
+    const count=vehicleShadowBatchCount;
+    if(!count||!vehicleInstancing||!vehicleInstanceBuffer||!vehicleShadowBuffer)return;
+    const instanceAttrs=[loc.instance0,loc.instance1,loc.instance2,loc.instance3];
+    gl.useProgram(program);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniform1f(loc.vehicleInstanced,1);
+    gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);
+    gl.uniform1f(loc.vehicleGeneratedPBR,0);gl.uniform1f(loc.vehicleLiveryEnabled,0);
+    gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+    bindInterleaved(vehicleShadowBuffer,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,VEHICLE_SHADOW_BATCH_DATA.subarray(0,count*16));
+    for(let column=0;column<4;column++){
+      const attribute=instanceAttrs[column];
+      gl.enableVertexAttribArray(attribute);
+      gl.vertexAttribPointer(attribute,4,gl.FLOAT,false,64,column*16);
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,1);
+    }
+    vehicleInstancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,vehicleShadowVertexCount,count);
+    for(const attribute of instanceAttrs){
+      vehicleInstancing.vertexAttribDivisorANGLE(attribute,0);
+      gl.disableVertexAttribArray(attribute);
+    }
+    gl.uniform1f(loc.vehicleInstanced,0);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    rendererShadowBatchDrawCalls++;
+    rendererShadowBatchSavedDrawCalls+=Math.max(0,count-1);
+    vehicleShadowBatchCount=0;
   }
   function drawSupraInteriorAndGlass(mesh,position,yaw){
     if(!mesh?.cockpitBuffer||!mesh?.glassBuffer)return;
@@ -7027,7 +7068,10 @@
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     // All car bodies and brake-light passes are now in the depth buffer. Submit
-    // the shared wheel batches together; depth testing preserves correct occlusion.
+    // shared shadows and wheels in two compact instanced passes; depth testing
+    // preserves body/tyre occlusion and the original shadow material.
+    flushVehicleShadowBatch();
+    vehicleShadowBatchActive=false;
     flushVehicleWheelBatches();
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
@@ -7053,7 +7097,7 @@
       // A draw exception must not leave EXT_disjoint_timer_query active.
       if(gpuTimerActive)endGpuFrameTimer();
       // A failed/interrupted frame must not leave batching enabled for the garage.
-      vehicleWheelBatchActive=false;
+      vehicleWheelBatchActive=false;vehicleShadowBatchActive=false;
     }
   }
   function getPerformanceStats(){
@@ -7061,6 +7105,7 @@
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
       wheelBatchDrawCalls:rendererWheelBatchDrawCalls,wheelBatchInstances:rendererWheelBatchInstances,
       wheelBatchSavedDrawCalls:rendererWheelBatchSavedDrawCalls,
+      shadowBatchDrawCalls:rendererShadowBatchDrawCalls,shadowBatchSavedDrawCalls:rendererShadowBatchSavedDrawCalls,
       sceneryCullChecks:rendererSceneryCullChecks,sceneryCullRefreshes:rendererSceneryCullRefreshes,
       renderScale:adaptiveRenderScale,gpuTimerSupported:!!gpuTimerExtension,
       renderErrorCount:rendererRenderErrorCount,lastRenderError:rendererLastError};

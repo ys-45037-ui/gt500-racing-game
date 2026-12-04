@@ -3569,7 +3569,7 @@
   function beginVehicleWheelBatchFrame(){
     resetVehicleWheelBatchQueues(false);
     rendererWheelBatchDrawCalls=0;rendererWheelBatchInstances=0;rendererWheelBatchSavedDrawCalls=0;
-    vehicleWheelBatchActive=!!(vehicleInstancing&&vehicleInstanceBuffer
+    vehicleWheelBatchActive=!!(vehicleInstancing&&vehicleInstanceBuffer&&loc?.vehicleInstanced!==null
       &&loc&&[loc.instance0,loc.instance1,loc.instance2,loc.instance3]
         .every(attribute=>Number.isInteger(attribute)&&attribute>=0));
   }
@@ -5192,6 +5192,8 @@
       for(const resource of map.values())deleteResource(resource);
       map.clear();
     }
+    // Drop CPU-side batch references before their source wheel buffers are rebuilt.
+    resetVehicleWheelBatchQueues(true);
     for(const resource of vehicleLiveryMeshes.values())if(resource?.owned)deleteResource(resource);
     vehicleLiveryMeshes.clear();
     deleteBuffer(vehicleShadowBuffer);vehicleShadowBuffer=null;

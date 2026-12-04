@@ -601,7 +601,7 @@ async function startRace(fromOnline){
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
-    $('race-track-kicker').textContent=(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
+    $('race-track-kicker').textContent=(COURSE_CACHE_TEST_DISABLED?'CACHE OFF TEST · ':'')+(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{

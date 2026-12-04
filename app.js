@@ -195,8 +195,13 @@ function renderTrackSpecs(){
   const driverViewHtml=p?`<div class="track-section-heading"><span class="eyebrow">ONBOARD DRIVER VIEW</span><strong>ドライバー視点映像の観察メモ</strong></div><div class="track-data-context"><p><strong>${p.title}</strong></p><p>${p.recording}</p><p>ゲームへの用途：コックピット視点、操舵の見え方、コース脇の視覚情報の参考</p></div><div class="track-section-list">${p.observations.map(([name,detail,application],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${detail}</p><p class="track-data-application">ゲームへの活用：${application}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${p.caveat}</p>`:'';
   panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
 }
+const COURSE_CACHE_TEST_DISABLED=(()=>{try{return new URLSearchParams(window.location.search).get('courseCache')==='off';}catch{return false;}})();
 let coursePreloadToken=0,coursePreloadIdleHandle=0,coursePreloadFallbackTimer=0;
 let coursePreloadTask=null,coursePreloadTaskTrackId=null;
+if(COURSE_CACHE_TEST_DISABLED){
+  const status=$('course-cache-status');
+  if(status)status.textContent='比較テスト：端末キャッシュOFF（自動先読み・IndexedDB読み書きを停止）。レース開始時にネットワークから取得します。';
+}
 function cancelScheduledCoursePreload(){
   coursePreloadToken++;
   if(coursePreloadIdleHandle&&typeof window.cancelIdleCallback==='function'){
@@ -205,6 +210,11 @@ function cancelScheduledCoursePreload(){
   if(coursePreloadFallbackTimer){clearTimeout(coursePreloadFallbackTimer);coursePreloadFallbackTimer=0;}
 }
 function scheduleSelectedCoursePreload(){
+  if(COURSE_CACHE_TEST_DISABLED){
+    const status=$('course-cache-status');
+    if(status)status.textContent='比較テスト：端末キャッシュOFF（自動先読み・IndexedDB読み書きを停止）。レース開始時にネットワークから取得します。';
+    return;
+  }
   const token=++coursePreloadToken,trackId=selectedTrack.id;
   if(coursePreloadIdleHandle&&typeof window.cancelIdleCallback==='function'){
     window.cancelIdleCallback(coursePreloadIdleHandle);coursePreloadIdleHandle=0;

@@ -1314,6 +1314,19 @@ function updatePlayer(dt){
   p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
 }
+function recordAIPerfWindow(metric,value){
+  if(!game)return;
+  const now=performance.now();
+  let windowStats=game.aiPerfWindow;
+  if(!windowStats||now-windowStats.startedAt>=1000){
+    windowStats=game.aiPerfWindow={
+      startedAt:now,updatePeakMs:0,roadPeakMs:0,trafficPeakMs:0,
+      laneChecksPeak:0,overtakeCarsPeak:0,contactPeakMs:0,contactPairsPeak:0
+    };
+  }
+  const numeric=Number(value)||0;
+  windowStats[metric]=Math.max(Number(windowStats[metric])||0,numeric);
+}
 function resolveAICarContacts(){
   if(!game?.is3d||!Array.isArray(game.ai)||game.ai.length<2)return;
   const collisionStart=performance.now();
@@ -1392,6 +1405,8 @@ function resolveAICarContacts(){
   }
   game.aiCollisionCpuMs=performance.now()-collisionStart;
   game.aiCollisionCandidates=candidatePairs;
+  recordAIPerfWindow('contactPeakMs',game.aiCollisionCpuMs);
+  recordAIPerfWindow('contactPairsPeak',candidatePairs);
 }
 function updateAI(dt){
   const aiUpdateStart=performance.now();
@@ -1399,6 +1414,7 @@ function updateAI(dt){
     const length=window.GT500Race3D.length;
     const player=game.player;
     let aiIndex=0;
+    let aiRoadCpuMs=0,aiTrafficCpuMs=0,aiLaneChecks=0,aiOvertakeCars=0;
     for(const a of game.ai){
       // AI simulation runs at 60 Hz. Spread 20 Hz road/traffic decisions across
       // three AI ticks (about 16.7 ms apart) to avoid 14-car CPU bursts.
@@ -1423,6 +1439,7 @@ function updateAI(dt){
       // one long bend into a falsely generous speed limit.
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
       if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
+        const roadCheckStart=performance.now();
         a.aiCurveTimer=Math.max(0,a.aiCurveTimer-.05);
         const lookAheadStep=18,lookAheadCount=10;
         const roadSamples=a.aiRoadSamples||(a.aiRoadSamples=Array.from({length:lookAheadCount+1},()=>({pos:[0,0,0],tangent:[0,0]})));
@@ -1453,6 +1470,7 @@ function updateAI(dt){
         a.aiCurvature=localCurvature;
         a.aiCornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
         a.aiBrakeSpeed=brakeSafeSpeed;
+        aiRoadCpuMs+=performance.now()-roadCheckStart;
       }
       const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
       const aiCarGrip=Math.max(.94,Math.min(1.06,Number(a.car?.grip)||1));
@@ -1477,6 +1495,7 @@ function updateAI(dt){
       if(!nearest||nearest.finish||!Number.isFinite(nearest.progress))nearest=null;
       let nearestGap=nearest?((nearest.progress-a.progress+1)%1)*length:Infinity;
       if(refreshTraffic){
+        const trafficCheckStart=performance.now();
         nearest=null;nearestGap=Infinity;
         // Tactical traffic searches run at 20 Hz; the 120 Hz physics step still
         // updates speed, tyre state, lane easing and vehicle positions continuously.
@@ -1505,11 +1524,13 @@ function updateAI(dt){
           const laneBlocked=candidate=>{
             for(const other of game.ai){
               if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
+              aiLaneChecks++;
               const gap=((other.progress-a.progress+1)%1)*length;
               const closeLongitudinal=gap<24||gap>length-10;
               if(closeLongitudinal&&Math.abs((Number(other.lane)||0)-candidate)<2.48)return true;
             }
             if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress)){
+              aiLaneChecks++;
               const gap=((player.progress-a.progress+1)%1)*length;
               const closeLongitudinal=gap<24||gap>length-10;
               if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
@@ -1517,6 +1538,7 @@ function updateAI(dt){
             if(peerStates&&typeof peerStates.values==='function'){
               for(const peer of peerStates.values()){
                 if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
+                aiLaneChecks++;
                 const gap=((peer.progress-a.progress+1)%1)*length;
                 const closeLongitudinal=gap<24||gap>length-10;
                 if(closeLongitudinal&&Math.abs((Number(peer.lane)||0)-candidate)<2.48)return true;
@@ -1564,6 +1586,8 @@ function updateAI(dt){
         }
         a.aiPassTarget=passTarget;
         a.aiPassInProgress=passInProgress;
+        if(passInProgress)aiOvertakeCars++;
+        aiTrafficCpuMs+=performance.now()-trafficCheckStart;
         a.aiTrafficReady=true;
       }
       nearest=a.aiNearestCar;
@@ -1618,6 +1642,11 @@ function updateAI(dt){
     const aiUpdateMs=performance.now()-aiUpdateStart;
     game.aiUpdateCpuMs=Number.isFinite(game.aiUpdateCpuMs)
       ?game.aiUpdateCpuMs*.9+aiUpdateMs*.1:aiUpdateMs;
+    recordAIPerfWindow('updatePeakMs',aiUpdateMs);
+    recordAIPerfWindow('roadPeakMs',aiRoadCpuMs);
+    recordAIPerfWindow('trafficPeakMs',aiTrafficCpuMs);
+    recordAIPerfWindow('laneChecksPeak',aiLaneChecks);
+    recordAIPerfWindow('overtakeCarsPeak',aiOvertakeCars);
     return;
   }
   for(const a of game.ai){if(a.finish)continue;const speedBase=160*a.aiSkill;const look=sampleAt(game.track,a.progress+.0035);const here=sampleAt(game.track,a.progress);const steerErr=Math.atan2(Math.sin(look.angle-here.angle),Math.cos(look.angle-here.angle));const curve=Math.min(1,Math.abs(steerErr)*2.8);const target=speedBase*(1-curve*.27);a.speed+=(target-a.speed)*Math.min(1,dt*1.8);a.progress+=(a.speed*dt/Math.max(1,here.total))%1;const lapDone=(a._lastProgress??a.progress)>.85&&a.progress<.15;if(lapDone)a.lap++;a._lastProgress=a.progress;if(a.lap>game.laps){a.finish=true;a.finishTime=game.elapsed;}}}
@@ -1810,13 +1839,29 @@ window.addEventListener('gt500-renderer-context-lost',()=>{
   raceRendererRecoveryPending=true;
   setRaceLoading(true,'GPUの描画機能が一時停止しました。ブラウザの復旧を待っています…');
   $('race-note').textContent='3D画面を復旧中です。レースデータとサウンドは保持しています。';
+  // Chrome may never emit webglcontextrestored after a GPU reset. Do not leave
+  // the player behind an endless modal: after the browser's restore grace period,
+  // rebuild on a fresh canvas automatically while keeping race state in game.
   setTimeout(()=>{
     const engine=window.GT500Race3D;
-    if(game&&engine?.contextLost){
-      setRaceLoading(true,'GPUの復旧に時間がかかっています。下のボタンから再試行できます。');
-      $('race-render-spinner')?.classList.add('hidden');
-      $('retry-renderer')?.classList.remove('hidden');
+    if(!game||!raceRendererRecoveryPending||!engine?.contextLost)return;
+    if(typeof engine.recreateRendererCanvas!=='function'){
+      raceRendererRecoveryPending=false;
+      showRendererRecoveryFailure('GPU復旧が戻らず、新しい描画画面を作る機能も利用できません。ページを再読み込みしてください。');
+      return;
     }
+    setRaceLoading(true,'GPUが自動復旧しないため、新しい3D画面を作り直しています…');
+    $('retry-renderer')?.classList.add('hidden');
+    Promise.resolve(engine.recreateRendererCanvas()).then(()=>{
+      raceRendererRecoveryPending=false;
+      raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;
+      if(game){game.last=performance.now();game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
+      setRaceLoading(false);
+      $('race-note').textContent='新しいGPU描画画面でレースを復旧しました。';
+    }).catch(error=>{
+      raceRendererRecoveryPending=false;
+      showRendererRecoveryFailure(error?.message||String(error));
+    });
   },8000);
 });
 window.addEventListener('gt500-renderer-context-restoring',()=>{
@@ -1881,6 +1926,7 @@ function drawRace(){
       if(diagnostics&&stats){
         const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU '+stats.gpuMs.toFixed(1)+'ms';
         const collision=Number(game.aiCollisionCpuMs)||0,collisionPairs=Number(game.aiCollisionCandidates)||0;
+        const aiPerf=game.aiPerfWindow||{};
         const renderError=Number(stats.renderErrorCount)||0;
         const renderErrorText=renderError?' ／ 描画エラー '+renderError+'回'+(stats.lastRenderError?'：'+stats.lastRenderError:''):'';
         const physicsState=game.loopPhysicsSuspended?' ／ 物理更新は安全停止中':'';
@@ -1890,7 +1936,7 @@ function drawRace(){
         const batchText=' ／ 車輪・影の描画 '+((stats.wheelBatchDrawCalls||0)+(stats.shadowBatchDrawCalls||0))+'回（約'+batchSaved+'回削減）';
         const vehicleText=' ／ 詳細AI '+(stats.detailedOpponents||0)+'台 ／ ラッピング描画 '+(stats.vehicleLiveryPasses||0)+'回';
         const renderTestText=stats.renderTestMode&&stats.renderTestMode!=='none'?' ／ 比較テスト '+(stats.renderTestMode==='ai-livery-off'?'AIラッピングOFF':'景観OFF'):'';
-        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/60Hz '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+vehicleText+batchText+renderTestText+renderErrorText+physicsState;
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新 '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms / 最大 '+(Number(aiPerf.updatePeakMs)||0).toFixed(2)+'ms ／ 追越判断 '+(Number(aiPerf.trafficPeakMs)||0).toFixed(2)+'ms ／ 道路計算 '+(Number(aiPerf.roadPeakMs)||0).toFixed(2)+'ms ／ 車線確認 '+(Number(aiPerf.laneChecksPeak)||0)+'回・追越中 '+(Number(aiPerf.overtakeCarsPeak)||0)+'台 ／ AI接触 '+collision.toFixed(2)+'ms (最大 '+(Number(aiPerf.contactPeakMs)||0).toFixed(2)+'ms・'+collisionPairs+'組) ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+vehicleText+batchText+renderTestText+renderErrorText+physicsState;
       }
     }
     const kmh=Math.round(p.speed*3.6);

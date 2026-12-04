@@ -627,6 +627,7 @@ async function startRace(fromOnline){
     const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
     cancelRaceFrameSession();
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
+      aiPhysicsAccumulator:0,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
       finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
@@ -1387,10 +1388,10 @@ function updateAI(dt){
     const player=game.player;
     let aiIndex=0;
     for(const a of game.ai){
-      // Stagger 20 Hz road/traffic decisions across six 120 Hz ticks. All cars keep
-      // the same decision frequency; only the CPU work is spread out to avoid bursts.
+      // AI simulation runs at 60 Hz. Spread 20 Hz road/traffic decisions across
+      // three AI ticks (about 16.7 ms apart) to avoid 14-car CPU bursts.
       if(!a.aiThinkStaggerInitialized){
-        const thinkDelay=(aiIndex%6+1)/120;
+        const thinkDelay=(aiIndex%3+1)/60;
         a.aiCurveTimer=.05-thinkDelay;
         a.aiTrafficTimer=.05-thinkDelay;
         a.aiNearestCar=null;
@@ -1767,7 +1768,7 @@ function requestRaceRendererRecovery(force=false){
   setRaceLoading(true,'3D描画を再構築しています。レースデータは保持しています…');
   Promise.resolve().then(()=>engine.recoverRenderer()).then(()=>{
     raceRendererRecoveryPending=false;
-    if(game){game.last=performance.now();game.physicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
+    if(game){game.last=performance.now();game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
     setRaceLoading(false);
     $('race-note').textContent='3D画面を復旧しました。レースを続行できます。';
   }).catch(error=>{
@@ -1803,7 +1804,7 @@ window.addEventListener('gt500-renderer-context-recovered',()=>{
   raceRendererRecoveryPending=false;
   raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;
   setRaceLoading(false);
-  if(game){game.last=performance.now();game.physicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
+  if(game){game.last=performance.now();game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;$('race-note').textContent='3D画面を復旧しました。レースを続行できます。';}
 });
 window.addEventListener('gt500-renderer-context-recovery-failed',event=>{
   raceRendererRecoveryPending=false;
@@ -1838,7 +1839,7 @@ function drawRace(){
         const shadowSaved=Number(stats.shadowBatchSavedDrawCalls)||0;
         const batchSaved=wheelSaved+shadowSaved;
         const batchText=' ／ 車輪・影の描画 '+((stats.wheelBatchDrawCalls||0)+(stats.shadowBatchDrawCalls||0))+'回（約'+batchSaved+'回削減）';
-        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/step '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+batchText+renderErrorText+physicsState;
+        diagnostics.textContent='物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新/60Hz '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms ／ AI接触 '+collision.toFixed(2)+'ms / '+collisionPairs+'組 ／ 3D描画CPU '+stats.cpuMs.toFixed(1)+'ms ／ 景観選別 '+(stats.sceneryCullChecks||0)+'件 / 更新 '+(stats.sceneryCullRefreshes||0)+'回 ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+batchText+renderErrorText+physicsState;
       }
     }
     const kmh=Math.round(p.speed*3.6);
@@ -1923,13 +1924,18 @@ function loop(now){
       // Fixed 120 Hz simulation keeps steering, braking and AI consistent across displays.
       // A six-step budget avoids a catch-up spiral on slower Chromebook GPUs.
       game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
-      const fixedDt=1/120;
+      const fixedDt=1/120,aiFixedDt=1/60;
       while(game.physicsAccumulator>=fixedDt&&steps<6&&!game.finished){
         if(!game.player.finish)updatePlayer(fixedDt);
         else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
-        if(!game.finished){
-          // Player and AI advance on the same fixed step for consistent relative motion.
-          updateAI(fixedDt);
+        if(!game.finished&&game.ai?.length){
+          // Keep player vehicle physics at 120 Hz, but run the AI simulation at
+          // 60 Hz. Race3D interpolates AI poses independently to keep motion smooth.
+          game.aiPhysicsAccumulator=(Number(game.aiPhysicsAccumulator)||0)+fixedDt;
+          if(game.aiPhysicsAccumulator>=aiFixedDt){
+            game.aiPhysicsAccumulator-=aiFixedDt;
+            updateAI(aiFixedDt);
+          }
         }
         game.physicsAccumulator-=fixedDt;
         steps++;
@@ -1992,7 +1998,7 @@ function loop(now){
     raceLoopFaultCount++;
     console.error('Race frame isolated (attempt '+raceLoopFaultCount+'):',error);
     if(game){
-      game.last=faultNow;game.physicsAccumulator=0;
+      game.last=faultNow;game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;
       if(raceLoopFaultCount>=3){
         game.loopPhysicsSuspended=true;
         $('race-note').textContent='物理更新で連続エラーを検知したため車両位置を保護しています。3D描画の再試行を継続します。';

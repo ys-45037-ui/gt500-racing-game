@@ -1066,17 +1066,36 @@
     vehicleInstancing=null;sceneryPostBuffer=null;
     resizeCanvas=null;gl=null;vertexCount=0;
   }
-  function perspective(fovy, aspect, near, far) {
-    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  // Matrices are reused on every frame to avoid short-lived typed arrays and
+  // helper-array allocations in the main-thread rendering hot path.
+  const projectionMatrixScratch=new Float32Array(16);
+  const viewMatrixScratch=new Float32Array(16);
+  const DEFAULT_LOOK_AT_UP=[0,1,0];
+  function perspective(fovy,aspect,near,far){
+    const f=1/Math.tan(fovy/2),nf=1/(near-far),m=projectionMatrixScratch;
+    m[0]=f/aspect;m[1]=0;m[2]=0;m[3]=0;
+    m[4]=0;m[5]=f;m[6]=0;m[7]=0;
+    m[8]=0;m[9]=0;m[10]=(far+near)*nf;m[11]=-1;
+    m[12]=0;m[13]=0;m[14]=2*far*near*nf;m[15]=0;
+    return m;
   }
-  function lookAt(eye, target, up = [0,1,0]) {
-    const sub = (a,b) => a.map((v,i)=>v-b[i]);
-    const norm = a => { const n=Math.hypot(...a)||1; return a.map(v=>v/n); };
-    const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-    const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
-    const z=norm(sub(eye,target)), x=norm(cross(up,z)), y=cross(z,x);
-    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+  function lookAt(eye,target,up=DEFAULT_LOOK_AT_UP){
+    let zx=eye[0]-target[0],zy=eye[1]-target[1],zz=eye[2]-target[2];
+    const zLength=Math.hypot(zx,zy,zz)||1;
+    zx/=zLength;zy/=zLength;zz/=zLength;
+    let xx=up[1]*zz-up[2]*zy,xy=up[2]*zx-up[0]*zz,xz=up[0]*zy-up[1]*zx;
+    const xLength=Math.hypot(xx,xy,xz)||1;
+    xx/=xLength;xy/=xLength;xz/=xLength;
+    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+    const m=viewMatrixScratch;
+    m[0]=xx;m[1]=yx;m[2]=zx;m[3]=0;
+    m[4]=xy;m[5]=yy;m[6]=zy;m[7]=0;
+    m[8]=xz;m[9]=yz;m[10]=zz;m[11]=0;
+    m[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+    m[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+    m[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);
+    m[15]=1;
+    return m;
   }
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);

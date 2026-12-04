@@ -1823,6 +1823,28 @@ window.addEventListener('gt500-renderer-context-restoring',()=>{
   if(!game)return;
   raceRendererRecoveryPending=true;
   setRaceLoading(true,'GPUを再初期化し、車両とコースを再転送しています…');
+  // A browser may report context restoration while a subsequent model/course
+  // upload silently stalls. Do not leave the modal blocking the race forever.
+  setTimeout(()=>{
+    if(!game||!raceRendererRecoveryPending)return;
+    const engine=window.GT500Race3D;
+    if(typeof engine?.recreateRendererCanvas!=='function'){
+      raceRendererRecoveryPending=false;
+      showRendererRecoveryFailure('GPU復旧の再試行機能が利用できません。ページを再読み込みしてください。');
+      return;
+    }
+    setRaceLoading(true,'GPU復旧処理が停止したため、描画画面を新しく作り直しています…');
+    Promise.resolve(engine.recreateRendererCanvas()).then(()=>{
+      raceRendererRecoveryPending=false;
+      raceRendererRecoveryAttempts=0;raceRendererRecoveryRetryAt=0;
+      if(game){game.last=performance.now();game.physicsAccumulator=0;game.aiPhysicsAccumulator=0;game.loopPhysicsSuspended=false;raceLoopFaultCount=0;}
+      setRaceLoading(false);
+      $('race-note').textContent='新しいGPU描画画面でレースを復旧しました。';
+    }).catch(error=>{
+      raceRendererRecoveryPending=false;
+      showRendererRecoveryFailure(error?.message||String(error));
+    });
+  },20000);
 });
 window.addEventListener('gt500-renderer-recovery-progress',event=>{
   if(game&&event.detail?.message)setRaceLoading(true,'画面復旧中：'+event.detail.message);

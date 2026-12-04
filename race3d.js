@@ -40,11 +40,20 @@
   // Spread visibility rebuilds across frames. When the previous render was
   // expensive, automatically yield more CPU time to drawing/physics; old complete
   // visibility lists remain active until each replacement is ready.
-  const SCENERY_CULL_BUDGET_PER_FRAME=960,SCENERY_CULL_RESOURCE_BUDGET=240;
+  // Keep visibility work bounded by the combined simulation + renderer CPU load.
+  // The completed visibility lists remain active while a replacement is built, so
+  // yielding culling work never blanks the circuit or reduces mesh detail.
+  const SCENERY_CULL_BUDGET_PER_FRAME=480,SCENERY_CULL_RESOURCE_BUDGET=120;
   let sceneryCullBudgetRemaining=SCENERY_CULL_BUDGET_PER_FRAME;
+  let rendererSimulationCpuMs=0;
+  function setSimulationCpuMs(value){
+    const sample=Number(value);
+    if(Number.isFinite(sample)&&sample>=0&&sample<250)
+      rendererSimulationCpuMs=rendererSimulationCpuMs*.7+sample*.3;
+  }
   function resetSceneryCullBudget(){
-    const previousFrameCpu=rendererCpuMs;
-    sceneryCullBudgetRemaining=previousFrameCpu>24?360:previousFrameCpu>18?600:SCENERY_CULL_BUDGET_PER_FRAME;
+    const combinedCpu=rendererCpuMs+rendererSimulationCpuMs;
+    sceneryCullBudgetRemaining=combinedCpu>32?128:combinedCpu>24?240:SCENERY_CULL_BUDGET_PER_FRAME;
   }
   // Persistent render-state pools avoid creating dozens of short-lived objects
   // every frame in full 15-car races and online sessions.
@@ -7266,5 +7275,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,setSimulationCpuMs,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

@@ -37,6 +37,10 @@
   let gpuTimerExtension=null,gpuTimerPool=[],gpuTimerActive=null;
   let gpuFrameAverageMs=0,gpuFrameSamples=0,rendererCpuMs=0;
   let rendererVisibleCars=0,rendererSceneryDrawCalls=0,rendererSceneryCullChecks=0,rendererSceneryCullRefreshes=0;
+  // Cap visibility tests per display frame and spread corner-triggered rebuilds
+  // over several frames instead of doing every resource in one expensive burst.
+  const SCENERY_CULL_BUDGET_PER_FRAME=1200,SCENERY_CULL_RESOURCE_BUDGET=360;
+  let sceneryCullBudgetRemaining=SCENERY_CULL_BUDGET_PER_FRAME;
   // Persistent render-state pools avoid creating dozens of short-lived objects
   // every frame in full 15-car races and online sessions.
   const aiRenderStatePool=[],aiRenderStateList=[];
@@ -947,6 +951,12 @@
     };
     vehicleInstancing=gl.getExtension('ANGLE_instanced_arrays');
     vehicleInstanceBuffer=vehicleInstancing?gl.createBuffer():null;
+    if(vehicleInstanceBuffer){
+      // Four wheel transforms fit in 64 floats. Allocate the GPU store once and
+      // update its contents with bufferSubData for each visible car.
+      gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA.byteLength,gl.DYNAMIC_DRAW);
+    }else vehicleInstancing=null;
     gl.uniform1f(loc.vehicleInstanced,0);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
     const environmentTextures=buildRacingEnvironmentTextures();
@@ -3567,7 +3577,7 @@
     }
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA,gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,VEHICLE_WHEEL_INSTANCE_DATA);
     gl.uniform1f(loc.vehicleInstanced,1);
     gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
     for(let axle=0;axle<2;axle++){
@@ -5623,45 +5633,65 @@
   function getSceneryVisibility(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     let state=resource._visibilityCache;
     if(!state){
-      state=resource._visibilityCache={full:[],lod:[],instances:[],lastTime:-Infinity,
-        x:0,y:0,z:0,forwardX:0,forwardZ:1,far:0,cameraMode:''};
+      state=resource._visibilityCache= {
+        full:[],lod:[],instances:[],
+        nextFull:[],nextLod:[],nextInstances:[],
+        lastTime:-Infinity,x:0,y:0,z:0,forwardX:0,forwardZ:1,far:0,cameraMode:'',
+        pending:null
+      };
     }
     const now=performance.now(),dx=eye[0]-state.x,dy=eye[1]-state.y,dz=eye[2]-state.z;
     const movedSq=dx*dx+dy*dy+dz*dz;
     const facingDot=forwardX*state.forwardX+forwardZ*state.forwardZ;
-    // Sharp bends can rotate the camera enough to invalidate every scenery chunk
-    // on consecutive frames. Use hysteresis + a bounded refresh cadence instead:
-    // the 18 m visibility margin keeps entering objects visible between updates.
-    const refresh=state.cameraMode!==cameraMode||now-state.lastTime>=90||movedSq>=100
-      ||(facingDot<.94&&now-state.lastTime>=55)||Math.abs(far-state.far)>1;
-    if(!refresh)return state;
-    state.full.length=0;state.lod.length=0;state.instances.length=0;
-    rendererSceneryCullRefreshes++;
+    // A sharper threshold prevents normal steering animation from repeatedly
+    // rebuilding all scenery lists. Movement and time still force periodic updates.
+    const refresh=state.cameraMode!==cameraMode||now-state.lastTime>=160||movedSq>=400
+      ||(facingDot<.72&&now-state.lastTime>=120)||Math.abs(far-state.far)>1;
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
-    const lodStartDistance=cameraMode==='overview'?260:190,lodStartSq=lodStartDistance*lodStartDistance;
-    // 18 m conservative expansion keeps newly entering scenery visible between cull updates.
-    const margin=18;
-    if(chunks){
-      for(let i=0;i<chunks.length;i++){
-        const chunk=chunks[i];rendererSceneryCullChecks++;
-        const distanceSq=sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin);
-        if(distanceSq===Infinity)continue;
-        const lod=resource.lodBuffer&&distanceSq>lodStartSq?resource.lodChunks?.[i]:null;
-        if(lod&&lod.count>0)state.lod.push(lod);
-        else if(!lod||!resource.lodBuffer||distanceSq<=lodStartSq)state.full.push(chunk);
-      }
-    }
     const instanceChunks=resource.instanceChunks;
-    if(instanceChunks){
-      for(let i=0;i<instanceChunks.length;i++){
-        const chunk=instanceChunks[i];rendererSceneryCullChecks++;
-        if(sceneryChunkDistanceSq(chunk,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,cameraMode,margin)!==Infinity)
-          state.instances.push(chunk);
+    if(!state.pending&&refresh){
+      state.nextFull.length=0;state.nextLod.length=0;state.nextInstances.length=0;
+      state.pending={
+        cameraMode,eye:[eye[0],eye[1],eye[2]],forwardX,forwardZ,rightX,rightZ,halfWidth,far,
+        lodStartSq:(cameraMode==='overview'?260:190)**2,
+        margin:24,chunkIndex:0,instanceIndex:0,startedAt:now
+      };
+      rendererSceneryCullRefreshes++;
+    }
+    const pending=state.pending;
+    if(pending&&sceneryCullBudgetRemaining>0){
+      // Give each course resource a slice of this frame's budget so a large
+      // first mesh cannot starve the runoff, kerb and barrier visibility lists.
+      let budget=Math.min(sceneryCullBudgetRemaining,SCENERY_CULL_RESOURCE_BUDGET);
+      const chunkCount=chunks?.length||0,instanceCount=instanceChunks?.length||0;
+      while(budget>0&&pending.chunkIndex<chunkCount){
+        const i=pending.chunkIndex++,chunk=chunks[i];
+        const distanceSq=sceneryChunkDistanceSq(chunk,pending.eye,pending.forwardX,pending.forwardZ,
+          pending.rightX,pending.rightZ,pending.halfWidth,pending.far,pending.cameraMode,pending.margin);
+        rendererSceneryCullChecks++;budget--;sceneryCullBudgetRemaining--;
+        if(distanceSq===Infinity)continue;
+        const lod=resource.lodBuffer&&distanceSq>pending.lodStartSq?resource.lodChunks?.[i]:null;
+        if(lod&&lod.count>0)state.nextLod.push(lod);
+        else if(!lod||!resource.lodBuffer||distanceSq<=pending.lodStartSq)state.nextFull.push(chunk);
+      }
+      while(budget>0&&pending.chunkIndex>=chunkCount&&pending.instanceIndex<instanceCount){
+        const chunk=instanceChunks[pending.instanceIndex++];
+        if(sceneryChunkDistanceSq(chunk,pending.eye,pending.forwardX,pending.forwardZ,
+          pending.rightX,pending.rightZ,pending.halfWidth,pending.far,pending.cameraMode,pending.margin)!==Infinity)
+          state.nextInstances.push(chunk);
+        rendererSceneryCullChecks++;budget--;sceneryCullBudgetRemaining--;
+      }
+      if(pending.chunkIndex>=chunkCount&&pending.instanceIndex>=instanceCount){
+        // Swap completed lists atomically: rendering always uses the last complete
+        // visibility set while the next one is being calculated in the background.
+        let swap=state.full;state.full=state.nextFull;state.nextFull=swap;state.nextFull.length=0;
+        swap=state.lod;state.lod=state.nextLod;state.nextLod=swap;state.nextLod.length=0;
+        swap=state.instances;state.instances=state.nextInstances;state.nextInstances=swap;state.nextInstances.length=0;
+        state.x=pending.eye[0];state.y=pending.eye[1];state.z=pending.eye[2];
+        state.forwardX=pending.forwardX;state.forwardZ=pending.forwardZ;state.far=pending.far;
+        state.cameraMode=pending.cameraMode;state.lastTime=now;state.pending=null;
       }
     }
-    state.x=eye[0];state.y=eye[1];state.z=eye[2];
-    state.forwardX=forwardX;state.forwardZ=forwardZ;state.far=far;
-    state.cameraMode=cameraMode;state.lastTime=now;
     return state;
   }
   function drawInstancedCourseSceneryPosts(resource,visibleChunks){
@@ -6477,6 +6507,7 @@
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return false;
     const frameCpuStart=performance.now();
     rendererVisibleCars=0;rendererSceneryDrawCalls=0;rendererSceneryCullChecks=0;rendererSceneryCullRefreshes=0;
+    sceneryCullBudgetRemaining=SCENERY_CULL_BUDGET_PER_FRAME;
     beginGpuFrameTimer();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can

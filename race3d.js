@@ -4600,7 +4600,7 @@
     }
     // Keep original vertex data intact; only compute per-range bounds for view culling.
     course.mainMeshChunks=(!maskSuzukaCorridor||keptTriangles===triangleCount)
-      ?buildPackedMeshChunks(bytes,28,768):null;
+      ?buildPackedMeshChunks(bytes,28,12288):null;
   }
   function disposeCourseGpuResources(course){
     if(!course||!gl)return;
@@ -6066,7 +6066,14 @@
     onlineNameTags.length=0;
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
+      const peerCarId=peer.carId||'__default__';
+      let car=peer.renderVehicleCar;
+      if(!car||peer.renderVehicleCarId!==peerCarId){
+        const availableCars=window.GT500Cars||[];
+        car=availableCars.find(entry=>entry.id===peer.carId)||availableCars[0]||null;
+        peer.renderVehicleCar=car;peer.renderVehicleCarId=peerCarId;
+      }
+      if(!car)continue;
       const previous=peer.renderPrev;
       const previousTime=Number(peer.renderPrevReceived);
       const currentTime=Number(peer.received)||frameNow;
@@ -6109,8 +6116,10 @@
       const peerDetailed=peerDistanceSq<detailRadiusSq;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
-      // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
-      if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      // Keep remote brake-light draws near the camera, where the lamp detail is legible.
+      // The chassis and full team livery remain visible at every distance.
+      if(Number(peer.brake)>.08&&peerDistanceSq<detailRadiusSq*1.6)
+        drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;

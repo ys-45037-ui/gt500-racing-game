@@ -394,7 +394,10 @@ async function startRace(fromOnline){
     game=null;
     $('race-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');
-    $('race-canvas')?.classList.remove('hidden');
+    const failedRaceCanvas=$('race-canvas'),garagePreviewStage=$('garage-preview-stage');
+    if(failedRaceCanvas&&garagePreviewStage&&failedRaceCanvas.parentElement!==garagePreviewStage)
+      garagePreviewStage.appendChild(failedRaceCanvas);
+    failedRaceCanvas?.classList.remove('hidden');
     window.GT500Race3D?.startShowroom(selectedCar);
     const reason=e?.message||String(e);
     $('launch-note').textContent=reason.includes('標準3D車体')

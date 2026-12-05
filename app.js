@@ -1417,21 +1417,35 @@ let adaptiveFrameSamples=0;
 let adaptiveLastAdjustment=0;
 function tuneAdaptiveRenderScale(now,frameMilliseconds){
   if(!game?.is3d)return;
-  const sample=Math.min(80,Math.max(0,frameMilliseconds));
-  adaptiveFrameAverage=adaptiveFrameAverage*.84+sample*.16;
+  const sample=Math.min(100,Math.max(0,frameMilliseconds));
+  adaptiveFrameAverage=adaptiveFrameAverage*.90+sample*.10;
   adaptiveFrameSamples++;
-  // React quickly to sustained GPU pressure; recover slowly to avoid resolution pumping.
-  if(adaptiveFrameSamples<20||now-adaptiveLastAdjustment<250)return;
+  // Resolution is the last resort: wait for a long, stable sample window and
+  // use asynchronous GPU timing to avoid lowering quality for a CPU-only stall.
+  if(adaptiveFrameSamples<45||now-adaptiveLastAdjustment<600)return;
+  const renderer=window.GT500Race3D;
+  const gpuSupported=!!renderer?.gpuTimerSupported;
+  const gpuFresh=gpuSupported&&Number.isFinite(renderer.gpuTimeMs)
+    &&renderer.gpuTimeAgeMs<1500;
+  const gpuMs=gpuFresh?renderer.gpuTimeMs:NaN;
   let next=adaptiveRenderScale;
-  if(adaptiveFrameAverage>24)next=Math.max(.52,adaptiveRenderScale-.14);
-  else if(adaptiveFrameAverage>19)next=Math.max(.52,adaptiveRenderScale-.10);
-  else if(adaptiveFrameAverage>17.8)next=Math.max(.60,adaptiveRenderScale-.045);
-  else if(adaptiveFrameAverage<14.8&&now-adaptiveLastAdjustment>=1000)
-    next=Math.min(1,adaptiveRenderScale+.008);
-  if(Math.abs(next-adaptiveRenderScale)<.007)return;
+  if(gpuFresh){
+    if(adaptiveFrameAverage>24&&gpuMs>20.5)next=Math.max(.78,adaptiveRenderScale-.06);
+    else if(adaptiveFrameAverage>20&&gpuMs>18.0)next=Math.max(.78,adaptiveRenderScale-.035);
+    else if(adaptiveFrameAverage>18.5&&gpuMs>16.8)next=Math.max(.78,adaptiveRenderScale-.02);
+    else if(adaptiveFrameAverage<15.5&&gpuMs<13.8&&now-adaptiveLastAdjustment>=1400)
+      next=Math.min(1,adaptiveRenderScale+.005);
+  }else{
+    // When timer queries are unavailable, only make a tiny emergency adjustment
+    // after severe, sustained frame-time loss. Never chase small CPU-side spikes.
+    if(adaptiveFrameAverage>28.5)next=Math.max(.86,adaptiveRenderScale-.025);
+    else if(adaptiveFrameAverage<14.5&&now-adaptiveLastAdjustment>=1600)
+      next=Math.min(1,adaptiveRenderScale+.004);
+  }
+  if(Math.abs(next-adaptiveRenderScale)<.003)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;
-  window.GT500Race3D?.setAdaptiveScale?.(adaptiveRenderScale);
+  renderer?.setAdaptiveScale?.(adaptiveRenderScale);
 }
 function loop(now){
   if(!game||paused)return;

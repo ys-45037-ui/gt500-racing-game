@@ -46,6 +46,8 @@
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
   let gpuTimerExt=null,gpuTimerActive=null,gpuTimerPending=[],gpuTimerFrame=0;
+  let gpuTimerLastMs=NaN,gpuTimerLastAt=0;
+  let actualRenderScale=1,actualRenderWidth=0,actualRenderHeight=0;
   let renderVisibleVehicles=0,renderTotalVehicles=0,renderSceneryDrawn=0,renderSceneryCulled=0;
   function pollGpuTimerQueries(){
     if(!gpuTimerExt||!gpuTimerPending.length||!gl||gl.isContextLost?.())return;
@@ -60,8 +62,11 @@
       try{nanoseconds=Number(gpuTimerExt.getQueryObjectEXT(query,gpuTimerExt.QUERY_RESULT_EXT));}catch{}
       try{gpuTimerExt.deleteQueryEXT(query);}catch{}
       gpuTimerPending.splice(i,1);
-      if(!disjoint&&Number.isFinite(nanoseconds)&&nanoseconds>=0)
-        window.GT500Performance?.setGpuTime?.(nanoseconds/1000000);
+      if(!disjoint&&Number.isFinite(nanoseconds)&&nanoseconds>=0){
+        gpuTimerLastMs=nanoseconds/1000000;
+        gpuTimerLastAt=performance.now();
+        window.GT500Performance?.setGpuTime?.(gpuTimerLastMs);
+      }
     }
   }
   function beginGpuTimerQuery(){
@@ -790,6 +795,7 @@
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
     gpuTimerExt=gl.getExtension('EXT_disjoint_timer_query');
     gpuTimerActive=null;gpuTimerPending.length=0;gpuTimerFrame=0;
+    gpuTimerLastMs=NaN;gpuTimerLastAt=0;
     window.GT500Performance?.setGpuTimerAvailable?.(!!gpuTimerExt);
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     program = gl.createProgram();
@@ -889,6 +895,7 @@
       const requestedScale = deviceScale * qualityScale * adaptiveRenderScale;
       const renderScale = Math.max(0.5, Math.min(2.25, requestedScale, pixelBudgetScale, viewportScale));
       const W = Math.max(1, Math.floor(w * renderScale)), H = Math.max(1, Math.floor(h * renderScale));
+      actualRenderScale=renderScale;actualRenderWidth=W;actualRenderHeight=H;
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
@@ -6158,6 +6165,9 @@
     window.GT500Performance?.setRenderStats?.(
       renderVisibleVehicles,renderTotalVehicles,renderSceneryDrawn,renderSceneryCulled
     );
+    window.GT500Performance?.setRenderInfo?.(
+      actualRenderScale,actualRenderWidth,actualRenderHeight
+    );
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;
@@ -6249,7 +6259,7 @@
     return graphicsQuality;
   }
   function setAdaptiveScale(value=1){
-    adaptiveRenderScale=Math.max(.52,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
+    adaptiveRenderScale=Math.max(.78,Math.min(1,Number.isFinite(Number(value))?Number(value):1));
     if(resizeCanvas)resizeCanvas();
     return adaptiveRenderScale;
   }
@@ -6279,5 +6289,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,sampleAICurve,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,sampleAICurve,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get gpuTimerSupported(){return !!gpuTimerExt;},get gpuTimeMs(){return gpuTimerLastMs;},get gpuTimeAgeMs(){return gpuTimerLastAt?performance.now()-gpuTimerLastAt:Infinity;},get renderScale(){return actualRenderScale;},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

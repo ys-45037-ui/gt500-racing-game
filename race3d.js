@@ -35,10 +35,10 @@
   }
   function vehicleInCamera(x,z,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(cameraMode==='overview')return true;
-    const dx=x-eye[0],dz=z-eye[2],depth=dx*forwardX+dz*forwardZ;
-    if(depth< -10||depth>far+35)return false;
-    const side=Math.abs(dx*rightX+dz*rightZ);
-    return side<=Math.max(9,Math.max(0,depth)*halfWidth+5);
+    // Use a conservative radial test for vehicles. A bad heading/frustum estimate
+    // must never hide the whole field; only cars well beyond draw distance are skipped.
+    const dx=x-eye[0],dz=z-eye[2],range=far+35;
+    return dx*dx+dz*dz<=range*range;
   }
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
@@ -5036,14 +5036,11 @@
   function drawCourseChunkList(chunks,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     for(const chunk of chunks){
       if(cameraMode!=='overview'){
+        // Bounding-sphere distance culling is intentionally fail-safe. Avoid a
+        // narrow frustum estimate dropping visible road/trackside geometry.
         const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
-        const depth=dx*forwardX+dz*forwardZ;
-        if(depth+chunk.radius< -10){renderSceneryCulled++;continue;}
         const farLimit=far+35+chunk.radius;
         if(dx*dx+dy*dy+dz*dz>farLimit*farLimit){renderSceneryCulled++;continue;}
-        const side=Math.abs(dx*rightX+dz*rightZ);
-        const visibleHalf=Math.max(9,Math.max(0,depth+chunk.radius)*halfWidth+5);
-        if(side-chunk.radius>visibleHalf){renderSceneryCulled++;continue;}
       }
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
       renderSceneryDrawn++;
@@ -5057,7 +5054,14 @@
       renderSceneryDrawn++;
       return;
     }
+    const before=renderSceneryDrawn;
     drawCourseChunkList(chunks,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far);
+    // Fail open if a bounds mismatch ever rejects every chunk of a mesh.
+    // The previous behavior could leave the circuit invisible despite a valid GPU buffer.
+    if(renderSceneryDrawn===before&&resource.count>0){
+      gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      renderSceneryDrawn++;
+    }
   }
   function getRoadSampleBuffer(owner,key='roadSampleBuffer'){
     let sample=owner?.[key];
@@ -5980,12 +5984,12 @@
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
     const cameraHalfWidth=Math.tan(fov*Math.PI/360)*aspect;
     if(courseBuffer&&vertexCount>0){
+      // The primary circuit mesh is continuous racing geometry, so always draw it.
+      // Keep spatial culling for decorative terrain and roadside scenery only.
       bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      if(Array.isArray(currentCourse.mainMeshChunks)&&currentCourse.mainMeshChunks.length)
-        drawCourseChunkList(currentCourse.mainMeshChunks,cameraMode,cameraSmooth.eye,
-          camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
-      else{gl.drawArrays(gl.TRIANGLES,0,vertexCount);renderSceneryDrawn++;}
+      gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+      renderSceneryDrawn++;
     }
     const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
     if(courseTerrain){

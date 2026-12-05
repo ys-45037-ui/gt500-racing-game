@@ -1501,7 +1501,8 @@ function loop(now){
     }
     otherCPU+=performance.now()-networkStarted;
     window.GT500Performance?.recordFrame?.(
-      rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps
+      rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
+      game.player?.progress||0,1+(game.ai?.length||0)
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

@@ -1171,9 +1171,8 @@ function updateAI(dt){
               if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
               checkTraffic(peer.progress,peer.lane);
             }
-          }          let preferred=currentLane;
-          const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
-            ?clampLane(a.overtakeTargetLane):null;
+          }
+          let preferred=currentLane;
           if(committedLane!==null&&!committedBlocked)preferred=committedLane;
           else if(leftBlocked&&!rightBlocked)preferred=passRight;
           else if(!leftBlocked&&rightBlocked)preferred=passLeft;

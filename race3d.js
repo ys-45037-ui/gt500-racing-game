@@ -18,6 +18,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
+  const raceRenderPerf={courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -4946,9 +4947,11 @@
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     if(!chunks){
       gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      raceRenderPerf.sceneryDrawCalls++;raceRenderPerf.sceneryChunksDrawn++;
       return;
     }
     for(const chunk of chunks){
+      raceRenderPerf.sceneryChunksTested++;
       if(cameraMode!=='overview'){
         const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
         const depth=dx*forwardX+dz*forwardZ;
@@ -4960,6 +4963,7 @@
         if(side-chunk.radius>visibleHalf)continue;
       }
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+      raceRenderPerf.sceneryDrawCalls++;raceRenderPerf.sceneryChunksDrawn++;
     }
   }
   function reusableRoadSample(owner,key){
@@ -5871,6 +5875,7 @@
       const side=Math.abs(dx*camRightX+dz*camRightZ);
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
+    const courseDrawStarted=performance.now();
     if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){
       bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
@@ -5994,7 +5999,9 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
+    raceRenderPerf.courseMs=performance.now()-courseDrawStarted;
     // AI cars
+    const vehicleDrawStarted=performance.now();
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
     wheelFrameTime=frameNow;
     // Keep sponsor, glass, rotor and spoke detail close to the camera; lower-resolution
@@ -6117,10 +6124,13 @@
       const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
+    raceRenderPerf.vehicleMs=performance.now()-vehicleDrawStarted;
+    const effectsDrawStarted=performance.now();
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     drawOnlineNameTags(onlineNameTags,projection,view);
+    raceRenderPerf.effectsMs=performance.now()-effectsDrawStarted;
     if((raceRenderHealth.frame%30)===0){
       try{
         const error=gl.getError();
@@ -6252,5 +6262,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!raceRenderHealth.roadBuffer,roadBufferBytes:Number(raceRenderHealth.roadBufferBytes)||0,roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,perf:{...raceRenderPerf},contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!raceRenderHealth.roadBuffer,roadBufferBytes:Number(raceRenderHealth.roadBufferBytes)||0,roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

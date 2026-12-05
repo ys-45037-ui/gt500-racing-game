@@ -710,14 +710,14 @@ function resolvePlayerCarContacts(player,dt){
   const pfx=Math.sin(ph),pfz=Math.cos(ph),prx=Math.cos(ph),prz=-Math.sin(ph);
   for(const rival of game.ai){
     if(!rival||rival.finish||!Number.isFinite(rival.progress))continue;
-    const sample=window.GT500Race3D.sampleAt(rival.progress);
+    const sample=window.GT500Race3D.sampleAt(rival.progress,getReusableRoadSample(rival,'playerContactRoadSample'));
     if(Math.abs(py-sample.pos[1])>1.35)continue;
     const rfx=sample.tangent[0],rfz=sample.tangent[1],rrx=sample.tangent[1],rrz=-sample.tangent[0];
     const rx=sample.pos[0]+rrx*(Number(rival.lane)||0),rz=sample.pos[2]+rrz*(Number(rival.lane)||0);
     let dx=player.x-rx,dz=player.z-rz,minOverlap=Infinity,nx=0,nz=0,separated=false;
-    const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
     for(let i=0;i<4;i++){
-      const ax=axes[i][0],az=axes[i][1];
+      const ax=i===0?pfx:i===1?prx:i===2?rfx:rrx;
+      const az=i===0?pfz:i===1?prz:i===2?rfz:rrz;
       const distance=dx*ax+dz*az;
       const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
       const rivalRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);
@@ -1098,7 +1098,7 @@ function updateAI(dt){
             a.aiRoadSamples=roadSamples;
           }
           for(let step=0;step<=lookAheadCount;step++)
-            roadSamples[step]=window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length);
+            roadSamples[step]=window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length,roadSamples[step]);
           let localCurvature=.00018,brakeSafeSpeed=91;
           for(let step=0;step<lookAheadCount;step++){
             const before=roadSamples[step],after=roadSamples[step+1];

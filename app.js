@@ -829,7 +829,7 @@ function updatePlayer(dt){
     p.collisionFxCooldown=Math.max(0,(Number(p.collisionFxCooldown)||0)-dt);
     p.collisionPulse=Math.max(0,(Number(p.collisionPulse)||0)-dt*3.8);
     const steer=(inp.left?1:0)-(inp.right?1:0);
-    p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress).yaw;
+    p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress,getReusableRoadSample(p,'physicsRoadSample')).yaw;
     if(!Number.isFinite(p.vx)||!Number.isFinite(p.vz)){
       p.vx=Math.sin(p.headingWorld)*(p.speed||0);
       p.vz=Math.cos(p.headingWorld)*(p.speed||0);
@@ -985,16 +985,25 @@ function updatePlayer(dt){
   p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}
 }
+function getReusableRoadSample(owner,key){
+  let sample=owner?.[key];
+  if(!sample){
+    sample={pos:[0,0,0],tangent:[0,0]};
+    if(owner)owner[key]=sample;
+  }
+  return sample;
+}
 function resolveAICarContacts(){
   if(!game?.is3d||!Array.isArray(game.ai)||game.ai.length<2)return;
   const halfLength=2.34,halfWidth=1.18,length=window.GT500Race3D.length;
-  // Cache each opponent's current road frame once per contact pass. The cache is
-  // refreshed only for cars moved by a collision, avoiding repeated sampleAt work
-  // for the same opponents during the all-pairs SAT checks.
-  const samples=game.ai.map(entry=>
-    entry&&!entry.finish&&Number.isFinite(entry.progress)
-      ?window.GT500Race3D.sampleAt(entry.progress):null
-  );
+  // Reuse one contact sample per AI and one fixed array for the whole race.
+  const samples=game.aiContactSamples||(game.aiContactSamples=new Array(game.ai.length));
+  samples.length=game.ai.length;
+  for(let index=0;index<game.ai.length;index++){
+    const entry=game.ai[index];
+    samples[index]=entry&&!entry.finish&&Number.isFinite(entry.progress)
+      ?window.GT500Race3D.sampleAt(entry.progress,getReusableRoadSample(entry,'contactRoadSample')):null;
+  }
   for(let i=0;i<game.ai.length;i++){
     const a=game.ai[i];
     if(!a||a.finish||!Number.isFinite(a.progress))continue;
@@ -1009,10 +1018,11 @@ function resolveAICarContacts(){
       const bfx=sb.tangent[0],bfz=sb.tangent[1],brx=sb.tangent[1],brz=-sb.tangent[0];
       let dx=sa.pos[0]+arx*(Number(a.lane)||0)-sb.pos[0]-brx*(Number(b.lane)||0);
       let dz=sa.pos[2]+arz*(Number(a.lane)||0)-sb.pos[2]-brz*(Number(b.lane)||0);
-      const axes=[[afx,afz],[arx,arz],[bfx,bfz],[brx,brz]];
       let minOverlap=Infinity,nx=0,nz=0,separated=false;
       for(let k=0;k<4;k++){
-        const ax=axes[k][0],az=axes[k][1],distance=dx*ax+dz*az;
+        const ax=k===0?afx:k===1?arx:k===2?bfx:brx;
+        const az=k===0?afz:k===1?arz:k===2?bfz:brz;
+        const distance=dx*ax+dz*az;
         const ra=halfLength*Math.abs(afx*ax+afz*az)+halfWidth*Math.abs(arx*ax+arz*az);
         const rb=halfLength*Math.abs(bfx*ax+bfz*az)+halfWidth*Math.abs(brx*ax+brz*az);
         const overlap=ra+rb-Math.abs(distance);
@@ -1034,8 +1044,8 @@ function resolveAICarContacts(){
       }
       // Refresh both samples immediately after positional correction. These same
       // values also anchor any collision sparks, so each road projection is reused.
-      sa=window.GT500Race3D.sampleAt(a.progress);
-      const correctedB=window.GT500Race3D.sampleAt(b.progress);
+      sa=window.GT500Race3D.sampleAt(a.progress,getReusableRoadSample(a,'contactRoadSample'));
+      const correctedB=window.GT500Race3D.sampleAt(b.progress,getReusableRoadSample(b,'contactRoadSample'));
       samples[i]=sa;samples[j]=correctedB;
       if(minOverlap>.06&&(Math.abs(relative)>1.2||Math.max(av,bv)>18)){
         const energy=Math.min(1,Math.max(Math.abs(relative)/24,minOverlap/1.5));
@@ -1071,10 +1081,15 @@ function updateAI(dt){
       if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
         a.aiCurveTimer=0;
         const lookAheadStep=18,lookAheadCount=10;
-        const roadSamples=[];
-        for(let step=0;step<=lookAheadCount;step++){
-          roadSamples.push(window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length));
+        let roadSamples=a.aiRoadSamples;
+        if(!roadSamples){
+          roadSamples=new Array(lookAheadCount+1);
+          for(let step=0;step<=lookAheadCount;step++)
+            roadSamples[step]={pos:[0,0,0],tangent:[0,0]};
+          a.aiRoadSamples=roadSamples;
         }
+        for(let step=0;step<=lookAheadCount;step++)
+          window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length,roadSamples[step]);
         const heading=sample=>Math.atan2(sample.tangent[0],sample.tangent[1]);
         let localCurvature=.00018,brakeSafeSpeed=91;
         for(let step=0;step<lookAheadCount;step++){
@@ -1289,14 +1304,14 @@ function drawTrackMiniMap(){
   ctx.strokeStyle='#d9e1dc';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
   const dot=(x,z,color,r)=>{const q=xy(x,z);ctx.beginPath();ctx.arc(q[0],q[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#08121a';ctx.lineWidth=1.5;ctx.stroke();};
   // AI opponents stay amber; connected online rivals use a bright cyan marker.
-  for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress);dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
+  for(const a of game.ai){if(a.finish)continue;const q=window.GT500Race3D.sampleAt(a.progress,getReusableRoadSample(a,'minimapRoadSample'));dot(q.pos[0],q.pos[2],'#e0a24b',2.7);}
   if(peerStates&&typeof peerStates.values==='function'){
     for(const peer of peerStates.values()){
       if(!peer||now-(peer.received||0)>4500)continue;
       let x=Number(peer.x),z=Number(peer.z);
       if(!Number.isFinite(x)||!Number.isFinite(z)){
         if(!Number.isFinite(peer.progress))continue;
-        const sample=window.GT500Race3D.sampleAt(peer.progress);
+        const sample=window.GT500Race3D.sampleAt(peer.progress,getReusableRoadSample(peer,'minimapRoadSample'));
         const lane=Number(peer.lane)||0;
         x=sample.pos[0]+sample.tangent[1]*lane;
         z=sample.pos[2]-sample.tangent[0]*lane;

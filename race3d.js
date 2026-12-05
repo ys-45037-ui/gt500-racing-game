@@ -18,7 +18,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  const raceRenderPerf={courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
+  const raceRenderPerf={setupMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -5700,7 +5700,8 @@
       return;
     }
     raceRenderHealth.frame++;
-    raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
+    const renderSetupStarted=performance.now();
+    raceRenderPerf.setupMs=0;raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
     raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;
     raceRenderHealth.course=currentCourse.id||'-';
     raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
@@ -5877,6 +5878,7 @@
       const side=Math.abs(dx*camRightX+dz*camRightZ);
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
+    raceRenderPerf.setupMs=performance.now()-renderSetupStarted;
     const courseDrawStarted=performance.now();
     if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){
       bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);

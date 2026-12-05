@@ -6049,7 +6049,7 @@
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
       const aiProgress=mixTrackProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
-      const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
+      const lane=mixScalar(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
       const hereAI=sampleAt(aiProgress,reusableRoadSample(a,'renderRoadSample'));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
@@ -6088,14 +6088,14 @@
       const peerProgress=previous&&Number.isFinite(previous.progress)
         ?mixTrackProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
-        ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
+        ?mixScalar(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
       const peerSample=sampleAt(peerProgress,reusableRoadSample(peer,'renderRoadSample'));
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
       const peerX=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.x,peer.x,remoteAlpha):peer.x)
         :peerSample.pos[0]+peerSample.tangent[1]*peerLane;
       const peerZ=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.z,peer.z,remoteAlpha):peer.z)
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.z,peer.z,remoteAlpha):peer.z)
         :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
       if(!vehicleVisible(peerX,peerZ))continue;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);

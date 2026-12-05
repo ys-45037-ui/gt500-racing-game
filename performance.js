@@ -82,7 +82,8 @@
       const i=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
       lines.push('  '+fmt(spikes.frame[i])+' sim '+spikes.sim[i].toFixed(1)+' draw '+spikes.render[i].toFixed(1)
         +' other '+spikes.other[i].toFixed(1)+' gap '+spikes.gap[i].toFixed(1)
-        +' @'+(spikes.progress[i]*100).toFixed(1)+'% cars '+spikes.cars[i]
+        +' @'+(spikes.progress[i]*100).toFixed(1)+'% cars '+spikes.cars[i]+' steps '+spikes.steps[i]
+        +' heap '+(spikes.heap[i]?spikes.heap[i].toFixed(1)+'MB':'--')
         +' B'+spikes.buf[i]+' T'+spikes.tex[i]+' S'+spikes.store[i]+' U'+spikes.upload[i]);
     }
     return lines;

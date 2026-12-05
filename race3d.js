@@ -5790,6 +5790,9 @@
     }
     const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
     activeProjection=projection;activeView=view;
+    // Always clear depth with writes enabled. A stale depth mask from a previous
+    // translucent pass must not preserve old depth and hide the circuit on race start.
+    gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // A missing sky attribute object must never abort the vehicle/circuit frame.
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
@@ -5802,7 +5805,8 @@
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
-    gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);gl.useProgram(program);
+    gl.disable(gl.POLYGON_OFFSET_FILL);gl.disable(gl.CULL_FACE);
+    gl.depthFunc(gl.LESS);gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
     updateRaceRenderHealth('scene');
     gl.uniform3f(loc.light,-.38,.91,.27);

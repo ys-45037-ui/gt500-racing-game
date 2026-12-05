@@ -3,11 +3,25 @@
   'use strict';
   const capacity=180;
   const spikeCapacity=16;
-  const spikes={frame:new Float32Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
-  let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0;
+  const spikes={frame:new Float32Array(spikeCapacity),callback:new Float32Array(spikeCapacity),rafWait:new Float32Array(spikeCapacity),insideGap:new Float32Array(spikeCapacity),longTask:new Float32Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
+  let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0,lastCallbackMs=0;
   const resourceTotals={bufferCreate:0,textureCreate:0,bufferStore:0,textureUpload:0};
   const resourcePending={bufferCreate:0,textureCreate:0,bufferStore:0,textureUpload:0};
   let resourceTracking=false;
+  let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
+  try{
+    if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')){
+      const observer=new PerformanceObserver(list=>{
+        for(const entry of list.getEntries()){
+          lastLongTaskDuration=Number(entry.duration)||0;
+          lastLongTaskStart=Number(entry.startTime)||0;
+          lastLongTaskEnd=lastLongTaskStart+lastLongTaskDuration;
+        }
+      });
+      observer.observe({type:'longtask',buffered:true});
+      longTaskTracking=true;
+    }
+  }catch(error){longTaskTracking=false;}
   const samples={
     frame:new Float32Array(capacity),
     simulation:new Float32Array(capacity),
@@ -84,6 +98,8 @@
         +' other '+spikes.other[i].toFixed(1)+' gap '+spikes.gap[i].toFixed(1)
         +' @'+(spikes.progress[i]*100).toFixed(1)+'% cars '+spikes.cars[i]+' steps '+spikes.steps[i]
         +' heap '+(spikes.heap[i]?spikes.heap[i].toFixed(1)+'MB':'--')
+        +' cb '+spikes.callback[i].toFixed(1)+' wait '+spikes.rafWait[i].toFixed(1)
+        +' inner '+spikes.insideGap[i].toFixed(1)+' LT '+(spikes.longTask[i]?spikes.longTask[i].toFixed(1):'--')
         +' B'+spikes.buf[i]+' T'+spikes.tex[i]+' S'+spikes.store[i]+' U'+spikes.upload[i]);
     }
     return lines;
@@ -129,9 +145,10 @@
       'Scale   '+renderScale.toFixed(2)+'x  '+renderWidth+'x'+renderHeight,
       'Physics '+steps+' fixed steps / frame',
       'SPIKES  '+spikeCount+'/'+spikeCapacity+'  max '+fmt(maxFrame),
-      'Last    '+(lastSpikeAt?fmt(lastSpikeFrame)+' @ '+(lastSpikeProgress*100).toFixed(1)+'%':'なし')+'  gap '+fmt(lastSpikeGap),
+      'Last    '+(lastSpikeAt?fmt(lastSpikeFrame)+' @ '+(lastSpikeProgress*100).toFixed(1)+'%':'なし')+'  wait '+fmt(lastSpikeGap),
+      'Callback '+fmt(lastCallbackMs)+'  wait=frame-callback',
+      'LongTask '+(longTaskTracking?(lastLongTaskDuration?lastLongTaskDuration.toFixed(1)+' ms':'none seen'):'未対応'),
       'Heap    '+heapLabel+'  (browser reported)',
-      'GC hint '+(lastSpikeGap>20&&lastSpikeFrame-lastSpikeGap<12?'可能性あり':'未確定'),
       'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,
       'Uploads store '+resourceTotals.bufferStore+'  tex '+resourceTotals.textureUpload,
       ...recentSpikeLines()
@@ -160,7 +177,7 @@
   });
   window.GT500Performance={
     setEnabled,
-    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps,progress=0,cars=0){
+    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps,progress=0,cars=0,callbackMs=0,rafTimestamp=performance.now()){
       const at=cursor;
       samples.frame[at]=Math.max(0,Number(frameMs)||0);
       samples.simulation[at]=Math.max(0,Number(simulationMs)||0);
@@ -168,12 +185,21 @@
       samples.other[at]=Math.max(0,Number(otherMs)||0);
       samples.steps[at]=Math.max(0,Math.min(255,Number(steps)||0));
       cursor=(cursor+1)%capacity;count=Math.min(capacity,count+1);
-      const gap=Math.max(0,frameMs-simulationMs-renderMs-otherMs);
+      const accounted=simulationMs+renderMs+otherMs;
+      const callback=Math.max(0,Number(callbackMs)||0);
+      const rafWait=Math.max(0,frameMs-callback);
+      const insideGap=Math.max(0,callback-accounted);
+      const gap=rafWait;
+      lastCallbackMs=callback;
+      const ltStart=Number(rafTimestamp)-frameMs-2;
+      const ltEnd=Number(rafTimestamp)+callback+2;
+      const matchedLongTask=longTaskTracking&&lastLongTaskEnd>=ltStart&&lastLongTaskStart<=ltEnd?lastLongTaskDuration:0;
       if(frameMs>33.3){
         const s=spikeCursor;
         spikes.frame[s]=frameMs;spikes.sim[s]=simulationMs;spikes.render[s]=renderMs;spikes.other[s]=otherMs;
         spikes.progress[s]=Number(progress)||0;spikes.cars[s]=Math.max(0,Math.min(255,Number(cars)||0));spikes.steps[s]=Math.max(0,Math.min(255,Number(steps)||0));
         spikes.heap[s]=Number.isFinite(performance.memory?.usedJSHeapSize)?performance.memory.usedJSHeapSize/1048576:0;spikes.gap[s]=gap;
+        spikes.callback[s]=callback;spikes.rafWait[s]=rafWait;spikes.insideGap[s]=insideGap;spikes.longTask[s]=matchedLongTask;
         spikes.buf[s]=Math.min(255,resourcePending.bufferCreate);spikes.tex[s]=Math.min(255,resourcePending.textureCreate);
         spikes.store[s]=Math.min(255,resourcePending.bufferStore);spikes.upload[s]=Math.min(255,resourcePending.textureUpload);
         spikeCursor=(s+1)%spikeCapacity;spikeCount=Math.min(spikeCapacity,spikeCount+1);
@@ -199,7 +225,6 @@
       renderWidth=Math.max(0,Number(width)||0);
       renderHeight=Math.max(0,Number(height)||0);
     },
-    recordResourceEvent(kind){if(kind==='buffer')bufferGrowths++;else if(kind==='texture')textureUploads++;},
     setRenderStats(visible,total,drawn,culled){
       visibleCars=Math.max(0,Number(visible)||0);
       totalCars=Math.max(0,Number(total)||0);

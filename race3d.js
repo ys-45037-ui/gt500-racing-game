@@ -19,7 +19,7 @@
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
   const raceRenderHealth={
-    frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,
+    frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
     updatedAt:0,recoveryAttempted:false
   };
@@ -5852,7 +5852,24 @@
     // The racing surface is mandatory. Repair a missing/invalid GPU buffer once,
     // then draw it with an explicit, known WebGL state rather than silently showing sky only.
     let roadOverlay=currentCourse.roadOverlay;
-    if((!roadOverlay||!roadOverlay.buffer||!gl.isBuffer(roadOverlay.buffer)||!(roadOverlay.count>0))
+    let roadBufferValid=false,roadBufferBytes=0;
+    if(roadOverlay?.buffer&&roadOverlay.count>0&&gl.isBuffer(roadOverlay.buffer)){
+      if(currentCourse._roadBufferValidationResource===roadOverlay){
+        roadBufferValid=!!currentCourse._roadBufferValidationValid;
+        roadBufferBytes=Number(currentCourse._roadBufferValidationBytes)||0;
+      }else{
+        try{
+          gl.bindBuffer(gl.ARRAY_BUFFER,roadOverlay.buffer);
+          roadBufferBytes=Number(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE))||0;
+          roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
+        }catch{roadBufferValid=false;}
+        currentCourse._roadBufferValidationResource=roadOverlay;
+        currentCourse._roadBufferValidationBytes=roadBufferBytes;
+        currentCourse._roadBufferValidationValid=roadBufferValid;
+      }
+    }
+    raceRenderHealth.roadBufferBytes=roadBufferBytes;
+    if((!roadOverlay||!roadOverlay.buffer||!roadBufferValid||!(roadOverlay.count>0))
       &&!currentCourse._roadRecoveryAttempted){
       currentCourse._roadRecoveryAttempted=true;
       raceRenderHealth.recoveryAttempted=true;
@@ -5867,7 +5884,23 @@
     }
     roadOverlay=currentCourse.roadOverlay;
     raceRenderHealth.roadVertices=Number(roadOverlay?.count)||0;
-    raceRenderHealth.roadBuffer=!!(roadOverlay?.buffer&&gl.isBuffer(roadOverlay.buffer));
+    if(roadOverlay?.buffer&&roadOverlay.count>0&&gl.isBuffer(roadOverlay.buffer)){
+      if(currentCourse._roadBufferValidationResource!==roadOverlay){
+        try{
+          gl.bindBuffer(gl.ARRAY_BUFFER,roadOverlay.buffer);
+          roadBufferBytes=Number(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE))||0;
+          roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
+        }catch{roadBufferValid=false;}
+        currentCourse._roadBufferValidationResource=roadOverlay;
+        currentCourse._roadBufferValidationBytes=roadBufferBytes;
+        currentCourse._roadBufferValidationValid=roadBufferValid;
+      }else{
+        roadBufferBytes=Number(currentCourse._roadBufferValidationBytes)||0;
+        roadBufferValid=!!currentCourse._roadBufferValidationValid;
+      }
+    }
+    raceRenderHealth.roadBufferBytes=roadBufferBytes;
+    raceRenderHealth.roadBuffer=!!(roadOverlay?.buffer&&roadBufferValid);
     if(roadOverlay?.buffer&&raceRenderHealth.roadBuffer&&roadOverlay.count>0){
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
       gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
@@ -6173,5 +6206,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!(currentCourse?.roadOverlay?.buffer&&gl&&gl.isBuffer(currentCourse.roadOverlay.buffer)),roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!raceRenderHealth.roadBuffer,roadBufferBytes:Number(raceRenderHealth.roadBufferBytes)||0,roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

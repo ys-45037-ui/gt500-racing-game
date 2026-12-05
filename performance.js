@@ -1,0 +1,91 @@
+/* Lightweight in-race performance diagnostics. Sampling uses fixed-size buffers. */
+(() => {
+  'use strict';
+  const capacity=180;
+  const samples={
+    frame:new Float32Array(capacity),
+    simulation:new Float32Array(capacity),
+    render:new Float32Array(capacity),
+    other:new Float32Array(capacity),
+    steps:new Uint8Array(capacity)
+  };
+  let cursor=0,count=0,enabled=new URLSearchParams(location.search).get('perf')==='1';
+  let lastUi=0,gpuMs=NaN,gpuTimerAvailable=false;
+  let visibleCars=0,totalCars=0,sceneryDrawn=0,sceneryCulled=0;
+  const panel=document.createElement('div');
+  panel.id='gt500-performance-panel';
+  panel.setAttribute('aria-live','off');
+  Object.assign(panel.style,{
+    position:'absolute',right:'12px',bottom:'12px',zIndex:'12',
+    width:'min(286px,calc(100% - 24px))',padding:'9px 11px',
+    background:'rgba(4,10,16,.90)',border:'1px solid rgba(130,165,180,.55)',
+    borderRadius:'4px',color:'#e8f2f5',font:'11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace',
+    whiteSpace:'pre',pointerEvents:'none',fontVariantNumeric:'tabular-nums',
+    boxShadow:'0 4px 16px rgba(0,0,0,.28)',display:enabled?'block':'none'
+  });
+  panel.textContent='GT500 PERFORMANCE  ·  F3\n診断データを収集中…';
+  const mount=()=>{
+    const frame=document.querySelector('.game-frame');
+    if(frame&&panel.parentElement!==frame)frame.appendChild(panel);
+  };
+  mount();
+  const fmt=value=>Number.isFinite(value)?value.toFixed(1)+' ms':'--';
+  function percentile(array,n,p){
+    if(!n)return NaN;
+    const sorted=Array.from(array.subarray(0,n)).sort((a,b)=>a-b);
+    return sorted[Math.min(n-1,Math.floor((n-1)*p))];
+  }
+  function updatePanel(now){
+    if(!enabled||now-lastUi<250)return;
+    lastUi=now;mount();
+    const frameAvg=percentile(samples.frame,count,.50);
+    const frameP95=percentile(samples.frame,count,.95);
+    const simAvg=percentile(samples.simulation,count,.50);
+    const renderAvg=percentile(samples.render,count,.50);
+    const otherAvg=percentile(samples.other,count,.50);
+    const fps=Number.isFinite(frameAvg)&&frameAvg>0?1000/frameAvg:0;
+    const steps=samples.steps[(cursor+capacity-1)%capacity]||0;
+    panel.textContent=[
+      'GT500 PERFORMANCE  ·  F3で閉じる',
+      'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
+      'P95     '+fmt(frameP95)+'    GPU '+(gpuTimerAvailable?fmt(gpuMs):'未対応'),
+      'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),
+      'CPU other '+fmt(otherAvg)+'   total '+fmt(simAvg+renderAvg+otherAvg),
+      'Cars    '+visibleCars+'/'+totalCars+' visible',
+      'Scenery '+sceneryDrawn+' drawn / '+sceneryCulled+' culled',
+      'Physics '+steps+' fixed steps / frame'
+    ].join('\n');
+  }
+  function setEnabled(value){
+    enabled=!!value;
+    panel.style.display=enabled?'block':'none';
+    if(enabled){mount();updatePanel(performance.now()+251);}
+  }
+  window.addEventListener('keydown',event=>{
+    if(event.key==='F3'&&!event.repeat){
+      event.preventDefault();
+      setEnabled(!enabled);
+    }
+  });
+  window.GT500Performance={
+    setEnabled,
+    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps){
+      const at=cursor;
+      samples.frame[at]=Math.max(0,Number(frameMs)||0);
+      samples.simulation[at]=Math.max(0,Number(simulationMs)||0);
+      samples.render[at]=Math.max(0,Number(renderMs)||0);
+      samples.other[at]=Math.max(0,Number(otherMs)||0);
+      samples.steps[at]=Math.max(0,Math.min(255,Number(steps)||0));
+      cursor=(cursor+1)%capacity;count=Math.min(capacity,count+1);
+      updatePanel(performance.now());
+    },
+    setGpuTimerAvailable(value){gpuTimerAvailable=!!value;if(!gpuTimerAvailable)gpuMs=NaN;},
+    setGpuTime(value){if(Number.isFinite(value)&&value>=0)gpuMs=value;},
+    setRenderStats(visible,total,drawn,culled){
+      visibleCars=Math.max(0,Number(visible)||0);
+      totalCars=Math.max(0,Number(total)||0);
+      sceneryDrawn=Math.max(0,Number(drawn)||0);
+      sceneryCulled=Math.max(0,Number(culled)||0);
+    }
+  };
+})();

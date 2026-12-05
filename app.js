@@ -1483,9 +1483,11 @@ function loop(now){
     if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);
+    let otherCPU=performance.now()-otherStarted;
     const renderStarted=performance.now();
     drawRace();
     const renderCPU=performance.now()-renderStarted;
+    const networkStarted=performance.now();
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{
@@ -1497,8 +1499,9 @@ function loop(now){
         finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
       }});
     }
+    otherCPU+=performance.now()-networkStarted;
     window.GT500Performance?.recordFrame?.(
-      rawFrameDt*1000,simulationCPU,renderCPU,performance.now()-otherStarted,steps
+      rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

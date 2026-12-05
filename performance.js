@@ -2,6 +2,9 @@
 (() => {
   'use strict';
   const capacity=180;
+  const spikeCapacity=16;
+  const spikes={frame:new Float32Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity)};
+  let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0,bufferGrowths=0,textureUploads=0;
   const samples={
     frame:new Float32Array(capacity),
     simulation:new Float32Array(capacity),
@@ -78,6 +81,8 @@
     const gpuLabel=!gpuTimerAvailable?'未対応'
       :now-gpuUpdatedAt<1500?fmt(gpuMs):'計測待ち';
     const scene=window.GT500Race3D?.getRenderDiagnostics?.();
+    const heapBytes=performance.memory?.usedJSHeapSize;
+    const heapLabel=Number.isFinite(heapBytes)?(heapBytes/1048576).toFixed(1)+'MB':'非対応';
     const sceneLabel=scene
       ?String(scene.course||'-')+' / '+String(scene.stage||'--')
       :'未取得';
@@ -102,7 +107,12 @@
       'GL      '+(scene?.glError||'--')+(scene?.contextLost?' · CONTEXT LOST':''),
       'Detail  '+(sceneError||'--'),
       'Scale   '+renderScale.toFixed(2)+'x  '+renderWidth+'x'+renderHeight,
-      'Physics '+steps+' fixed steps / frame'
+      'Physics '+steps+' fixed steps / frame',
+      'SPIKES  '+spikeCount+'/'+spikeCapacity+'  max '+fmt(maxFrame),
+      'Last    '+(lastSpikeAt?fmt(lastSpikeFrame)+' @ '+(lastSpikeProgress*100).toFixed(1)+'%':'なし')+'  gap '+fmt(lastSpikeGap),
+      'Heap    '+heapLabel+'  (browser reported)',
+      'GC hint '+(lastSpikeGap>20&&lastSpikeFrame-lastSpikeGap<12?'可能性あり':'未確定'),
+      'Resources '+bufferGrowths+' buffer / '+textureUploads+' texture events'
     ].join('\n');
   }
   function setEnabled(value){
@@ -128,7 +138,7 @@
   });
   window.GT500Performance={
     setEnabled,
-    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps){
+    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps,progress=0,cars=0){
       const at=cursor;
       samples.frame[at]=Math.max(0,Number(frameMs)||0);
       samples.simulation[at]=Math.max(0,Number(simulationMs)||0);
@@ -136,6 +146,15 @@
       samples.other[at]=Math.max(0,Number(otherMs)||0);
       samples.steps[at]=Math.max(0,Math.min(255,Number(steps)||0));
       cursor=(cursor+1)%capacity;count=Math.min(capacity,count+1);
+      const gap=Math.max(0,frameMs-simulationMs-renderMs-otherMs);
+      if(frameMs>33.3){
+        const s=spikeCursor;
+        spikes.frame[s]=frameMs;spikes.sim[s]=simulationMs;spikes.render[s]=renderMs;spikes.other[s]=otherMs;
+        spikes.progress[s]=Number(progress)||0;spikes.cars[s]=Math.max(0,Math.min(255,Number(cars)||0));spikes.steps[s]=Math.max(0,Math.min(255,Number(steps)||0));
+        spikes.heap[s]=Number.isFinite(performance.memory?.usedJSHeapSize)?performance.memory.usedJSHeapSize/1048576:0;spikes.gap[s]=gap;
+        spikeCursor=(s+1)%spikeCapacity;spikeCount=Math.min(spikeCapacity,spikeCount+1);
+        lastSpikeAt=performance.now();lastSpikeFrame=frameMs;lastSpikeProgress=Number(progress)||0;lastSpikeGap=gap;maxFrame=Math.max(maxFrame,frameMs);
+      }
       updatePanel(performance.now());
     },
     setGpuTimerAvailable(value){
@@ -150,6 +169,7 @@
       renderWidth=Math.max(0,Number(width)||0);
       renderHeight=Math.max(0,Number(height)||0);
     },
+    recordResourceEvent(kind){if(kind==='buffer')bufferGrowths++;else if(kind==='texture')textureUploads++;},
     setRenderStats(visible,total,drawn,culled){
       visibleCars=Math.max(0,Number(visible)||0);
       totalCars=Math.max(0,Number(total)||0);

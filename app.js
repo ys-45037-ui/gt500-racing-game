@@ -1522,7 +1522,9 @@ function loop(now){
     }
     const networkCPU=performance.now()-networkStarted;
     const renderPerf=window.GT500Race3D?.getRenderPerf?.();
-    window.GT500Performance?.recordFrame?.(
+    // Diagnostics must never be able to stop the race loop.
+    try{
+      window.GT500Performance?.recordFrame?.(
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
       game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now,
       prepCPU,networkCPU,callbackStarted,
@@ -1531,6 +1533,7 @@ function loop(now){
       renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0,
       raceDrawPerf.preRendererMs||0,raceDrawPerf.rendererMs||0,raceDrawPerf.cockpitMs||0,raceDrawPerf.hudMs||0,raceDrawPerf.minimapMs||0
     );
+    }catch(diagnosticError){console.warn('Performance diagnostics failed:',diagnosticError);}
     if(game.finished)return;
     requestAnimationFrame(loop);
   }catch(error){

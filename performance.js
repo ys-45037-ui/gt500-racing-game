@@ -3,8 +3,11 @@
   'use strict';
   const capacity=180;
   const spikeCapacity=16;
-  const spikes={frame:new Float32Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity)};
-  let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0,bufferGrowths=0,textureUploads=0;
+  const spikes={frame:new Float32Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
+  let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0;
+  const resourceTotals={bufferCreate:0,textureCreate:0,bufferStore:0,textureUpload:0};
+  const resourcePending={bufferCreate:0,textureCreate:0,bufferStore:0,textureUpload:0};
+  let resourceTracking=false;
   const samples={
     frame:new Float32Array(capacity),
     simulation:new Float32Array(capacity),
@@ -63,10 +66,26 @@
   };
   mount();
   const fmt=value=>Number.isFinite(value)?value.toFixed(1)+' ms':'--';
+  const percentileScratch=new Float32Array(capacity);
   function percentile(array,n,p){
     if(!n)return NaN;
-    const sorted=Array.from(array.subarray(0,n)).sort((a,b)=>a-b);
-    return sorted[Math.min(n-1,Math.floor((n-1)*p))];
+    percentileScratch.set(array.subarray(0,n),0);
+    percentileScratch.fill(Infinity,n);
+    percentileScratch.sort();
+    return percentileScratch[Math.min(n-1,Math.floor((n-1)*p))];
+  }
+  function recentSpikeLines(){
+    const lines=['Recent spikes (ms):'];
+    const n=Math.min(4,spikeCount);
+    if(!n){lines.push('  none yet');return lines;}
+    for(let age=0;age<n;age++){
+      const i=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
+      lines.push('  '+fmt(spikes.frame[i])+' sim '+spikes.sim[i].toFixed(1)+' draw '+spikes.render[i].toFixed(1)
+        +' other '+spikes.other[i].toFixed(1)+' gap '+spikes.gap[i].toFixed(1)
+        +' @'+(spikes.progress[i]*100).toFixed(1)+'% cars '+spikes.cars[i]
+        +' B'+spikes.buf[i]+' T'+spikes.tex[i]+' S'+spikes.store[i]+' U'+spikes.upload[i]);
+    }
+    return lines;
   }
   function updatePanel(now){
     if(!enabled||now-lastUi<250)return;
@@ -112,7 +131,9 @@
       'Last    '+(lastSpikeAt?fmt(lastSpikeFrame)+' @ '+(lastSpikeProgress*100).toFixed(1)+'%':'なし')+'  gap '+fmt(lastSpikeGap),
       'Heap    '+heapLabel+'  (browser reported)',
       'GC hint '+(lastSpikeGap>20&&lastSpikeFrame-lastSpikeGap<12?'可能性あり':'未確定'),
-      'Resources '+bufferGrowths+' buffer / '+textureUploads+' texture events'
+      'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,
+      'Uploads store '+resourceTotals.bufferStore+'  tex '+resourceTotals.textureUpload,
+      ...recentSpikeLines()
     ].join('\n');
   }
   function setEnabled(value){
@@ -152,11 +173,19 @@
         spikes.frame[s]=frameMs;spikes.sim[s]=simulationMs;spikes.render[s]=renderMs;spikes.other[s]=otherMs;
         spikes.progress[s]=Number(progress)||0;spikes.cars[s]=Math.max(0,Math.min(255,Number(cars)||0));spikes.steps[s]=Math.max(0,Math.min(255,Number(steps)||0));
         spikes.heap[s]=Number.isFinite(performance.memory?.usedJSHeapSize)?performance.memory.usedJSHeapSize/1048576:0;spikes.gap[s]=gap;
+        spikes.buf[s]=Math.min(255,resourcePending.bufferCreate);spikes.tex[s]=Math.min(255,resourcePending.textureCreate);
+        spikes.store[s]=Math.min(255,resourcePending.bufferStore);spikes.upload[s]=Math.min(255,resourcePending.textureUpload);
         spikeCursor=(s+1)%spikeCapacity;spikeCount=Math.min(spikeCapacity,spikeCount+1);
         lastSpikeAt=performance.now();lastSpikeFrame=frameMs;lastSpikeProgress=Number(progress)||0;lastSpikeGap=gap;maxFrame=Math.max(maxFrame,frameMs);
       }
+      resourcePending.bufferCreate=0;resourcePending.textureCreate=0;resourcePending.bufferStore=0;resourcePending.textureUpload=0;
       updatePanel(performance.now());
     },
+    recordResourceEvent(kind){
+      if(!Object.prototype.hasOwnProperty.call(resourceTotals,kind))return;
+      resourceTotals[kind]++;resourcePending[kind]++;
+    },
+    setResourceTracking(value){resourceTracking=!!value;},
     setGpuTimerAvailable(value){
       gpuTimerAvailable=!!value;
       if(!gpuTimerAvailable){gpuMs=NaN;gpuUpdatedAt=0;}

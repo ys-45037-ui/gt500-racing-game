@@ -1504,10 +1504,13 @@ function loop(now){
       }});
     }
     const networkCPU=performance.now()-networkStarted;
+    const renderPerf=window.GT500Race3D?.getRenderPerf?.();
     window.GT500Performance?.recordFrame?.(
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
       game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now,
-      prepCPU,networkCPU,callbackStarted
+      prepCPU,networkCPU,callbackStarted,
+      renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
+      renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

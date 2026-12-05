@@ -18,6 +18,16 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
+  const raceRenderHealth={
+    frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,
+    roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
+    updatedAt:0,recoveryAttempted:false
+  };
+  function updateRaceRenderHealth(stage,reason=''){
+    raceRenderHealth.stage=stage;
+    raceRenderHealth.reason=reason;
+    raceRenderHealth.updatedAt=performance.now();
+  }
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
@@ -5632,7 +5642,24 @@
   function render(game, peers, cameraMode) {
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
-      ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return;
+      ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game){
+      const reason=!rendererReady?'renderer-not-ready':!gl?'webgl-missing'
+        :gl?.isContextLost?.()?'webgl-context-lost':!program?'main-program-missing'
+        :!currentCourse?'course-missing':!game?'game-state-missing':'uniforms-missing';
+      updateRaceRenderHealth('render-skipped',reason);
+      return;
+    }
+    raceRenderHealth.frame++;
+    raceRenderHealth.course=currentCourse.id||'-';
+    raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
+    raceRenderHealth.roadBuffer=!!(currentCourse.roadOverlay?.buffer&&gl.isBuffer(currentCourse.roadOverlay.buffer));
+    raceRenderHealth.roadDrawn=false;
+    raceRenderHealth.mainVertices=Number(vertexCount)||0;
+    raceRenderHealth.vehicleDraws=0;
+    raceRenderHealth.trackedDrawCalls=0;
+    raceRenderHealth.glError='未計測';
+    raceRenderHealth.recoveryAttempted=!!currentCourse._roadRecoveryAttempted;
+    updateRaceRenderHealth('camera');
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
@@ -5774,8 +5801,10 @@
        gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
-    gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
+    gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+    gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
+    updateRaceRenderHealth('scene');
     gl.uniform3f(loc.light,-.38,.91,.27);
     if(currentCourse.id==='motegi')gl.uniform3f(loc.fog,.68,.78,.72);
     else if(currentCourse.id==='fuji')gl.uniform3f(loc.fog,.72,.81,.89);
@@ -5792,7 +5821,12 @@
       const side=Math.abs(dx*camRightX+dz*camRightZ);
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
-    bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+    if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){
+      bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+      gl.drawArrays(gl.TRIANGLES,0,vertexCount);
+      raceRenderHealth.trackedDrawCalls++;
+    }
     const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
     if(courseTerrain){
       gl.enable(gl.DEPTH_TEST);
@@ -5811,11 +5845,38 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
-    // Draw asphalt after nearby scenery; depth testing remains enabled so distant objects stay correctly occluded.
-    if(currentCourse.roadOverlay){
-      gl.enable(gl.DEPTH_TEST);
-      bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
+    // The racing surface is mandatory. Repair a missing/invalid GPU buffer once,
+    // then draw it with an explicit, known WebGL state rather than silently showing sky only.
+    let roadOverlay=currentCourse.roadOverlay;
+    if((!roadOverlay||!roadOverlay.buffer||!gl.isBuffer(roadOverlay.buffer)||!(roadOverlay.count>0))
+      &&!currentCourse._roadRecoveryAttempted){
+      currentCourse._roadRecoveryAttempted=true;
+      raceRenderHealth.recoveryAttempted=true;
+      updateRaceRenderHealth('road-buffer-recovery','rebuilding-racing-surface');
+      try{
+        roadOverlay=buildRoadOverlay(currentCourse);
+        currentCourse.roadOverlay=roadOverlay;
+      }catch(error){
+        raceRenderHealth.reason='road-rebuild-failed: '+(error?.message||String(error));
+        console.error('GT500 road surface recovery failed:',error);
+      }
+    }
+    roadOverlay=currentCourse.roadOverlay;
+    raceRenderHealth.roadVertices=Number(roadOverlay?.count)||0;
+    raceRenderHealth.roadBuffer=!!(roadOverlay?.buffer&&gl.isBuffer(roadOverlay.buffer));
+    if(roadOverlay?.buffer&&raceRenderHealth.roadBuffer&&roadOverlay.count>0){
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+      gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(projectionUniform,false,projection);
+      gl.uniformMatrix4fv(frameUniforms.view,false,view);
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+      bindInterleaved(roadOverlay.buffer,40,gl.FLOAT,false,24);
+      gl.drawArrays(gl.TRIANGLES,0,roadOverlay.count);
+      raceRenderHealth.roadDrawn=true;
+      raceRenderHealth.trackedDrawCalls++;
+    }else{
+      updateRaceRenderHealth('road-buffer-missing','vertices='+raceRenderHealth.roadVertices);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     if(currentCourse.outerBarrier){
@@ -5892,6 +5953,7 @@
       const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
       const detailed=aiDistanceSq<detailRadiusSq;
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
+      raceRenderHealth.vehicleDraws++;
       if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
@@ -5939,6 +6001,7 @@
       const peerDetailed=peerDistanceSq<detailRadiusSq;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
+      raceRenderHealth.vehicleDraws++;
       // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
       if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
     }
@@ -5949,6 +6012,7 @@
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
       if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
       else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
+      raceRenderHealth.vehicleDraws++;
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
     }
     else if(p.car){
@@ -5974,6 +6038,16 @@
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     drawOnlineNameTags(onlineNameTags,projection,view);
+    if((raceRenderHealth.frame%30)===0){
+      try{
+        const error=gl.getError();
+        raceRenderHealth.glError=error===gl.NO_ERROR?'なし':glErrorLabel(error);
+      }catch(error){raceRenderHealth.glError='取得失敗';}
+    }
+    if(raceRenderHealth.roadDrawn)updateRaceRenderHealth('render-complete');
+    window.GT500Performance?.setRenderStats?.(
+      raceRenderHealth.vehicleDraws,1+(game.ai?.length||0),raceRenderHealth.trackedDrawCalls,0
+    );
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;
@@ -6095,5 +6169,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!(currentCourse?.roadOverlay?.buffer&&gl&&gl.isBuffer(currentCourse.roadOverlay.buffer)),roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

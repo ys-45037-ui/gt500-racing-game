@@ -53,7 +53,8 @@
       ?String(scene.course||'-')+' / '+String(scene.stage||'--')
       :'未取得';
     const roadLabel=scene
-      ?String(scene.roadVertices||0)+'v · '+(scene.roadBuffer?'GPU OK':'GPU NG')
+      ?String(scene.roadVertices||0)+'v / '+String(Math.round((scene.roadBufferBytes||0)/1024))+'KB'
+        +' · '+(scene.roadBuffer?'GPU OK':'GPU NG')
         +' · '+(scene.roadDrawn?'描画済':'未描画')
       :'--';
     const sceneError=scene?.reason

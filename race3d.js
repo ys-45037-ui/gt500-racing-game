@@ -13,6 +13,16 @@
   const TEXTURE_ANISOTROPY = { low: 2, medium: 6, high: 12, ultra: 16 };
   const SMOKE_PARTICLE_LIMIT = { low: 52, medium: 82, high: 128, ultra: 150 };
   const SKID_MARK_LIMIT = { low: 320, medium: 500, high: 720, ultra: 900 };
+  const vehicleDrawPosition=[0,0,0],cockpitDrawPosition=[0,0,0];
+  const onlineNameTags=[],projectedOnlineNameTags=[];
+  const mixNumber=(a,b,t)=>a+(b-a)*t;
+  const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+  const mixProgress=(a,b,t)=>{
+    let delta=b-a;
+    if(delta<-.5)delta+=1;
+    else if(delta>.5)delta-=1;
+    return (a+delta*t+1)%1;
+  };
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
@@ -2387,9 +2397,10 @@
     const result={buffer,count:arr.length/10};brakeLightBuffers.set(key,result);return result;
   }
   function drawBrakeLights(car,x,y,z,yaw){
-    const mesh=getBrakeLightBuffer(car);
+    const mesh=getBrakeLightBuffer(car),position=vehicleDrawPosition;
+    position[0]=x;position[1]=y;position[2]=z;
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function drawSteeringWheel(car,base,yaw,angle){
@@ -4970,12 +4981,23 @@
       renderSceneryDrawn++;
     }
   }
-  function sampleAt(progress) {
+  function getRoadSampleBuffer(owner,key='roadSampleBuffer'){
+    let sample=owner?.[key];
+    if(!sample){
+      sample={pos:[0,0,0],tangent:[0,0]};
+      if(owner)owner[key]=sample;
+    }
+    return sample;
+  }
+  function sampleAt(progress,target=null) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
-    const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    const result=target||{},pos=result.pos||(result.pos=[0,0,0]),tangent=result.tangent||(result.tangent=[0,0]);
+    pos[0]=a[0]+(b[0]-a[0])*t;pos[1]=a[1]+(b[1]-a[1])*t;pos[2]=a[2]+(b[2]-a[2])*t;
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+    tangent[0]=dx/d;tangent[1]=dz/d;
     const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
-    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz),bank:bankA+(bankB-bankA)*t};
+    result.yaw=Math.atan2(dx,dz);result.bank=bankA+(bankB-bankA)*t;
+    return result;
   }
   function sampleYawAt(progress){
     const pts=currentCourse.path,n=pts.length;
@@ -5125,12 +5147,13 @@
   }
 
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
-    const baseY=y+extraHeight;
+    const baseY=y+extraHeight,position=vehicleDrawPosition;
+    position[0]=x;position[1]=baseY;position[2]=z;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const body=getImportedVehicleMesh(car);
     if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawVehicleBody(body,car,[x,baseY,z],yaw,detailed);
-    drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
+    drawVehicleBody(body,car,position,yaw,detailed);
+    drawImportedVehicleWheels(car,position,yaw,spin,steer,detailed);
   }
   function applyLiveryTextureAnisotropy(texture){
     if(!gl||!texture||gl.isContextLost?.())return;
@@ -5375,8 +5398,10 @@
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true){
     if(!s||!s.pos||!s.tangent)throw new Error('車両の走行位置データが不正です');
-    const rightX=s.tangent[1],rightZ=-s.tangent[0];
-    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
+    const rightX=s.tangent[1],rightZ=-s.tangent[0],p=vehicleDrawPosition;
+    p[0]=s.pos[0]+rightX*lane;
+    p[1]=s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane;
+    p[2]=s.pos[2]+rightZ*lane;
     const yaw=s.yaw+headingOffset;
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const body=getImportedVehicleMesh(car);
@@ -5690,14 +5715,6 @@
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
     const renderAlpha=Math.max(0,Math.min(1,(Number(game.physicsAccumulator)||0)*120));
-    const mix=(a,b,t)=>a+(b-a)*t;
-    const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-    const mixProgress=(a,b,t)=>{
-      let delta=b-a;
-      if(delta<-.5)delta+=1;
-      else if(delta>.5)delta-=1;
-      return (a+delta*t+1)%1;
-    };
     const playerPrevX=Number.isFinite(livePlayer.renderPrevX)?livePlayer.renderPrevX:livePlayer.x;
     const playerPrevZ=Number.isFinite(livePlayer.renderPrevZ)?livePlayer.renderPrevZ:livePlayer.z;
     const playerPrevYaw=Number.isFinite(livePlayer.renderPrevYaw)?livePlayer.renderPrevYaw:livePlayer.headingWorld;
@@ -5709,7 +5726,7 @@
     const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
     const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
     const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
-    const here=sampleAt(playerProgress);
+    const here=sampleAt(playerProgress,getRoadSampleBuffer(livePlayer,'renderRoadSample'));
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
       ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
@@ -5928,7 +5945,7 @@
       const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
       const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
-      const hereAI=sampleAt(aiProgress);
+      const hereAI=sampleAt(aiProgress,getRoadSampleBuffer(a,'renderRoadSample'));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
       renderVisibleVehicles++;
@@ -5951,7 +5968,7 @@
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
-    const onlineNameTags=[];
+    onlineNameTags.length=0;
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
       if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
       const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
@@ -5967,7 +5984,7 @@
         ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
         ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
-      const peerSample=sampleAt(peerProgress);
+      const peerSample=sampleAt(peerProgress,getRoadSampleBuffer(peer,'renderRoadSample'));
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
       const peerX=peerHasPosition
         ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)
@@ -5988,10 +6005,12 @@
         :peerSample.yaw+(Number(peer.heading)||0);
       const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
       const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
-      if(peerDistanceSq<420*420)onlineNameTags.push({
-        x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
-        name:peer.name,carNo:car.no,color:car.color
-      });
+      if(peerDistanceSq<420*420){
+        const tag=peer.renderNameTag||(peer.renderNameTag={});
+        tag.x=peerX;tag.y=peerY+2.15;tag.z=peerZ;tag.distanceSq=peerDistanceSq;
+        tag.name=peer.name;tag.carNo=car.no;tag.color=car.color;
+        onlineNameTags.push(tag);
+      }
       const peerDetailed=peerDistanceSq<detailRadiusSq;
       if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
       else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
@@ -6014,11 +6033,10 @@
       // first-person camera. This keeps wheel, dash and pillars locked to the camera
       // through braking pitch and suspension movement without using the exterior chassis pose.
       const driverYaw=Math.atan2(camForwardX,camForwardZ);
-      const driverBase=[
-        cameraSmooth.eye[0]+camForwardX*.34,
-        cameraSmooth.eye[1]-1.52,
-        cameraSmooth.eye[2]+camForwardZ*.34
-      ];
+      const driverBase=cockpitDrawPosition;
+      driverBase[0]=cameraSmooth.eye[0]+camForwardX*.34;
+      driverBase[1]=cameraSmooth.eye[1]-1.52;
+      driverBase[2]=cameraSmooth.eye[2]+camForwardZ*.34;
       const cockpit=getCockpitBuffer(p.car);
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,driverYaw));

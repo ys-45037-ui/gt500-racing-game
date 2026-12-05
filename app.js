@@ -1347,7 +1347,7 @@ let cockpitOverlayReady=false;
 function drawCockpitOverlay(enabled,player){
   const canvas=$('cockpit-overlay'),base=$('race-canvas');
   if(!canvas||!base)return;
-  if(!enabled){canvas.classList.add('hidden');return;}
+  if(!enabled){if(!canvas.classList.contains('hidden'))canvas.classList.add('hidden');return;}
   canvas.classList.remove('hidden');
   const w=base.width,h=base.height;
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;cockpitOverlayReady=false;}
@@ -1386,11 +1386,19 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
   if(wearValue)wearValue.textContent=Math.round(wear*100)+'%';
 }
 let lastRaceHudUpdate=0;
-const raceDrawPerf={rendererMs:0,cockpitMs:0,hudMs:0,minimapMs:0};
+let cachedCameraModeElement=null,cachedRaceFrameElement=null,lastAppliedRaceCameraMode=null;
+const raceDrawPerf={preRendererMs:0,rendererMs:0,cockpitMs:0,hudMs:0,minimapMs:0};
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
-  const viewMode=$('camera-mode').value;
-  $('race-canvas')?.closest('.game-frame')?.classList.toggle('driver-view-active',viewMode==='driver');
+  const preRendererStarted=performance.now();
+  if(!cachedCameraModeElement)cachedCameraModeElement=$('camera-mode');
+  if(!cachedRaceFrameElement)cachedRaceFrameElement=$('race-canvas')?.closest('.game-frame')||null;
+  const viewMode=cachedCameraModeElement?.value||'chase';
+  if(viewMode!==lastAppliedRaceCameraMode){
+    cachedRaceFrameElement?.classList.toggle('driver-view-active',viewMode==='driver');
+    lastAppliedRaceCameraMode=viewMode;
+  }
+  raceDrawPerf.preRendererMs=performance.now()-preRendererStarted;
   let phaseStarted=performance.now();
   window.GT500Race3D.render(game,peerStates,viewMode);
   raceDrawPerf.rendererMs=performance.now()-phaseStarted;
@@ -1520,7 +1528,7 @@ function loop(now){
       prepCPU,networkCPU,callbackStarted,
       renderPerf?.setupMs||0,renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
       renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0,
-      raceDrawPerf.rendererMs||0,raceDrawPerf.cockpitMs||0,raceDrawPerf.hudMs||0,raceDrawPerf.minimapMs||0
+      raceDrawPerf.preRendererMs||0,raceDrawPerf.rendererMs||0,raceDrawPerf.cockpitMs||0,raceDrawPerf.hudMs||0,raceDrawPerf.minimapMs||0
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

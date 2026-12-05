@@ -173,6 +173,7 @@
       'Uploads store '+resourceTotals.bufferStore+'  tex '+resourceTotals.textureUpload,
       'Stages setup '+fmt(scene?.perf?.setupMs)+' camera '+fmt(scene?.perf?.cameraMs)+' GLprep '+fmt(scene?.perf?.glPrepMs)+' course '+fmt(scene?.perf?.courseMs)+' cars '+fmt(scene?.perf?.vehicleMs)+' fx '+fmt(scene?.perf?.effectsMs),
       'Scenery chunks '+(scene?.perf?.sceneryChunksDrawn??'--')+'/'+(scene?.perf?.sceneryChunksTested??'--')+' draw calls '+(scene?.perf?.sceneryDrawCalls??'--'),
+      'Course parts (last slow frame) '+(scene?.perf?.lastCourseSpike?["main","terrain","runoff","pit","roadChk","road","barrier","grid","details","boards","region","suzuka"].map((k,i)=>k+' '+fmt([scene.perf.lastCourseSpike.mainMeshMs,scene.perf.lastCourseSpike.terrainMs,scene.perf.lastCourseSpike.runoffMs,scene.perf.lastCourseSpike.motegiSceneryMs,scene.perf.lastCourseSpike.roadValidationMs,scene.perf.lastCourseSpike.roadSurfaceMs,scene.perf.lastCourseSpike.barrierMs,scene.perf.lastCourseSpike.startGridMs,scene.perf.lastCourseSpike.trackDetailsMs,scene.perf.lastCourseSpike.brakingBoardsMs,scene.perf.lastCourseSpike.regionalSceneryMs,scene.perf.lastCourseSpike.suzukaSceneryMs][i])).join('  '):'--'),
       ...recentSpikeLines()
     ].join('\n');
   }

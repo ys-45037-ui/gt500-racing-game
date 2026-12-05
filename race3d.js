@@ -5700,6 +5700,8 @@
       return;
     }
     raceRenderHealth.frame++;
+    raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
+    raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;
     raceRenderHealth.course=currentCourse.id||'-';
     raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
     raceRenderHealth.roadBuffer=!!(currentCourse.roadOverlay?.buffer&&gl.isBuffer(currentCourse.roadOverlay.buffer));

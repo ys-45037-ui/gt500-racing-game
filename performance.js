@@ -169,6 +169,8 @@
       'Heap    '+heapLabel+'  (browser reported)',
       'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,
       'Uploads store '+resourceTotals.bufferStore+'  tex '+resourceTotals.textureUpload,
+      'Stages course '+fmt(scene?.perf?.courseMs)+' cars '+fmt(scene?.perf?.vehicleMs)+' fx '+fmt(scene?.perf?.effectsMs),
+      'Scenery chunks '+(scene?.perf?.sceneryChunksDrawn??'--')+'/'+(scene?.perf?.sceneryChunksTested??'--')+' draw calls '+(scene?.perf?.sceneryDrawCalls??'--'),
       ...recentSpikeLines()
     ].join('\n');
   }

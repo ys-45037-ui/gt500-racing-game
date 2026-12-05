@@ -195,74 +195,12 @@ function renderTrackSpecs(){
   const driverViewHtml=p?`<div class="track-section-heading"><span class="eyebrow">ONBOARD DRIVER VIEW</span><strong>ドライバー視点映像の観察メモ</strong></div><div class="track-data-context"><p><strong>${p.title}</strong></p><p>${p.recording}</p><p>ゲームへの用途：コックピット視点、操舵の見え方、コース脇の視覚情報の参考</p></div><div class="track-section-list">${p.observations.map(([name,detail,application],i)=>`<article class="track-section-item"><span class="track-section-index">${String(i+1).padStart(2,'0')}</span><div><strong>${name}</strong><p>${detail}</p><p class="track-data-application">ゲームへの活用：${application}</p></div></article>`).join('')}</div><p class="track-spec-note">注意：${p.caveat}</p>`:'';
   panel.innerHTML=`<div class="track-spec-heading"><div><span class="eyebrow">COURSE DATA</span><h3>${s.title||`${selectedTrack.name} コース諸元`}</h3></div><span class="track-spec-source">${s.sourceLabel||'提供資料の数値'}</span></div><div class="track-spec-grid">${rows.map(([label,value])=>`<div class="track-spec-item"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>${sectionHtml}${drivingDataHtml}${visualTelemetryHtml}${driverViewHtml}<p class="track-spec-note">${s.note||'※数値は提供資料を転記。現在のゲーム内コース線形は概略トレースで、実測座標・標高プロファイルを用いた精密再現ではありません。'}</p>`;
 }
-const COURSE_CACHE_TEST_DISABLED=(()=>{try{return new URLSearchParams(window.location.search).get('courseCache')==='off';}catch{return false;}})();
 const RENDER_TEST_MODE=(()=>{try{const value=new URLSearchParams(window.location.search).get('renderTest');return value==='ai-livery-off'||value==='scenery-off'?value:'none';}catch{return 'none';}})();
-let coursePreloadToken=0,coursePreloadIdleHandle=0,coursePreloadFallbackTimer=0;
-let coursePreloadTask=null,coursePreloadTaskTrackId=null;
-if(COURSE_CACHE_TEST_DISABLED){
-  const status=$('course-cache-status');
-  if(status)status.textContent='比較テスト：端末キャッシュOFF（自動先読み・IndexedDB読み書きを停止）。レース開始時にネットワークから取得します。';
-}
-function cancelScheduledCoursePreload(){
-  coursePreloadToken++;
-  if(coursePreloadIdleHandle&&typeof window.cancelIdleCallback==='function'){
-    window.cancelIdleCallback(coursePreloadIdleHandle);coursePreloadIdleHandle=0;
-  }
-  if(coursePreloadFallbackTimer){clearTimeout(coursePreloadFallbackTimer);coursePreloadFallbackTimer=0;}
-}
-function scheduleSelectedCoursePreload(){
-  if(COURSE_CACHE_TEST_DISABLED){
-    const status=$('course-cache-status');
-    if(status)status.textContent='比較テスト：端末キャッシュOFF（自動先読み・IndexedDB読み書きを停止）。レース開始時にネットワークから取得します。';
-    return;
-  }
-  const token=++coursePreloadToken,trackId=selectedTrack.id;
-  if(coursePreloadIdleHandle&&typeof window.cancelIdleCallback==='function'){
-    window.cancelIdleCallback(coursePreloadIdleHandle);coursePreloadIdleHandle=0;
-  }
-  if(coursePreloadFallbackTimer){clearTimeout(coursePreloadFallbackTimer);coursePreloadFallbackTimer=0;}
-  const run=()=>{
-    coursePreloadIdleHandle=0;coursePreloadFallbackTimer=0;
-    if(token!==coursePreloadToken||selectedTrack.id!==trackId||game||startingRace||coursePreloadTask||document.hidden
-      ||$('setup-screen')?.classList.contains('hidden'))return;
-    preloadSelectedCourse(trackId,token);
-  };
-  if(typeof window.requestIdleCallback==='function')
-    coursePreloadIdleHandle=window.requestIdleCallback(run,{timeout:1600});
-  else coursePreloadFallbackTimer=setTimeout(run,350);
-}
-async function preloadSelectedCourse(trackId=selectedTrack.id,token=coursePreloadToken){
-  const status=$('course-cache-status'),engine=window.GT500Race3D;
-  if(!status||!engine?.preloadCourseData||token!==coursePreloadToken||trackId!==selectedTrack.id||game||startingRace)return;
-  const track=tracks.find(item=>item.id===trackId);
-  if(!track)return;
-  status.textContent=track.name+' の端末キャッシュを確認しています…';
-  let preloadTask=null;
-  try{
-    preloadTask=engine.preloadCourseData(trackId,message=>{
-      if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game&&!startingRace)status.textContent=message;
-    });
-    coursePreloadTask=preloadTask;coursePreloadTaskTrackId=trackId;
-    const result=await preloadTask;
-    if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game){
-      status.textContent=result.meshCached&&result.pathCached
-        ?track.name+'：コースデータを端末に保存済みです。GPU展開はレース開始時に行います。'
-        :'端末保存が利用できないため、レース開始時に通常読み込みします。';
-    }
-  }catch(error){
-    if(token===coursePreloadToken&&selectedTrack.id===trackId&&!game&&!startingRace)
-      status.textContent='先読みは保留しました。レース開始時に通常読み込みします（'+(error?.message||String(error))+'）';
-  }finally{
-    if(coursePreloadTask===preloadTask){coursePreloadTask=null;coursePreloadTaskTrackId=null;}
-    if(selectedTrack.id!==trackId&&!game&&!startingRace)scheduleSelectedCoursePreload();
-  }
-}
 function renderTracks(){
   $('track-grid').innerHTML=tracks.map((t,i)=>`<button class="track-card ${t.id===selectedTrack.id?'selected':''}" data-track="${t.id}"><span class="select-mark">✓</span><span class="track-preview"><canvas width="500" height="220" data-track="${t.id}"></canvas></span><span class="track-card-body"><span class="track-number">${t.kicker} / ${String(i+1).padStart(2,'0')}</span><strong class="track-title">${t.name}</strong><span class="track-desc">${t.desc}</span></span></button>`).join('');
   document.querySelectorAll('.track-card').forEach(el=>el.addEventListener('click',()=>{
     selectedTrack=tracks.find(t=>t.id===el.dataset.track);renderTracks();
     if(room&&isHost)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
-    scheduleSelectedCoursePreload();
   }));
   paintTrackPreviews();
   renderTrackSpecs();
@@ -574,12 +512,6 @@ function waitForStartup(promise,timeoutMs,label){
 async function startRace(fromOnline){
   if(game||startingRace)return;
   startingRace=true;
-  cancelScheduledCoursePreload();
-  const pendingCoursePreload=coursePreloadTask;
-  if(pendingCoursePreload){
-    $('launch-note').textContent='進行中のコース先読みを完了してから車両準備を開始します…';
-    try{await pendingCoursePreload;}catch(error){console.warn('Course preload was skipped; race startup will fetch assets normally:',error);}
-  }
   const startupGeneration=++raceStartupGeneration;
   const startupIsCurrent=()=>startupGeneration===raceStartupGeneration;
   try{
@@ -603,7 +535,7 @@ async function startRace(fromOnline){
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
     const renderTestLabel=RENDER_TEST_MODE==='ai-livery-off'?'AI LIVERY OFF TEST · ':RENDER_TEST_MODE==='scenery-off'?'SCENERY OFF TEST · ':'';
-    $('race-track-kicker').textContent=renderTestLabel+(COURSE_CACHE_TEST_DISABLED?'CACHE OFF TEST · ':'')+(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
+    $('race-track-kicker').textContent=renderTestLabel+(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note-message').textContent='3Dコース読み込み中…';
     await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{

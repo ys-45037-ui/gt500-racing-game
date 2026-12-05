@@ -3,7 +3,7 @@
   'use strict';
   const capacity=180;
   const spikeCapacity=16;
-  const spikes={frame:new Float32Array(spikeCapacity),callback:new Float32Array(spikeCapacity),prep:new Float32Array(spikeCapacity),network:new Float32Array(spikeCapacity),rafWait:new Float32Array(spikeCapacity),insideGap:new Float32Array(spikeCapacity),longTask:new Float32Array(spikeCapacity),intervalStart:new Float64Array(spikeCapacity),intervalEnd:new Float64Array(spikeCapacity),callbackStart:new Float64Array(spikeCapacity),callbackEnd:new Float64Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),course:new Float32Array(spikeCapacity),vehicle:new Float32Array(spikeCapacity),effects:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),chunks:new Uint8Array(spikeCapacity),drawCalls:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
+  const spikes={frame:new Float32Array(spikeCapacity),callback:new Float32Array(spikeCapacity),prep:new Float32Array(spikeCapacity),network:new Float32Array(spikeCapacity),rafWait:new Float32Array(spikeCapacity),insideGap:new Float32Array(spikeCapacity),longTask:new Float32Array(spikeCapacity),intervalStart:new Float64Array(spikeCapacity),intervalEnd:new Float64Array(spikeCapacity),callbackStart:new Float64Array(spikeCapacity),callbackEnd:new Float64Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),setup:new Float32Array(spikeCapacity),course:new Float32Array(spikeCapacity),vehicle:new Float32Array(spikeCapacity),effects:new Float32Array(spikeCapacity),appRender:new Float32Array(spikeCapacity),cockpit:new Float32Array(spikeCapacity),hud:new Float32Array(spikeCapacity),minimap:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),chunks:new Uint8Array(spikeCapacity),drawCalls:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
   let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0,lastCallbackMs=0;
   const longTaskStarts=new Float64Array(32),longTaskEnds=new Float64Array(32),longTaskDurations=new Float32Array(32);
   let longTaskCursor=0,longTaskCount=0;
@@ -110,7 +110,8 @@
       lines.push('  dt '+spikes.frame[i].toFixed(1)+' cb '+spikes.callback[i].toFixed(1)
         +' prep '+spikes.prep[i].toFixed(1)+' sim '+spikes.sim[i].toFixed(1)+' draw '+spikes.render[i].toFixed(1)
         +' other '+spikes.other[i].toFixed(1)+' net '+spikes.network[i].toFixed(1)+' inner '+spikes.insideGap[i].toFixed(1)
-        +' c/v/f '+spikes.course[i].toFixed(1)+'/'+spikes.vehicle[i].toFixed(1)+'/'+spikes.effects[i].toFixed(1)
+        +' set/c/v/f '+spikes.setup[i].toFixed(1)+'/'+spikes.course[i].toFixed(1)+'/'+spikes.vehicle[i].toFixed(1)+'/'+spikes.effects[i].toFixed(1)
+        +' app/cock/hud/map '+spikes.appRender[i].toFixed(1)+'/'+spikes.cockpit[i].toFixed(1)+'/'+spikes.hud[i].toFixed(1)+'/'+spikes.minimap[i].toFixed(1)
         +' ch '+spikes.chunks[i]+' dc '+spikes.drawCalls[i]+' LT '+(spikes.longTask[i]?spikes.longTask[i].toFixed(1):'--')
         +' @'+(spikes.progress[i]*100).toFixed(1)+'% cars '+spikes.cars[i]+' steps '+spikes.steps[i]
         +' heap '+(spikes.heap[i]?spikes.heap[i].toFixed(1)+'MB':'--')
@@ -198,7 +199,7 @@
   });
   window.GT500Performance={
     setEnabled,
-    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps,progress=0,cars=0,callbackMs=0,rafTimestamp=performance.now(),prepMs=0,networkMs=0,callbackStart=performance.now(),courseMs=0,vehicleMs=0,effectsMs=0,chunksDrawn=0,drawCalls=0){
+    recordFrame(frameMs,simulationMs,renderMs,otherMs,steps,progress=0,cars=0,callbackMs=0,rafTimestamp=performance.now(),prepMs=0,networkMs=0,callbackStart=performance.now(),setupMs=0,courseMs=0,vehicleMs=0,effectsMs=0,chunksDrawn=0,drawCalls=0,appRenderMs=0,cockpitMs=0,hudMs=0,minimapMs=0){
       const at=cursor;
       samples.frame[at]=Math.max(0,Number(frameMs)||0);
       samples.callback[at]=Math.max(0,Number(callbackMs)||0);
@@ -231,9 +232,11 @@
         spikes.intervalStart[s]=frameStart;spikes.intervalEnd[s]=Number(rafTimestamp);
         spikes.callbackStart[s]=cbStart;spikes.callbackEnd[s]=cbEnd;
         spikes.sim[s]=simulationMs;spikes.render[s]=renderMs;spikes.other[s]=otherMs;
-        spikes.course[s]=Math.max(0,Number(courseMs)||0);spikes.vehicle[s]=Math.max(0,Number(vehicleMs)||0);
+        spikes.setup[s]=Math.max(0,Number(setupMs)||0);spikes.course[s]=Math.max(0,Number(courseMs)||0);spikes.vehicle[s]=Math.max(0,Number(vehicleMs)||0);
         spikes.effects[s]=Math.max(0,Number(effectsMs)||0);spikes.chunks[s]=Math.max(0,Math.min(255,Number(chunksDrawn)||0));
         spikes.drawCalls[s]=Math.max(0,Math.min(255,Number(drawCalls)||0));
+        spikes.appRender[s]=Math.max(0,Number(appRenderMs)||0);spikes.cockpit[s]=Math.max(0,Number(cockpitMs)||0);
+        spikes.hud[s]=Math.max(0,Number(hudMs)||0);spikes.minimap[s]=Math.max(0,Number(minimapMs)||0);
         spikes.progress[s]=Number(progress)||0;spikes.cars[s]=Math.max(0,Math.min(255,Number(cars)||0));spikes.steps[s]=Math.max(0,Math.min(255,Number(steps)||0));
         spikes.heap[s]=Number.isFinite(performance.memory?.usedJSHeapSize)?performance.memory.usedJSHeapSize/1048576:0;spikes.gap[s]=gap;
         spikes.callback[s]=callback;spikes.rafWait[s]=rafWait;spikes.insideGap[s]=insideGap;spikes.longTask[s]=matchedLongTask;

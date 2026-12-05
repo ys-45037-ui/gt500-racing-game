@@ -5736,7 +5736,7 @@
     raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;
     raceRenderHealth.course=currentCourse.id||'-';
     raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
-    raceRenderHealth.roadBuffer=!!(currentCourse.roadOverlay?.buffer&&gl.isBuffer(currentCourse.roadOverlay.buffer));
+    raceRenderHealth.roadBuffer=!!currentCourse.roadOverlay?.buffer;
     raceRenderHealth.roadDrawn=false;
     raceRenderHealth.mainVertices=Number(vertexCount)||0;
     raceRenderHealth.vehicleDraws=0;

@@ -48,14 +48,29 @@
     const steps=samples.steps[(cursor+capacity-1)%capacity]||0;
     const gpuLabel=!gpuTimerAvailable?'未対応'
       :now-gpuUpdatedAt<1500?fmt(gpuMs):'計測待ち';
+    const scene=window.GT500Race3D?.getRenderDiagnostics?.();
+    const sceneLabel=scene
+      ?String(scene.course||'-')+' / '+String(scene.stage||'--')
+      :'未取得';
+    const roadLabel=scene
+      ?String(scene.roadVertices||0)+'v · '+(scene.roadBuffer?'GPU OK':'GPU NG')
+        +' · '+(scene.roadDrawn?'描画済':'未描画')
+      :'--';
+    const sceneError=scene?.reason
+      ?String(scene.reason).slice(0,68)
+      :scene?.glError&&scene.glError!=='未計測'?'GL '+scene.glError:'';
     panel.textContent=[
       'GT500 PERFORMANCE  ·  F3で閉じる',
       'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
       'P95     '+fmt(frameP95)+'    GPU '+gpuLabel,
       'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),
       'CPU other '+fmt(otherAvg)+'   sum~ '+fmt(simAvg+renderAvg+otherAvg),
-      'Cars    '+visibleCars+'/'+totalCars+' visible',
-      'Scenery '+sceneryDrawn+' drawn / '+sceneryCulled+' culled',
+      'Scene   '+sceneLabel,
+      'Road    '+roadLabel,
+      'Cars    '+(scene?scene.vehicleDraws:visibleCars)+' / '+totalCars,
+      'Draws   '+sceneryDrawn+' tracked',
+      'GL      '+(scene?.glError||'--')+(scene?.contextLost?' · CONTEXT LOST':''),
+      'Detail  '+(sceneError||'--'),
       'Scale   '+renderScale.toFixed(2)+'x  '+renderWidth+'x'+renderHeight,
       'Physics '+steps+' fixed steps / frame'
     ].join('\n');

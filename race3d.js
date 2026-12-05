@@ -21,7 +21,7 @@
   let gpuTimerExt=null,gpuTimerActive=null,gpuTimerPending=[],gpuTimerFrame=0;
   let renderVisibleVehicles=0,renderTotalVehicles=0,renderSceneryDrawn=0,renderSceneryCulled=0;
   function pollGpuTimerQueries(){
-    if(!gpuTimerExt||!gl||gl.isContextLost?.())return;
+    if(!gpuTimerExt||!gpuTimerPending.length||!gl||gl.isContextLost?.())return;
     let disjoint=false;
     try{disjoint=!!gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);}catch{return;}
     for(let i=gpuTimerPending.length-1;i>=0;i--){
@@ -6009,6 +6009,7 @@
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
     }
     else if(p.car){
+      renderVisibleVehicles++;
       // Reconstruct the cockpit origin from the same helmet-eye offsets used by the
       // first-person camera. This keeps wheel, dash and pillars locked to the camera
       // through braking pitch and suspension movement without using the exterior chassis pose.

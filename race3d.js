@@ -5800,26 +5800,25 @@
       // Subtle helmet/suspension response preserves a stable horizon without a dead, locked camera.
       
       const accel=clampFinite(Number(p.longitudinalAccel)||0,-18,12);
-      const brakeDive=limit(-accel/18,0,1);
-      const powerSquat=limit(accel/12,0,1);
-      const vibration=(.0012+speedRatio*.0032+limit(Number(p.offTrack)||0,0,1)*.008)
+      const brakeDive=clampFinite(-accel/18,0,1);
+      const powerSquat=clampFinite(accel/12,0,1);
+      const vibration=(.0012+speedRatio*.0032+clampFinite(Number(p.offTrack)||0,0,1)*.008)
         *(Math.sin(cameraNow*.041)+Math.sin(cameraNow*.073)*.22);
       const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
-      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/48),-.55,.55);
+      const lateralLoad=clampFinite((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/48),-.55,.55);
       const lateralShift=-lateralLoad*.035;
       eye[0]+=rightX*lateralShift;
       eye[2]+=rightZ*lateralShift;
       eye[1]+=vibration-brakeDive*.038+powerSquat*.016;
       target[1]+=vibration*.45-brakeDive*.022+powerSquat*.008;
     }else if(cameraMode!=='overview'){
-      const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
-      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
-      const brakeDive=limit(-accel/18,0,1);
-      const powerSquat=limit(accel/12,0,1);
-      const vibration=(.0025+speedRatio*.0065+limit(Number(p.offTrack)||0,0,1)*.018)
+      const accel=clampFinite(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=clampFinite(-accel/18,0,1);
+      const powerSquat=clampFinite(accel/12,0,1);
+      const vibration=(.0025+speedRatio*.0065+clampFinite(Number(p.offTrack)||0,0,1)*.018)
         *(Math.sin(cameraNow*.038)+Math.sin(cameraNow*.067)*.28);
       const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
-      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
+      const lateralLoad=clampFinite((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
       const lateralShift=-lateralLoad*.11;
       eye[0]+=rightX*lateralShift-Math.sin(playerYaw)*accel*.003;
       eye[2]+=rightZ*lateralShift-Math.cos(playerYaw)*accel*.003;

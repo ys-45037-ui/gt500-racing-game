@@ -5934,20 +5934,17 @@
     // then draw it with an explicit, known WebGL state rather than silently showing sky only.
     let roadOverlay=currentCourse.roadOverlay;
     let roadBufferValid=false,roadBufferBytes=0;
-    if(roadOverlay?.buffer&&roadOverlay.count>0&&gl.isBuffer(roadOverlay.buffer)){
-      if(currentCourse._roadBufferValidationResource===roadOverlay){
-        roadBufferValid=!!currentCourse._roadBufferValidationValid;
-        roadBufferBytes=Number(currentCourse._roadBufferValidationBytes)||0;
-      }else{
-        try{
-          gl.bindBuffer(gl.ARRAY_BUFFER,roadOverlay.buffer);
-          roadBufferBytes=Number(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE))||0;
-          roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
-        }catch{roadBufferValid=false;}
-        currentCourse._roadBufferValidationResource=roadOverlay;
-        currentCourse._roadBufferValidationBytes=roadBufferBytes;
-        currentCourse._roadBufferValidationValid=roadBufferValid;
-      }
+    // Course GPU resources are created by uploadStaticCourseMesh(), which records
+    // the exact byteLength and verifies every transfer. Context loss/disposal clears
+    // the resource field itself, so synchronous WebGL queries are unnecessary here.
+    // In particular, do not call gl.isBuffer()/getBufferParameter() in the hot loop:
+    // some browser/driver combinations can block the main thread for tens of ms.
+    if(roadOverlay?.buffer&&roadOverlay.count>0){
+      roadBufferBytes=Number(roadOverlay.byteLength)||0;
+      roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
+      currentCourse._roadBufferValidationResource=roadOverlay;
+      currentCourse._roadBufferValidationBytes=roadBufferBytes;
+      currentCourse._roadBufferValidationValid=roadBufferValid;
     }
     raceRenderHealth.roadBufferBytes=roadBufferBytes;
     if((!roadOverlay||!roadOverlay.buffer||!roadBufferValid||!(roadOverlay.count>0))
@@ -5965,20 +5962,12 @@
     }
     roadOverlay=currentCourse.roadOverlay;
     raceRenderHealth.roadVertices=Number(roadOverlay?.count)||0;
-    if(roadOverlay?.buffer&&roadOverlay.count>0&&gl.isBuffer(roadOverlay.buffer)){
-      if(currentCourse._roadBufferValidationResource!==roadOverlay){
-        try{
-          gl.bindBuffer(gl.ARRAY_BUFFER,roadOverlay.buffer);
-          roadBufferBytes=Number(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE))||0;
-          roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
-        }catch{roadBufferValid=false;}
-        currentCourse._roadBufferValidationResource=roadOverlay;
-        currentCourse._roadBufferValidationBytes=roadBufferBytes;
-        currentCourse._roadBufferValidationValid=roadBufferValid;
-      }else{
-        roadBufferBytes=Number(currentCourse._roadBufferValidationBytes)||0;
-        roadBufferValid=!!currentCourse._roadBufferValidationValid;
-      }
+    if(roadOverlay?.buffer&&roadOverlay.count>0){
+      roadBufferBytes=Number(roadOverlay.byteLength)||0;
+      roadBufferValid=roadBufferBytes>=roadOverlay.count*40;
+      currentCourse._roadBufferValidationResource=roadOverlay;
+      currentCourse._roadBufferValidationBytes=roadBufferBytes;
+      currentCourse._roadBufferValidationValid=roadBufferValid;
     }
     raceRenderHealth.roadBufferBytes=roadBufferBytes;
     raceRenderHealth.roadBuffer=!!(roadOverlay?.buffer&&roadBufferValid);

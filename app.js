@@ -768,14 +768,15 @@ function resolvePlayerCarContacts(player,dt){
       if(!peer||peer.finished===true||Number(peer.lap)>game.laps)continue;
       if(now-(peer.received||0)>1800||!Number.isFinite(peer.x)||!Number.isFinite(peer.z))continue;
       const peerProgress=Number.isFinite(peer.progress)?peer.progress:player.progress;
-      const road=window.GT500Race3D.sampleAt(peerProgress);
+      const road=window.GT500Race3D.sampleAt(peerProgress,getReusableRoadSample(peer,'playerContactRoadSample'));
       if(Math.abs(py-road.pos[1])>1.35)continue;
       const yaw=Number.isFinite(peer.headingWorld)?peer.headingWorld:road.yaw;
       const rfx=Math.sin(yaw),rfz=Math.cos(yaw),rrx=Math.cos(yaw),rrz=-Math.sin(yaw);
       let dx=player.x-peer.x,dz=player.z-peer.z,minOverlap=Infinity,nx=0,nz=0,separated=false;
-      const axes=[[pfx,pfz],[prx,prz],[rfx,rfz],[rrx,rrz]];
+      
       for(let i=0;i<4;i++){
-        const ax=axes[i][0],az=axes[i][1];
+        const ax=i===0?pfx:i===1?prx:i===2?rfx:rrx;
+        const az=i===0?pfz:i===1?prz:i===2?rfz:rrz;
         const distance=dx*ax+dz*az;
         const playerRadius=halfLength*Math.abs(pfx*ax+pfz*az)+halfWidth*Math.abs(prx*ax+prz*az);
         const peerRadius=halfLength*Math.abs(rfx*ax+rfz*az)+halfWidth*Math.abs(rrx*ax+rrz*az);

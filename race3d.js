@@ -34,11 +34,8 @@
     }
   }
   function vehicleInCamera(x,z,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
-    if(cameraMode==='overview')return true;
-    // Use a conservative radial test for vehicles. A bad heading/frustum estimate
-    // must never hide the whole field; only cars well beyond draw distance are skipped.
-    const dx=x-eye[0],dz=z-eye[2],range=far+35;
-    return dx*dx+dz*dz<=range*range;
+    // During scene recovery, never hide cars using an unverified view estimate.
+    return true;
   }
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
@@ -950,26 +947,16 @@
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
   function perspective(fovy, aspect, near, far) {
-    const f=1/Math.tan(fovy/2),nf=1/(near-far),m=projectionMatrixScratch;
-    m[0]=f/aspect;m[1]=0;m[2]=0;m[3]=0;
-    m[4]=0;m[5]=f;m[6]=0;m[7]=0;
-    m[8]=0;m[9]=0;m[10]=(far+near)*nf;m[11]=-1;
-    m[12]=0;m[13]=0;m[14]=2*far*near*nf;m[15]=0;
-    return m;
+    const f=1/Math.tan(fovy/2),nf=1/(near-far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
   }
-  function lookAt(eye,target,up=CAMERA_UP){
-    let zx=eye[0]-target[0],zy=eye[1]-target[1],zz=eye[2]-target[2];
-    let length=Math.hypot(zx,zy,zz)||1;zx/=length;zy/=length;zz/=length;
-    let xx=up[1]*zz-up[2]*zy,xy=up[2]*zx-up[0]*zz,xz=up[0]*zy-up[1]*zx;
-    length=Math.hypot(xx,xy,xz)||1;xx/=length;xy/=length;xz/=length;
-    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx,m=viewMatrixScratch;
-    m[0]=xx;m[1]=yx;m[2]=zx;m[3]=0;
-    m[4]=xy;m[5]=yy;m[6]=zy;m[7]=0;
-    m[8]=xz;m[9]=yz;m[10]=zz;m[11]=0;
-    m[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
-    m[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
-    m[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);m[15]=1;
-    return m;
+  function lookAt(eye,target,up=[0,1,0]){
+    const sub=(a,b)=>a.map((v,i)=>v-b[i]);
+    const norm=a=>{const n=Math.hypot(...a)||1;return a.map(v=>v/n);};
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+    const z=norm(sub(eye,target)),x=norm(cross(up,z)),y=cross(z,x);
+    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
   }
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);
@@ -5036,14 +5023,9 @@
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   function drawCourseChunkList(chunks,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    // Recovery mode: submit every authored trackside chunk until visible bounds
+    // have been verified on the actual browser/GPU.
     for(const chunk of chunks){
-      if(cameraMode!=='overview'){
-        // Bounding-sphere distance culling is intentionally fail-safe. Avoid a
-        // narrow frustum estimate dropping visible road/trackside geometry.
-        const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
-        const farLimit=far+35+chunk.radius;
-        if(dx*dx+dy*dy+dz*dz>farLimit*farLimit){renderSceneryCulled++;continue;}
-      }
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
       renderSceneryDrawn++;
     }
@@ -5871,13 +5853,12 @@
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
     const aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
-    const eye=cameraEyeScratch,target=cameraTargetScratch;
-    let fogNear,fogFar;
+    let eye,target,fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
     let fov=68;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
-      eye[0]=0;eye[1]=viewHeight;eye[2]=viewHeight*.62;target[0]=0;target[1]=5;target[2]=0;fogNear=950;fogFar=5200;fov=48;
+      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
     } else {
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(playerX)?playerX:here.pos[0],pz=Number.isFinite(playerZ)?playerZ:here.pos[2];
@@ -5886,13 +5867,13 @@
         const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
         const driverEyeLongitudinal=-.14;
         const driverEyeHeight=1.58;
-        eye[0]=px+fx*driverEyeLongitudinal;eye[1]=playerY+roadLift+driverEyeHeight;eye[2]=pz+fz*driverEyeLongitudinal;
-        target[0]=px+fx*92;target[1]=playerY+roadLift+1.34;target[2]=pz+fz*92;
+        eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
+        target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
         fogNear=28;fogFar=1150;fov=68;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
-        eye[0]=px-fx*back;eye[1]=playerY+3.05+speedRatio*.62;eye[2]=pz-fz*back;
-        target[0]=px+fx*ahead;target[1]=playerY+1.05;target[2]=pz+fz*ahead;fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
+        eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
+        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
       }
     }
     // A small suspension/head response communicates braking, acceleration and surface texture.
@@ -5943,6 +5924,7 @@
         target[1]+=Math.abs(pulse)*impact*.012;
       }
     }
+    const cameraUp=[0,1,0];
     // Exponential smoothing is frame-rate independent, so camera response feels consistent
     // on both 60 Hz integrated GPUs and high-refresh displays.
     if(!cameraSmooth || lastCameraMode!==cameraMode){
@@ -5962,7 +5944,7 @@
       springCameraVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye,cameraDelta,omega,decay);
       springCameraVector(cameraSmooth.target,cameraSmooth.targetVelocity,target,cameraDelta,omega,decay);
     }
-    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,CAMERA_UP);
+    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target);
     activeProjection=projection;activeView=view;
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // A missing sky attribute object must never abort the vehicle/circuit frame.

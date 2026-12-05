@@ -25,9 +25,25 @@
     whiteSpace:'pre-wrap',pointerEvents:'none',fontVariantNumeric:'tabular-nums',
     boxShadow:'0 4px 16px rgba(0,0,0,.28)',display:enabled?'block':'none'
   });
-  panel.textContent='GT500 PERFORMANCE  ·  F3\n診断データを収集中…';
-  const toggleButton=document.getElementById('performance-toggle');
+  panel.textContent='GT500 PERFORMANCE\n診断データを収集中…';
+  let toggleButton=document.getElementById('performance-toggle');
+  const ensureToggleButton=()=>{
+    if(toggleButton?.isConnected)return toggleButton;
+    const controls=document.querySelector('#race-screen .race-controls');
+    if(!controls)return null;
+    toggleButton=document.createElement('button');
+    toggleButton.id='performance-toggle';
+    toggleButton.type='button';
+    toggleButton.className='btn btn-ghost';
+    toggleButton.textContent=enabled?'診断を閉じる':'診断表示';
+    toggleButton.setAttribute('aria-expanded',String(enabled));
+    toggleButton.style.cssText='display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative;z-index:50;white-space:nowrap;';
+    controls.insertBefore(toggleButton,controls.firstChild);
+    toggleButton.addEventListener('click',()=>setEnabled(!enabled));
+    return toggleButton;
+  };
   const mount=()=>{
+    ensureToggleButton();
     const frame=document.querySelector('#race-screen .game-frame');
     if(frame&&panel.parentElement!==frame)frame.appendChild(panel);
   };
@@ -81,18 +97,17 @@
   function setEnabled(value){
     enabled=!!value;
     panel.style.display=enabled?'block':'none';
-    if(toggleButton){
-      toggleButton.textContent=enabled?'診断を閉じる':'診断表示';
-      toggleButton.setAttribute('aria-expanded',String(enabled));
+    const button=ensureToggleButton();
+    if(button){
+      button.textContent=enabled?'診断を閉じる':'診断表示';
+      button.setAttribute('aria-expanded',String(enabled));
     }
     if(enabled){
       mount();
       updatePanel(performance.now()+251);
     }
   }
-  toggleButton?.addEventListener('click',()=>{
-    setEnabled(!enabled);
-  });
+  ensureToggleButton();
   if(enabled)setEnabled(true);
   window.addEventListener('keydown',event=>{
     if(event.key==='F3'&&!event.repeat){

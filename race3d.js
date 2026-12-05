@@ -806,29 +806,14 @@
       return null;
     }
   }
-  const GPU_TIMER_SEGMENT_NAMES=['course','vehicles','effects'];
-  const gpuFrameSegments={
-    course:{ms:0,samples:0},
-    vehicles:{ms:0,samples:0},
-    effects:{ms:0,samples:0}
-  };
-  function resetGpuFrameSegments(){
-    for(const name of GPU_TIMER_SEGMENT_NAMES){
-      gpuFrameSegments[name].ms=0;
-      gpuFrameSegments[name].samples=0;
-    }
-    gpuFrameAverageMs=0;gpuFrameSamples=0;
-  }
   function initializeGpuTimerQueries(){
     gpuTimerExtension=gl?.getExtension('EXT_disjoint_timer_query')||null;
-    gpuTimerPool=[];gpuTimerActive=null;resetGpuFrameSegments();
+    gpuTimerPool=[];gpuTimerActive=null;gpuFrameAverageMs=0;gpuFrameSamples=0;
     if(!gpuTimerExtension)return;
     try{
-      // Three non-overlapping GPU segments per frame. Keep enough query objects
-      // queued for slow integrated GPUs without stalling the rendering thread.
-      for(let i=0;i<12;i++){
+      for(let i=0;i<4;i++){
         const query=gpuTimerExtension.createQueryEXT();
-        if(query)gpuTimerPool.push({query,state:'free',label:null});
+        if(query)gpuTimerPool.push({query,state:'free'});
       }
       if(!gpuTimerPool.length)gpuTimerExtension=null;
     }catch(error){
@@ -853,29 +838,24 @@
       if(!disjoint){
         const nanoseconds=Number(gpuTimerExtension.getQueryObjectEXT(slot.query,gpuTimerExtension.QUERY_RESULT_EXT));
         const milliseconds=nanoseconds/1000000;
-        const segment=gpuFrameSegments[slot.label];
-        if(segment&&Number.isFinite(milliseconds)&&milliseconds>0&&milliseconds<250){
-          segment.ms=segment.samples?segment.ms*.82+milliseconds*.18:milliseconds;
-          segment.samples++;
-          if(GPU_TIMER_SEGMENT_NAMES.every(name=>gpuFrameSegments[name].samples>0)){
-            gpuFrameAverageMs=GPU_TIMER_SEGMENT_NAMES.reduce((sum,name)=>sum+gpuFrameSegments[name].ms,0);
-            gpuFrameSamples=Math.min(...GPU_TIMER_SEGMENT_NAMES.map(name=>gpuFrameSegments[name].samples));
-          }
+        if(Number.isFinite(milliseconds)&&milliseconds>0&&milliseconds<250){
+          gpuFrameAverageMs=gpuFrameSamples?gpuFrameAverageMs*.82+milliseconds*.18:milliseconds;
+          gpuFrameSamples++;
         }
       }
-      slot.state='free';slot.label=null;
+      slot.state='free';
     }
   }
-  function beginGpuFrameTimer(label='course'){
+  function beginGpuFrameTimer(){
     if(!gpuTimerExtension||!gl||gl.isContextLost?.())return;
     pollGpuTimerQueries();
     const slot=gpuTimerPool.find(item=>item.state==='free');
     if(!slot)return;
     try{
       gpuTimerExtension.beginQueryEXT(gpuTimerExtension.TIME_ELAPSED_EXT,slot.query);
-      slot.state='active';slot.label=label;gpuTimerActive=slot;
+      slot.state='active';gpuTimerActive=slot;
     }catch(error){
-      gpuTimerActive=null;slot.state='free';slot.label=null;
+      gpuTimerActive=null;slot.state='free';
       gpuTimerExtension=null;gpuTimerPool=[];
     }
   }
@@ -885,7 +865,7 @@
       gpuTimerExtension.endQueryEXT(gpuTimerExtension.TIME_ELAPSED_EXT);
       gpuTimerActive.state='pending';
     }catch{
-      gpuTimerActive.state='free';gpuTimerActive.label=null;
+      gpuTimerActive.state='free';
     }
     gpuTimerActive=null;
   }
@@ -7086,8 +7066,6 @@
       gl.enable(gl.DEPTH_TEST);
       drawTrackResource(currentCourse.suzukaScenery);
     }
-    endGpuFrameTimer();
-    beginGpuFrameTimer('vehicles');
     // AI cars
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
     wheelFrameTime=frameNow;
@@ -7247,8 +7225,6 @@
     flushVehicleShadowBatch();
     vehicleShadowBatchActive=false;
     flushVehicleWheelBatches();
-    endGpuFrameTimer();
-    beginGpuFrameTimer('effects');
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
@@ -7283,12 +7259,7 @@
     }
   }
   function getPerformanceStats(){
-    return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,
-      gpuBreakdownMs:{
-        course:gpuFrameSegments.course.samples?gpuFrameSegments.course.ms:null,
-        vehicles:gpuFrameSegments.vehicles.samples?gpuFrameSegments.vehicles.ms:null,
-        effects:gpuFrameSegments.effects.samples?gpuFrameSegments.effects.ms:null
-      },cpuMs:rendererCpuMs,cpuPeakMs:rendererCpuPeakMs,
+    return {gpuMs:gpuFrameSamples?gpuFrameAverageMs:null,cpuMs:rendererCpuMs,cpuPeakMs:rendererCpuPeakMs,
       visibleCars:rendererVisibleCars,sceneryDrawCalls:rendererSceneryDrawCalls,
       wheelBatchDrawCalls:rendererWheelBatchDrawCalls,wheelBatchInstances:rendererWheelBatchInstances,
       wheelBatchSavedDrawCalls:rendererWheelBatchSavedDrawCalls,

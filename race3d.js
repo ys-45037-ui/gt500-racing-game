@@ -5265,84 +5265,8 @@
     skidMarkUploadAt=0;skidMarkVertexCount=0;
     wheelSpinPhases.clear();
   }
-  // Persistent CPU-side course cache. GPU buffers are deliberately rebuilt per WebGL context.
-  const COURSE_CACHE_DB='gt500-course-assets-v1',COURSE_CACHE_STORE='assets',COURSE_CACHE_PREFIX='gt500-course-v2:';
-  // A/B test switch: ?courseCache=off bypasses the persistent course-asset cache
-  // completely (no IndexedDB reads or writes). The in-memory render cache stays on.
-  const COURSE_CACHE_TEST_DISABLED=(()=>{try{return new URLSearchParams(window.location.search).get('courseCache')==='off';}catch{return false;}})();
-  let courseCacheDbPromise=null,courseLoadGeneration=0;
-  // Share each raw asset request between idle preloading and race startup.
-  const courseAssetInFlight=new Map();
-  function openCourseCacheDb(){
-    if(COURSE_CACHE_TEST_DISABLED||!('indexedDB' in window))return Promise.resolve(null);
-    if(courseCacheDbPromise)return courseCacheDbPromise;
-    courseCacheDbPromise=new Promise(resolve=>{
-      let request;
-      try{request=indexedDB.open(COURSE_CACHE_DB,2);}catch{resolve(null);return;}
-      request.onupgradeneeded=event=>{
-        const db=request.result;
-        // Drop the old path-only cache once: the v2 keyspace prevents stale
-        // meshes/paths from silently surviving a deployed course-data update.
-        if(event.oldVersion>0&&db.objectStoreNames.contains(COURSE_CACHE_STORE))
-          db.deleteObjectStore(COURSE_CACHE_STORE);
-        if(!db.objectStoreNames.contains(COURSE_CACHE_STORE))db.createObjectStore(COURSE_CACHE_STORE);
-      };
-      request.onsuccess=()=>{
-        const db=request.result;
-        db.onversionchange=()=>db.close();
-        resolve(db);
-      };
-      request.onerror=()=>resolve(null);
-      request.onblocked=()=>resolve(null);
-    });
-    return courseCacheDbPromise;
-  }
-  function courseCacheKey(url){
-    const parsed=new URL(url,document.baseURI);parsed.hash='';parsed.searchParams.delete('_retry');
-    return COURSE_CACHE_PREFIX+parsed.pathname+parsed.search;
-  }
-  async function readCourseAssetCache(url){
-    const db=await openCourseCacheDb();if(!db)return null;
-    return new Promise(resolve=>{
-      try{const tx=db.transaction(COURSE_CACHE_STORE,'readonly'),request=tx.objectStore(COURSE_CACHE_STORE).get(courseCacheKey(url));
-        request.onsuccess=()=>resolve(request.result instanceof ArrayBuffer&&request.result.byteLength?request.result:null);
-        request.onerror=()=>resolve(null);
-      }catch{resolve(null);}
-    });
-  }
-  // Preload needs only the key: do not materialize a cached 10–90 MB mesh just
-  // to confirm it exists in IndexedDB.
-  async function hasCourseAssetCache(url){
-    const db=await openCourseCacheDb();if(!db)return false;
-    return new Promise(resolve=>{
-      try{const tx=db.transaction(COURSE_CACHE_STORE,'readonly'),request=tx.objectStore(COURSE_CACHE_STORE).getKey(courseCacheKey(url));
-        request.onsuccess=()=>resolve(request.result!==undefined);
-        request.onerror=()=>resolve(false);
-      }catch{resolve(false);}
-    });
-  }
-  async function writeCourseAssetCache(url,bytes){
-    if(!(bytes instanceof ArrayBuffer)||!bytes.byteLength||bytes.byteLength>96*1024*1024)return false;
-    const db=await openCourseCacheDb();if(!db)return false;
-    return new Promise(resolve=>{
-      try{
-        // IndexedDB structured-clones this buffer; bytes.slice(0) created an
-        // unnecessary second full-size copy before the browser cloned it again.
-        const tx=db.transaction(COURSE_CACHE_STORE,'readwrite');
-        tx.objectStore(COURSE_CACHE_STORE).put(bytes,courseCacheKey(url));
-        tx.oncomplete=()=>resolve(true);tx.onerror=()=>resolve(false);tx.onabort=()=>resolve(false);
-      }catch{resolve(false);}
-    });
-  }
-  async function removeCourseAssetCache(url){
-    const db=await openCourseCacheDb();if(!db)return;
-    try{const tx=db.transaction(COURSE_CACHE_STORE,'readwrite');tx.objectStore(COURSE_CACHE_STORE).delete(courseCacheKey(url));}catch{}
-  }
-  async function fetchCourseAssetBytesUnshared(url,label,attempts=3,skipCache=false){
-    if(!skipCache){
-      const saved=await readCourseAssetCache(url);
-      if(saved)return {bytes:saved,fromCache:true,persisted:true};
-    }
+  let courseLoadGeneration=0;
+  async function fetchCourseAsset(url,label,decode,attempts=3){
     let lastError=null;
     for(let attempt=1;attempt<=attempts;attempt++){
       const controller=new AbortController();
@@ -5388,8 +5312,7 @@
           bytes=await response.arrayBuffer();
         }
         if(!bytes.byteLength)throw new Error(`${label}が空のデータでした。`);
-        const persisted=await writeCourseAssetCache(url,bytes);
-        return {bytes,fromCache:false,persisted};
+        return decode(bytes,response);
       }catch(error){
         lastError=error;
         const retryable=error.name==='AbortError'||error instanceof TypeError||error.retryable===true;
@@ -5399,55 +5322,6 @@
     }
     if(lastError?.name==='AbortError')throw new Error(`${label}の読み込みがタイムアウトしました。通信状態を確認して再試行してください。`);
     throw new Error(lastError?.message||`${label}を読み込めませんでした。`);
-  }
-  function fetchCourseAssetBytes(url,label,attempts=3,skipCache=false){
-    const key=courseCacheKey(url),pending=courseAssetInFlight.get(key);
-    if(pending)return pending;
-    const request=fetchCourseAssetBytesUnshared(url,label,attempts,skipCache);
-    courseAssetInFlight.set(key,request);
-    const clear=()=>{if(courseAssetInFlight.get(key)===request)courseAssetInFlight.delete(key);};
-    request.then(clear,clear);
-    return request;
-  }
-  async function fetchCourseAsset(url,label,decode,attempts=3){
-    let asset=await fetchCourseAssetBytes(url,label,attempts);
-    try{return decode(asset.bytes);}
-    catch(error){
-      if(!asset.fromCache)throw error;
-      await removeCourseAssetCache(url);
-      asset=await fetchCourseAssetBytes(url,label,attempts,true);
-      return decode(asset.bytes);
-    }
-  }
-  async function ensureCourseAssetCached(url,label){
-    const key=courseCacheKey(url),pending=courseAssetInFlight.get(key);
-    if(pending){const asset=await pending;return !!(asset.fromCache||asset.persisted);}
-    if(await hasCourseAssetCache(url))return true;
-    // Recheck after IndexedDB lookup: a race load may have started one shared fetch.
-    const active=courseAssetInFlight.get(key);
-    if(active){const asset=await active;return !!(asset.fromCache||asset.persisted);}
-    const asset=await fetchCourseAssetBytes(url,label);
-    return !!(asset.fromCache||asset.persisted);
-  }
-  async function preloadCourseData(trackId,onProgress=null){
-    const id=COURSE_IDS[trackId]||trackId;
-    if(!COURSE_WIDTHS[id]||!COURSE_LENGTHS[id])throw new Error('指定された3Dコースが見つかりません。');
-    const report=message=>{try{onProgress?.(message);}catch{}};
-    const db=await openCourseCacheDb();
-    if(!db){
-      report('端末キャッシュが利用できないため、先読みを省略します。レース開始時に一度だけ取得します。');
-      return {trackId:id,meshCached:false,pathCached:false,skipped:true};
-    }
-    report('コースの端末キャッシュを確認しています…');
-    const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json';
-    const jobs=[
-      (id==='suzuka'||id==='motegi')?Promise.resolve(true):ensureCourseAssetCached(meshUrl,`${id} 3Dコースメッシュ`),
-      ensureCourseAssetCached(pathUrl,'3D走行ライン')
-    ];
-    const [meshCached,pathCached]=await Promise.all(jobs);
-    if(!pathCached)report('端末保存が使えないため、コースデータは通常読み込みで取得します。');
-    else report('コースデータの端末キャッシュを確認しました。GPU展開はレース開始時に行います。');
-    return {trackId:id,meshCached:!!meshCached,pathCached:!!pathCached};
   }
   function cancelCourseLoad(){
     courseLoadGeneration++;
@@ -7425,5 +7299,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,preloadCourseData,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,setSimulationCpuMs,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,recreateRendererCanvas,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,cancelCourseLoad,cancelVehiclePreparation,sampleAt,projectPosition,render,prepareCars,ensureRendererReady,exportCarGLB,setQuality,setAdaptiveScale,setSimulationCpuMs,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,recoverRenderer,requestContextRestore,recreateRendererCanvas,sampleAtInto,getVehicleModelStatus,getPerformanceStats,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get contextLost(){return contextLossActive||!!gl?.isContextLost?.();},get recoveryFailed(){return rendererRecoveryFailed;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

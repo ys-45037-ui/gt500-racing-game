@@ -26,20 +26,31 @@
     boxShadow:'0 4px 16px rgba(0,0,0,.28)',display:enabled?'block':'none'
   });
   panel.textContent='GT500 PERFORMANCE\n診断データを収集中…';
-  let toggleButton=document.getElementById('performance-toggle');
+  let toggleButton=null;
   const ensureToggleButton=()=>{
-    if(toggleButton?.isConnected)return toggleButton;
     const controls=document.querySelector('#race-screen .race-controls');
     if(!controls)return null;
-    toggleButton=document.createElement('button');
-    toggleButton.id='performance-toggle';
-    toggleButton.type='button';
-    toggleButton.className='btn btn-ghost';
+    toggleButton=document.getElementById('performance-toggle');
+    if(!toggleButton){
+      toggleButton=document.createElement('button');
+      toggleButton.id='performance-toggle';
+      toggleButton.type='button';
+      toggleButton.className='btn btn-ghost';
+      controls.insertBefore(toggleButton,controls.firstChild);
+    }
+    toggleButton.style.cssText='display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative;z-index:50;white-space:nowrap;pointer-events:auto;';
     toggleButton.textContent=enabled?'診断を閉じる':'診断表示';
     toggleButton.setAttribute('aria-expanded',String(enabled));
-    toggleButton.style.cssText='display:inline-flex!important;visibility:visible!important;opacity:1!important;position:relative;z-index:50;white-space:nowrap;';
-    controls.insertBefore(toggleButton,controls.firstChild);
-    toggleButton.addEventListener('click',()=>setEnabled(!enabled));
+    // The button is present in index.html on normal loads, so always bind
+    // its handler once instead of returning early for an existing element.
+    if(toggleButton.dataset.performanceBound!=='1'){
+      toggleButton.addEventListener('click',event=>{
+        event.preventDefault();
+        event.stopPropagation();
+        setEnabled(!enabled);
+      });
+      toggleButton.dataset.performanceBound='1';
+    }
     return toggleButton;
   };
   const mount=()=>{
@@ -79,7 +90,7 @@
       ?String(scene.reason).slice(0,68)
       :scene?.glError&&scene.glError!=='未計測'?'GL '+scene.glError:'';
     panel.textContent=[
-      'GT500 PERFORMANCE  ·  F3で閉じる',
+      'GT500 PERFORMANCE  ·  ボタンまたはF3で切替',
       'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
       'P95     '+fmt(frameP95)+'    GPU '+gpuLabel,
       'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),

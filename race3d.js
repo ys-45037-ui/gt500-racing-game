@@ -4822,7 +4822,9 @@
       const a=edges[i],b=edges[(i+1)%n];
       pushQuad(data,a.left,b.left,b.right,a.right,color);
     }
-    return uploadStaticCourseMesh(data,'路面メッシュ',true,768);
+    // The racing surface is compact enough to draw as one stable mesh.
+    // Keep it out of spatial culling so a bounds edge can never erase the visible road.
+    return uploadStaticCourseMesh(data,'路面メッシュ');
   }
   function buildSuzukaTerrain(course){
     // Broad backdrop terrain can use a lighter centreline sample. The actual road
@@ -6013,7 +6015,8 @@
     if(currentCourse.roadOverlay){
       gl.enable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.roadOverlay.buffer,40,gl.FLOAT,false,24);
-      drawCourseScenery(currentCourse.roadOverlay,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.roadOverlay.count);
+      renderSceneryDrawn++;
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     if(currentCourse.outerBarrier){

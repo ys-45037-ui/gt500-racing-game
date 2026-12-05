@@ -1420,12 +1420,13 @@ function loop(now){
     game.last=now;
     const frameDt=Math.min(.05,rawFrameDt);
     if(game.raceActive)game.elapsed=now-game.started;
+    let steps=0;
+    const simulationStarted=performance.now();
     if(!game.finished&&game.raceActive){
       // Fixed 120 Hz simulation keeps steering, braking and AI consistent across displays.
       // A six-step budget avoids a catch-up spiral on slower Chromebook GPUs.
       game.physicsAccumulator=(game.physicsAccumulator||0)+frameDt;
       const fixedDt=1/120;
-      let steps=0;
       while(game.physicsAccumulator>=fixedDt&&steps<6&&!game.finished){
         if(!game.player.finish)updatePlayer(fixedDt);
         else if(game.is3d)updateFinishPresentation(game.player,fixedDt);
@@ -1440,10 +1441,14 @@ function loop(now){
       // the next several frames while trying to simulate old time.
       if(steps===6&&game.physicsAccumulator>=fixedDt)game.physicsAccumulator=game.physicsAccumulator%fixedDt;
     }
+    const simulationCPU=performance.now()-simulationStarted;
+    const otherStarted=performance.now();
     if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
     window.GT500Sound?.update?.(game,peerStates);
     checkRaceFinishPhase(now);
+    const renderStarted=performance.now();
     drawRace();
+    const renderCPU=performance.now()-renderStarted;
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{
@@ -1455,6 +1460,9 @@ function loop(now){
         finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
       }});
     }
+    window.GT500Performance?.recordFrame?.(
+      rawFrameDt*1000,simulationCPU,renderCPU,performance.now()-otherStarted,steps
+    );
     if(game.finished)return;
     requestAnimationFrame(loop);
   }catch(error){

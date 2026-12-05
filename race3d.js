@@ -717,6 +717,32 @@
       return null;
     }
   }
+  function installWebGLResourceTracking(context){
+    const methods=[
+      ['createBuffer','bufferCreate',true],
+      ['createTexture','textureCreate',true],
+      ['bufferData','bufferStore',false],
+      ['texImage2D','textureUpload',false]
+    ];
+    let installed=0;
+    for(const [method,kind,needsResult] of methods){
+      const original=context[method];
+      if(typeof original!=='function')continue;
+      try{
+        const wrapped=function(){
+          const result=original.apply(this,arguments);
+          if(!needsResult||result)window.GT500Performance?.recordResourceEvent?.(kind);
+          return result;
+        };
+        Object.defineProperty(context,method,{value:wrapped,configurable:true,writable:true});
+        if(context[method]===wrapped)installed++;
+      }catch(error){
+        // Resource telemetry is optional; a browser that forbids method wrapping
+        // still runs the original renderer unchanged.
+      }
+    }
+    window.GT500Performance?.setResourceTracking?.(installed===methods.length);
+  }
   function init() {
     rendererReady=false;
     // A previous init may have failed after the WebGL context was created but
@@ -727,6 +753,7 @@
     if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    installWebGLResourceTracking(gl);
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     program = gl.createProgram();
     gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
@@ -798,6 +825,10 @@
     };
     vehicleInstancing=gl.getExtension('ANGLE_instanced_arrays');
     vehicleInstanceBuffer=vehicleInstancing?gl.createBuffer():null;
+    if(vehicleInstanceBuffer){
+      gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA.byteLength,gl.DYNAMIC_DRAW);
+    }
     gl.uniform1f(loc.vehicleInstanced,0);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
     const environmentTextures=buildRacingEnvironmentTextures();
@@ -3262,7 +3293,7 @@
     }
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER,vehicleInstanceBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER,VEHICLE_WHEEL_INSTANCE_DATA,gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,VEHICLE_WHEEL_INSTANCE_DATA);
     gl.uniform1f(loc.vehicleInstanced,1);
     gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
     for(let axle=0;axle<2;axle++){
@@ -4931,12 +4962,27 @@
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
     }
   }
-  function sampleAt(progress) {
+  function reusableRoadSample(owner,key){
+    let sample=owner?.[key];
+    if(!sample){
+      sample={pos:[0,0,0],tangent:[0,0]};
+      if(owner)owner[key]=sample;
+    }
+    return sample;
+  }
+  const offsetRoadSample={pos:[0,0,0],tangent:[0,0]};
+  const drawRoadSample={pos:[0,0,0],tangent:[0,0]};
+  function sampleAt(progress,out=null) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
-    const pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    const sample=out&&typeof out==='object'?out:{pos:[0,0,0],tangent:[0,0]};
+    const pos=sample.pos||(sample.pos=[0,0,0]);
+    const tangent=sample.tangent||(sample.tangent=[0,0]);
+    pos[0]=a[0]+(b[0]-a[0])*t;pos[1]=a[1]+(b[1]-a[1])*t;pos[2]=a[2]+(b[2]-a[2])*t;
     const dx=b[0]-a[0],dz=b[2]-a[2],d=Math.hypot(dx,dz)||1;
+    tangent[0]=dx/d;tangent[1]=dz/d;
     const bankA=Number(currentCourse.roadCross?.[i])||0,bankB=Number(currentCourse.roadCross?.[(i+1)%n])||0;
-    return {pos,tangent:[dx/d,dz/d],yaw:Math.atan2(dx,dz),bank:bankA+(bankB-bankA)*t};
+    sample.yaw=Math.atan2(dx,dz);sample.bank=bankA+(bankB-bankA)*t;
+    return sample;
   }
   function sampleYawAt(progress){
     const pts=currentCourse.path,n=pts.length;
@@ -4944,7 +4990,7 @@
     return Math.atan2(b[0]-a[0],b[2]-a[2]);
   }
   function offsetPosition(progress,lane=0) {
-    const s=sampleAt(progress), right=[s.tangent[1],-s.tangent[0]];
+    const s=sampleAt(progress,offsetRoadSample), right=[s.tangent[1],-s.tangent[0]];
     return [s.pos[0]+right[0]*lane,s.pos[1]+(Number(s.bank)||0)*lane,s.pos[2]+right[1]*lane];
   }
   function buildCourseSpatialIndex(path,cellSize=32){
@@ -5683,7 +5729,7 @@
     const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
     const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
     const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
-    const here=sampleAt(playerProgress);
+    const here=sampleAt(playerProgress,reusableRoadSample(livePlayer,'renderRoadSample'));
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
       ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
@@ -5972,7 +6018,7 @@
       const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
       const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
-      const hereAI=sampleAt(aiProgress);
+      const hereAI=sampleAt(aiProgress,reusableRoadSample(a,'renderRoadSample'));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
       // A passing car's body heading follows its actual lateral velocity. Keep this
@@ -6011,7 +6057,7 @@
         ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
         ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
-      const peerSample=sampleAt(peerProgress);
+      const peerSample=sampleAt(peerProgress,reusableRoadSample(peer,'renderRoadSample'));
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
       const peerX=peerHasPosition
         ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)

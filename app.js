@@ -1080,39 +1080,47 @@ function updateAI(dt){
       a.aiCurveTimer=(a.aiCurveTimer||0)+dt;
       if(!Number.isFinite(a.aiBrakeSpeed)||a.aiCurveTimer>=.05){
         a.aiCurveTimer=0;
-        const lookAheadStep=18,lookAheadCount=10;
-        let roadSamples=a.aiRoadSamples;
-        if(!roadSamples){
-          roadSamples=new Array(lookAheadCount+1);
+        const curveData=window.GT500Race3D.sampleAICurve?.(
+          a.progress,a.aiCurveSample||(a.aiCurveSample={})
+        );
+        if(curveData){
+          a.aiCurvature=curveData.curvature;
+          a.aiCornerSpeed=curveData.cornerSpeed;
+          a.aiBrakeSpeed=curveData.brakeSpeed;
+        }else{
+          // Safe fallback for an incomplete/older course profile.
+          const lookAheadStep=18,lookAheadCount=10;
+          let roadSamples=a.aiRoadSamples;
+          if(!roadSamples){
+            roadSamples=new Array(lookAheadCount+1);
+            for(let step=0;step<=lookAheadCount;step++)
+              roadSamples[step]={pos:[0,0,0],tangent:[0,0]};
+            a.aiRoadSamples=roadSamples;
+          }
           for(let step=0;step<=lookAheadCount;step++)
-            roadSamples[step]={pos:[0,0,0],tangent:[0,0]};
-          a.aiRoadSamples=roadSamples;
+            window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length,roadSamples[step]);
+          let localCurvature=.00018,brakeSafeSpeed=91;
+          for(let step=0;step<lookAheadCount;step++){
+            const before=roadSamples[step],after=roadSamples[step+1];
+            const headingDelta=Math.atan2(
+              Math.sin(after.yaw-before.yaw),Math.cos(after.yaw-before.yaw)
+            );
+            const segmentDistance=Math.max(8,Math.hypot(
+              after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
+            ));
+            const curvature=Math.abs(headingDelta)/segmentDistance;
+            if(step<2)localCurvature=Math.max(localCurvature,curvature);
+            const cornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,curvature))*.96;
+            // Use the same 19.5 m/s² braking strength as the player's brake model.
+            // The 6 m margin accounts for the sampled segment and vehicle length.
+            const brakingDistance=Math.max(0,step*lookAheadStep-6);
+            const approachSpeed=Math.sqrt(cornerSpeed*cornerSpeed+2*19.5*brakingDistance);
+            brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
+          }
+          a.aiCurvature=localCurvature;
+          a.aiCornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
+          a.aiBrakeSpeed=brakeSafeSpeed;
         }
-        for(let step=0;step<=lookAheadCount;step++)
-          window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length,roadSamples[step]);
-        const heading=sample=>Math.atan2(sample.tangent[0],sample.tangent[1]);
-        let localCurvature=.00018,brakeSafeSpeed=91;
-        for(let step=0;step<lookAheadCount;step++){
-          const before=roadSamples[step],after=roadSamples[step+1];
-          const headingDelta=Math.atan2(
-            Math.sin(heading(after)-heading(before)),
-            Math.cos(heading(after)-heading(before))
-          );
-          const segmentDistance=Math.max(8,Math.hypot(
-            after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
-          ));
-          const curvature=Math.abs(headingDelta)/segmentDistance;
-          if(step<2)localCurvature=Math.max(localCurvature,curvature);
-          const cornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,curvature))*.96;
-          // Use the same 19.5 m/s² braking strength as the player's brake model.
-          // The 6 m margin accounts for the sampled segment and vehicle length.
-          const brakingDistance=Math.max(0,step*lookAheadStep-6);
-          const approachSpeed=Math.sqrt(cornerSpeed*cornerSpeed+2*19.5*brakingDistance);
-          brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
-        }
-        a.aiCurvature=localCurvature;
-        a.aiCornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
-        a.aiBrakeSpeed=brakeSafeSpeed;
       }
       const aiCarSpeed=Math.max(.96,Math.min(1.04,Number(a.car?.speed)||1));
       const aiCarGrip=Math.max(.94,Math.min(1.06,Number(a.car?.grip)||1));

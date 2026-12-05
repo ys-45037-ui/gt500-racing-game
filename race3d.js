@@ -6004,12 +6004,13 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.outerBarrier.count);
     }
+    raceRenderPerf.barrierMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.startGrid){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.startGrid.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
-    raceRenderPerf.barrierMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
+    raceRenderPerf.startGridMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.trackDetails){
       if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.trackDetails.buffer,40,gl.FLOAT,false,24);

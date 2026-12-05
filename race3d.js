@@ -124,8 +124,26 @@
     void main(){vec4 color=texture2D(uTexture,vUv);if(color.a<0.08)discard;gl_FragColor=color;}
   `;
   let particleProgram, particleLoc, particleBuffer;
-  const smokeParticles=[];
+  const smokeParticles=[],smokeParticlePool=[];
+  const SMOKE_DUST_COLOR=[.62,.54,.40],SMOKE_TIRE_COLOR=[.76,.79,.80],SPARK_BRIGHT_COLOR=[1,.92,.66];
   let smokeSpawnAccumulator=0,smokeUploadAt=0,smokeVertexCount=0,smokeGpuAllocated=false;
+  function acquireSmokeParticle(){
+    return smokeParticlePool.pop()||{
+      x:0,y:0,z:0,vx:0,vy:0,vz:0,life:0,maxLife:1,size:.2,
+      color:[0,0,0],alpha:.25
+    };
+  }
+  function recycleSmokeParticle(particle){
+    if(particle&&smokeParticlePool.length<SMOKE_PARTICLE_LIMIT.ultra)
+      smokeParticlePool.push(particle);
+  }
+  function limitSmokeParticleCount(limit){
+    while(smokeParticles.length>limit){
+      const removed=smokeParticles[0],last=smokeParticles.pop();
+      if(smokeParticles.length)smokeParticles[0]=last;
+      recycleSmokeParticle(removed);
+    }
+  }
   const smokeUploadData=new Float32Array(150*6*9);
   const SMOKE_CORNERS=[[-1,-1,0,0],[1,-1,1,0],[1,1,1,1],[-1,-1,0,0],[1,1,1,1],[-1,1,0,1]];
   const skidMarkSegments=[];
@@ -5599,18 +5617,20 @@
       const localX=side*.78,localZ=-1.42;
       const x=player.x+localX*cs+localZ*sn;
       const z=player.z-localX*sn+localZ*cs;
-      const drift=(Math.random()-.5)*.7;
-      smokeParticles.push({
-        x,y:baseY+.24,z,
-        vx:side*cs*.48-sn*.32+drift,
-        vy:dust ? .30 : .48+Math.random()*.24,
-        vz:-side*sn*.48-cs*.32+(Math.random()-.5)*.7,
-        life:0,maxLife:dust ? 1.05 : .82,size:dust ? .30 : .23+Math.random()*.12,
-        color:dust ? [.62,.54,.40] : [.76,.79,.80],alpha:dust ? .30 : .25
-      });
+      const drift=(Math.random()-.5)*.7,particle=acquireSmokeParticle();
+      particle.x=x;particle.y=baseY+.24;particle.z=z;
+      particle.vx=side*cs*.48-sn*.32+drift;
+      particle.vy=dust?.30:.48+Math.random()*.24;
+      particle.vz=-side*sn*.48-cs*.32+(Math.random()-.5)*.7;
+      particle.life=0;particle.maxLife=dust?1.05:.82;
+      particle.size=dust?.30:.23+Math.random()*.12;
+      particle.color[0]=dust?SMOKE_DUST_COLOR[0]:SMOKE_TIRE_COLOR[0];
+      particle.color[1]=dust?SMOKE_DUST_COLOR[1]:SMOKE_TIRE_COLOR[1];
+      particle.color[2]=dust?SMOKE_DUST_COLOR[2]:SMOKE_TIRE_COLOR[2];
+      particle.alpha=dust?.30:.25;
+      smokeParticles.push(particle);
     }
-    const particleLimit=SMOKE_PARTICLE_LIMIT[graphicsQuality]||128;
-    if(smokeParticles.length>particleLimit)smokeParticles.splice(0,smokeParticles.length-particleLimit);
+    limitSmokeParticleCount(SMOKE_PARTICLE_LIMIT[graphicsQuality]||128);
   }
   function emitCollisionSparks(player,baseY,yaw){
     if(!player?.collisionFxPending)return;
@@ -5623,22 +5643,22 @@
     const count=8+Math.round(strength*10);
     for(let i=0;i<count;i++){
       const spread=(Math.random()-.5)*2.1,push=.72+Math.random()*1.75*strength;
-      const bright=i%4===0;
-      smokeParticles.push({
-        x:originX+(Math.random()-.5)*.12,
-        y:originY+Math.random()*.18,
-        z:originZ+(Math.random()-.5)*.12,
-        vx:-nx*push+tx*spread,
-        vy:.32+Math.random()*(.75+1.25*strength),
-        vz:-nz*push+tz*spread,
-        life:0,maxLife:.16+Math.random()*.17,
-        size:.035+Math.random()*.055,
-        color:bright?[1,.92,.66]:[1,.48+Math.random()*.24,.075],
-        alpha:.92
-      });
+      const bright=i%4===0,particle=acquireSmokeParticle();
+      particle.x=originX+(Math.random()-.5)*.12;
+      particle.y=originY+Math.random()*.18;
+      particle.z=originZ+(Math.random()-.5)*.12;
+      particle.vx=-nx*push+tx*spread;
+      particle.vy=.32+Math.random()*(.75+1.25*strength);
+      particle.vz=-nz*push+tz*spread;
+      particle.life=0;particle.maxLife=.16+Math.random()*.17;
+      particle.size=.035+Math.random()*.055;
+      particle.color[0]=1;
+      particle.color[1]=bright?SPARK_BRIGHT_COLOR[1]:.48+Math.random()*.24;
+      particle.color[2]=bright?SPARK_BRIGHT_COLOR[2]:.075;
+      particle.alpha=.92;
+      smokeParticles.push(particle);
     }
-    const particleLimit=SMOKE_PARTICLE_LIMIT[graphicsQuality]||128;
-    if(smokeParticles.length>particleLimit)smokeParticles.splice(0,smokeParticles.length-particleLimit);
+    limitSmokeParticleCount(SMOKE_PARTICLE_LIMIT[graphicsQuality]||128);
     player.collisionFxPending=false;
   }
   function updateAndDrawSmoke(player,baseY,yaw,dt,view,projection){
@@ -5663,9 +5683,10 @@
       const particle=smokeParticles[i];
       particle.life+=dt;
       if(particle.life>=particle.maxLife){
-        // Swap-remove avoids shifting the remaining particle list on every expiry.
+        // Swap-remove and recycle to avoid per-effect object churn and array shifts.
         const last=smokeParticles.pop();
         if(i<smokeParticles.length)smokeParticles[i]=last;
+        recycleSmokeParticle(particle);
         continue;
       }
       particle.x+=particle.vx*dt;particle.y+=particle.vy*dt;particle.z+=particle.vz*dt;
@@ -5687,11 +5708,12 @@
       let offset=0;
       for(const particle of smokeParticles){
         const fade=1-particle.life/particle.maxLife,size=particle.size*(1+particle.life*.9),alpha=particle.alpha*fade*fade;
-        for(const [sx,sy,u,v] of SMOKE_CORNERS){
+        for(let cornerIndex=0;cornerIndex<SMOKE_CORNERS.length;cornerIndex++){
+          const corner=SMOKE_CORNERS[cornerIndex],sx=corner[0],sy=corner[1];
           smokeUploadData[offset++]=particle.x+(rx*sx+ux*sy)*size;
           smokeUploadData[offset++]=particle.y+(ry*sx+uy*sy)*size;
           smokeUploadData[offset++]=particle.z+(rz*sx+uz*sy)*size;
-          smokeUploadData[offset++]=u;smokeUploadData[offset++]=v;
+          smokeUploadData[offset++]=corner[2];smokeUploadData[offset++]=corner[3];
           smokeUploadData[offset++]=particle.color[0];smokeUploadData[offset++]=particle.color[1];
           smokeUploadData[offset++]=particle.color[2];smokeUploadData[offset++]=alpha;
         }

@@ -18,7 +18,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  const raceRenderPerf={setupMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
+  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -892,17 +892,47 @@
     environmentTextureSharp=null;environmentTextureSoft=null;
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
-  function perspective(fovy, aspect, near, far) {
-    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  const CAMERA_WORLD_UP=[0,1,0];
+  const RACE_EYE_SCRATCH=[0,0,0],RACE_TARGET_SCRATCH=[0,0,0];
+  const RACE_PROJECTION_SCRATCH=new Float32Array(16),RACE_VIEW_SCRATCH=new Float32Array(16);
+  function mixScalar(a,b,t){return a+(b-a)*t;}
+  function mixHeading(a,b,t){return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;}
+  function mixTrackProgress(a,b,t){
+    let delta=b-a;
+    if(delta<-.5)delta+=1;else if(delta>.5)delta-=1;
+    return (a+delta*t+1)%1;
   }
-  function lookAt(eye, target, up = [0,1,0]) {
-    const sub = (a,b) => a.map((v,i)=>v-b[i]);
-    const norm = a => { const n=Math.hypot(...a)||1; return a.map(v=>v/n); };
-    const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-    const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
-    const z=norm(sub(eye,target)), x=norm(cross(up,z)), y=cross(z,x);
-    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+  function clampFinite(value,min,max){return Math.max(min,Math.min(max,Number.isFinite(value)?value:min));}
+  function springCameraVector(position,velocity,destination,dt,omega,decay){
+    for(let i=0;i<3;i++){
+      const error=position[i]-destination[i];
+      const impulse=velocity[i]+omega*error;
+      position[i]=destination[i]+(error+impulse*dt)*decay;
+      velocity[i]=(velocity[i]-omega*impulse*dt)*decay;
+    }
+  }
+  function perspective(fovy,aspect,near,far,out=null){
+    const m=out||new Float32Array(16),f=1/Math.tan(fovy/2),nf=1/(near-far);
+    m.fill(0);
+    m[0]=f/aspect;m[5]=f;m[10]=(far+near)*nf;m[11]=-1;m[14]=2*far*near*nf;
+    return m;
+  }
+  // Scalar look-at construction avoids the many temporary arrays/functions created
+  // by Array.map/reduce/cross products on every race frame.
+  function lookAt(eye,target,up=CAMERA_WORLD_UP,out=null){
+    const m=out||new Float32Array(16),ex=eye[0],ey=eye[1],ez=eye[2];
+    let zx=ex-target[0],zy=ey-target[1],zz=ez-target[2];
+    let length=Math.hypot(zx,zy,zz)||1;zx/=length;zy/=length;zz/=length;
+    let xx=up[1]*zz-up[2]*zy,xy=up[2]*zx-up[0]*zz,xz=up[0]*zy-up[1]*zx;
+    length=Math.hypot(xx,xy,xz)||1;xx/=length;xy/=length;xz/=length;
+    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+    m[0]=xx;m[1]=yx;m[2]=zx;m[3]=0;
+    m[4]=xy;m[5]=yy;m[6]=zy;m[7]=0;
+    m[8]=xz;m[9]=yz;m[10]=zz;m[11]=0;
+    m[12]=-(xx*ex+xy*ey+xz*ez);
+    m[13]=-(yx*ex+yy*ey+yz*ez);
+    m[14]=-(zx*ex+zy*ey+zz*ez);m[15]=1;
+    return m;
   }
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);
@@ -5701,7 +5731,8 @@
     }
     raceRenderHealth.frame++;
     const renderSetupStarted=performance.now();
-    raceRenderPerf.setupMs=0;raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
+    raceRenderPerf.setupMs=0;raceRenderPerf.healthMs=0;raceRenderPerf.cameraMs=0;raceRenderPerf.glPrepMs=0;
+    raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
     raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;
     raceRenderHealth.course=currentCourse.id||'-';
     raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
@@ -5713,18 +5744,12 @@
     raceRenderHealth.glError='未計測';
     raceRenderHealth.recoveryAttempted=!!currentCourse._roadRecoveryAttempted;
     updateRaceRenderHealth('camera');
+    raceRenderPerf.healthMs=performance.now()-renderSetupStarted;
+    const cameraSetupStarted=performance.now();
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
     const renderAlpha=Math.max(0,Math.min(1,(Number(game.physicsAccumulator)||0)*120));
-    const mix=(a,b,t)=>a+(b-a)*t;
-    const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-    const mixProgress=(a,b,t)=>{
-      let delta=b-a;
-      if(delta<-.5)delta+=1;
-      else if(delta>.5)delta-=1;
-      return (a+delta*t+1)%1;
-    };
     const playerPrevX=Number.isFinite(livePlayer.renderPrevX)?livePlayer.renderPrevX:livePlayer.x;
     const playerPrevZ=Number.isFinite(livePlayer.renderPrevZ)?livePlayer.renderPrevZ:livePlayer.z;
     const playerPrevYaw=Number.isFinite(livePlayer.renderPrevYaw)?livePlayer.renderPrevYaw:livePlayer.headingWorld;
@@ -5732,22 +5757,23 @@
     const playerPrevRoadY=livePlayer.renderPrevRoadYValid&&Number.isFinite(livePlayer.renderPrevRoadY)
       ?livePlayer.renderPrevRoadY:livePlayer.roadY;
     const p=livePlayer;
-    const playerX=mix(playerPrevX,livePlayer.x,renderAlpha);
-    const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
-    const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
-    const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
+    const playerX=mixScalar(playerPrevX,livePlayer.x,renderAlpha);
+    const playerZ=mixScalar(playerPrevZ,livePlayer.z,renderAlpha);
+    const playerProgress=mixTrackProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
+    const playerHeading=mixHeading(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
     const here=sampleAt(playerProgress,reusableRoadSample(livePlayer,'renderRoadSample'));
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
-      ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
+      ?mixScalar(playerPrevRoadY,livePlayer.roadY,renderAlpha)
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
     const aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
-    let eye,target,fogNear,fogFar;
+    const eye=RACE_EYE_SCRATCH,target=RACE_TARGET_SCRATCH;
+    let fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
     let fov=68;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
-      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
+      eye[0]=0;eye[1]=viewHeight;eye[2]=viewHeight*.62;target[0]=0;target[1]=5;target[2]=0;fogNear=950;fogFar=5200;fov=48;
     } else {
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(playerX)?playerX:here.pos[0],pz=Number.isFinite(playerZ)?playerZ:here.pos[2];
@@ -5756,13 +5782,13 @@
         const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
         const driverEyeLongitudinal=-.14;
         const driverEyeHeight=1.58;
-        eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
-        target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
+        eye[0]=px+fx*driverEyeLongitudinal;eye[1]=playerY+roadLift+driverEyeHeight;eye[2]=pz+fz*driverEyeLongitudinal;
+        target[0]=px+fx*92;target[1]=playerY+roadLift+1.34;target[2]=pz+fz*92;
         fogNear=28;fogFar=1150;fov=68;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
-        eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
-        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
+        eye[0]=px-fx*back;eye[1]=playerY+3.05+speedRatio*.62;eye[2]=pz-fz*back;
+        target[0]=px+fx*ahead;target[1]=playerY+1.05;target[2]=pz+fz*ahead;fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
       }
     }
     // A small suspension/head response communicates braking, acceleration and surface texture.
@@ -5772,8 +5798,8 @@
     cameraFrameTime=cameraNow;
     if(cameraMode==='driver'){
       // Subtle helmet/suspension response preserves a stable horizon without a dead, locked camera.
-      const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
-      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
+      
+      const accel=clampFinite(Number(p.longitudinalAccel)||0,-18,12);
       const brakeDive=limit(-accel/18,0,1);
       const powerSquat=limit(accel/12,0,1);
       const vibration=(.0012+speedRatio*.0032+limit(Number(p.offTrack)||0,0,1)*.008)
@@ -5815,7 +5841,7 @@
     }
     // Exponential smoothing is frame-rate independent, so camera response feels consistent
     // on both 60 Hz integrated GPUs and high-refresh displays.
-    const cameraUp=[0,1,0];
+    const cameraUp=CAMERA_WORLD_UP;
     if(!cameraSmooth || lastCameraMode!==cameraMode){
       cameraSmooth={
         eye:eye.slice(),target:target.slice(),
@@ -5828,21 +5854,16 @@
       const followTime=cameraMode==='driver'?.075:.14;
       const omega=2/followTime;
       const decay=Math.exp(-omega*cameraDelta);
-      const springVector=(position,velocity,destination)=>{
-        for(let i=0;i<3;i++){
-          const error=position[i]-destination[i];
-          const impulse=velocity[i]+omega*error;
-          position[i]=destination[i]+(error+impulse*cameraDelta)*decay;
-          velocity[i]=(velocity[i]-omega*impulse*cameraDelta)*decay;
-        }
-      };
       if(!Array.isArray(cameraSmooth.eyeVelocity))cameraSmooth.eyeVelocity=[0,0,0];
       if(!Array.isArray(cameraSmooth.targetVelocity))cameraSmooth.targetVelocity=[0,0,0];
-      springVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye);
-      springVector(cameraSmooth.target,cameraSmooth.targetVelocity,target);
+      springCameraVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye,cameraDelta,omega,decay);
+      springCameraVector(cameraSmooth.target,cameraSmooth.targetVelocity,target,cameraDelta,omega,decay);
     }
-    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
+    const projection=perspective(fov*Math.PI/180,aspect,.2,12000,RACE_PROJECTION_SCRATCH);
+    const view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp,RACE_VIEW_SCRATCH);
     activeProjection=projection;activeView=view;
+    raceRenderPerf.cameraMs=performance.now()-cameraSetupStarted;
+    const glPrepStarted=performance.now();
     // Always clear depth with writes enabled. A stale depth mask from a previous
     // translucent pass must not preserve old depth and hide the circuit on race start.
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clearDepth(1);
@@ -5878,6 +5899,7 @@
       const side=Math.abs(dx*camRightX+dz*camRightZ);
       return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
     };
+    raceRenderPerf.glPrepMs=performance.now()-glPrepStarted;
     raceRenderPerf.setupMs=performance.now()-renderSetupStarted;
     const courseDrawStarted=performance.now();
     if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){

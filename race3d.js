@@ -14,6 +14,8 @@
   const SMOKE_PARTICLE_LIMIT = { low: 52, medium: 82, high: 128, ultra: 150 };
   const SKID_MARK_LIMIT = { low: 320, medium: 500, high: 720, ultra: 900 };
   const vehicleDrawPosition=[0,0,0],cockpitDrawPosition=[0,0,0];
+  const cameraEyeScratch=[0,0,0],cameraTargetScratch=[0,0,0],CAMERA_UP=[0,1,0];
+  const projectionMatrixScratch=new Float32Array(16),viewMatrixScratch=new Float32Array(16);
   const onlineNameTags=[],projectedOnlineNameTags=[];
   const mixNumber=(a,b,t)=>a+(b-a)*t;
   const mixAngle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
@@ -23,6 +25,21 @@
     else if(delta>.5)delta-=1;
     return (a+delta*t+1)%1;
   };
+  function clampFinite(value,min,max){return Math.max(min,Math.min(max,Number.isFinite(value)?value:min));}
+  function springCameraVector(position,velocity,destination,delta,omega,decay){
+    for(let i=0;i<3;i++){
+      const error=position[i]-destination[i],impulse=velocity[i]+omega*error;
+      position[i]=destination[i]+(error+impulse*delta)*decay;
+      velocity[i]=(velocity[i]-omega*impulse*delta)*decay;
+    }
+  }
+  function vehicleInCamera(x,z,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
+    if(cameraMode==='overview')return true;
+    const dx=x-eye[0],dz=z-eye[2],depth=dx*forwardX+dz*forwardZ;
+    if(depth< -10||depth>far+35)return false;
+    const side=Math.abs(dx*rightX+dz*rightZ);
+    return side<=Math.max(9,Math.max(0,depth)*halfWidth+5);
+  }
   let graphicsQuality = 'high';
   let adaptiveRenderScale = 1;
   let resizeCanvas = null;
@@ -908,16 +925,26 @@
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
   function perspective(fovy, aspect, near, far) {
-    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
-    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+    const f=1/Math.tan(fovy/2),nf=1/(near-far),m=projectionMatrixScratch;
+    m[0]=f/aspect;m[1]=0;m[2]=0;m[3]=0;
+    m[4]=0;m[5]=f;m[6]=0;m[7]=0;
+    m[8]=0;m[9]=0;m[10]=(far+near)*nf;m[11]=-1;
+    m[12]=0;m[13]=0;m[14]=2*far*near*nf;m[15]=0;
+    return m;
   }
-  function lookAt(eye, target, up = [0,1,0]) {
-    const sub = (a,b) => a.map((v,i)=>v-b[i]);
-    const norm = a => { const n=Math.hypot(...a)||1; return a.map(v=>v/n); };
-    const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-    const dot = (a,b) => a.reduce((s,v,i)=>s+v*b[i],0);
-    const z=norm(sub(eye,target)), x=norm(cross(up,z)), y=cross(z,x);
-    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+  function lookAt(eye,target,up=CAMERA_UP){
+    let zx=eye[0]-target[0],zy=eye[1]-target[1],zz=eye[2]-target[2];
+    let length=Math.hypot(zx,zy,zz)||1;zx/=length;zy/=length;zz/=length;
+    let xx=up[1]*zz-up[2]*zy,xy=up[2]*zx-up[0]*zz,xz=up[0]*zy-up[1]*zx;
+    length=Math.hypot(xx,xy,xz)||1;xx/=length;xy/=length;xz/=length;
+    const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx,m=viewMatrixScratch;
+    m[0]=xx;m[1]=yx;m[2]=zx;m[3]=0;
+    m[4]=xy;m[5]=yy;m[6]=zy;m[7]=0;
+    m[8]=xz;m[9]=yz;m[10]=zz;m[11]=0;
+    m[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+    m[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+    m[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);m[15]=1;
+    return m;
   }
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);
@@ -5412,7 +5439,8 @@
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
     drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
   }
-  function updateAndDrawSkidMarks(player,baseY,yaw,dt){
+  function updateAndDrawSkidMarks(player,baseY,yaw,dt,xOverride=player.x,zOverride=player.z){
+    const markX=Number.isFinite(xOverride)?xOverride:player.x,markZ=Number.isFinite(zOverride)?zOverride:player.z;
     const speed=Math.max(0,Number(player.speed)||0);
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const forward=(Number(player.vx)||0)*sn+(Number(player.vz)||0)*cs;
@@ -5420,13 +5448,13 @@
     const slip=Math.abs(Math.atan2(lateral,Math.max(1,forward)));
     const hardBrake=Number(player.controls?.brake)>.88&&speed>48;
     const active=speed>13&&(slip>.18||!!player.controls?.handbrake||hardBrake);
-    if(active&&Number.isFinite(player.x)&&Number.isFinite(player.z)){
+    if(active&&Number.isFinite(markX)&&Number.isFinite(markZ)){
       for(let index=0;index<2;index++){
         const side=index===0?-1:1,localX=side*.78,localZ=-1.42;
         const current={
-          x:player.x+localX*cs+localZ*sn,
+          x:markX+localX*cs+localZ*sn,
           y:baseY-.018,
-          z:player.z-localX*sn+localZ*cs
+          z:markZ-localX*sn+localZ*cs
         };
         const previous=skidMarkLast[index];
         if(previous){
@@ -5734,12 +5762,13 @@
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
     const aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
-    let eye,target,fogNear,fogFar;
+    const eye=cameraEyeScratch,target=cameraTargetScratch;
+    let fogNear,fogFar;
     const speedRatio=Math.min(1,Math.max(0,(p.speed||0)/93));
     let fov=68;
     if(cameraMode==='overview'){
       const viewHeight=currentCourse.id==='suzuka'?1650:1450;
-      eye=[0,viewHeight,viewHeight*.62];target=[0,5,0];fogNear=950;fogFar=5200;fov=48;
+      eye[0]=0;eye[1]=viewHeight;eye[2]=viewHeight*.62;target[0]=0;target[1]=5;target[2]=0;fogNear=950;fogFar=5200;fov=48;
     } else {
       const fx=Math.sin(playerYaw),fz=Math.cos(playerYaw);
       const px=Number.isFinite(playerX)?playerX:here.pos[0],pz=Number.isFinite(playerZ)?playerZ:here.pos[2];
@@ -5748,13 +5777,13 @@
         const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
         const driverEyeLongitudinal=-.14;
         const driverEyeHeight=1.58;
-        eye=[px+fx*driverEyeLongitudinal,playerY+roadLift+driverEyeHeight,pz+fz*driverEyeLongitudinal];
-        target=[px+fx*92,playerY+roadLift+1.34,pz+fz*92];
+        eye[0]=px+fx*driverEyeLongitudinal;eye[1]=playerY+roadLift+driverEyeHeight;eye[2]=pz+fz*driverEyeLongitudinal;
+        target[0]=px+fx*92;target[1]=playerY+roadLift+1.34;target[2]=pz+fz*92;
         fogNear=28;fogFar=1150;fov=68;
       } else {
         const back=7.6+speedRatio*3.0,ahead=7.4+speedRatio*3.7;
-        eye=[px-fx*back,playerY+3.05+speedRatio*.62,pz-fz*back];
-        target=[px+fx*ahead,playerY+1.05,pz+fz*ahead];fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
+        eye[0]=px-fx*back;eye[1]=playerY+3.05+speedRatio*.62;eye[2]=pz-fz*back;
+        target[0]=px+fx*ahead;target[1]=playerY+1.05;target[2]=pz+fz*ahead;fogNear=85;fogFar=620;fov=61+speedRatio*4.8;
       }
     }
     // A small suspension/head response communicates braking, acceleration and surface texture.
@@ -5764,14 +5793,14 @@
     cameraFrameTime=cameraNow;
     if(cameraMode==='driver'){
       // Subtle helmet/suspension response preserves a stable horizon without a dead, locked camera.
-      const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
-      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
-      const brakeDive=limit(-accel/18,0,1);
-      const powerSquat=limit(accel/12,0,1);
-      const vibration=(.0012+speedRatio*.0032+limit(Number(p.offTrack)||0,0,1)*.008)
+      
+      const accel=clampFinite(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=clampFinite(-accel/18,0,1);
+      const powerSquat=clampFinite(accel/12,0,1);
+      const vibration=(.0012+speedRatio*.0032+clampFinite(Number(p.offTrack)||0,0,1)*.008)
         *(Math.sin(cameraNow*.041)+Math.sin(cameraNow*.073)*.22);
       const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
-      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/48),-.55,.55);
+      const lateralLoad=clampFinite((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/48),-.55,.55);
       const lateralShift=-lateralLoad*.035;
       eye[0]+=rightX*lateralShift;
       eye[2]+=rightZ*lateralShift;
@@ -5779,13 +5808,13 @@
       target[1]+=vibration*.45-brakeDive*.022+powerSquat*.008;
     }else if(cameraMode!=='overview'){
       const limit=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(value)?value:min));
-      const accel=limit(Number(p.longitudinalAccel)||0,-18,12);
-      const brakeDive=limit(-accel/18,0,1);
-      const powerSquat=limit(accel/12,0,1);
-      const vibration=(.0025+speedRatio*.0065+limit(Number(p.offTrack)||0,0,1)*.018)
+      const accel=clampFinite(Number(p.longitudinalAccel)||0,-18,12);
+      const brakeDive=clampFinite(-accel/18,0,1);
+      const powerSquat=clampFinite(accel/12,0,1);
+      const vibration=(.0025+speedRatio*.0065+clampFinite(Number(p.offTrack)||0,0,1)*.018)
         *(Math.sin(cameraNow*.038)+Math.sin(cameraNow*.067)*.28);
       const rightX=Math.cos(playerYaw),rightZ=-Math.sin(playerYaw);
-      const lateralLoad=limit((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
+      const lateralLoad=clampFinite((Number(p.yawRate)||0)*Math.min(1,(p.speed||0)/42),-.65,.65);
       const lateralShift=-lateralLoad*.11;
       eye[0]+=rightX*lateralShift-Math.sin(playerYaw)*accel*.003;
       eye[2]+=rightZ*lateralShift-Math.cos(playerYaw)*accel*.003;
@@ -5807,7 +5836,6 @@
     }
     // Exponential smoothing is frame-rate independent, so camera response feels consistent
     // on both 60 Hz integrated GPUs and high-refresh displays.
-    const cameraUp=[0,1,0];
     if(!cameraSmooth || lastCameraMode!==cameraMode){
       cameraSmooth={
         eye:eye.slice(),target:target.slice(),
@@ -5820,20 +5848,12 @@
       const followTime=cameraMode==='driver'?.075:.14;
       const omega=2/followTime;
       const decay=Math.exp(-omega*cameraDelta);
-      const springVector=(position,velocity,destination)=>{
-        for(let i=0;i<3;i++){
-          const error=position[i]-destination[i];
-          const impulse=velocity[i]+omega*error;
-          position[i]=destination[i]+(error+impulse*cameraDelta)*decay;
-          velocity[i]=(velocity[i]-omega*impulse*cameraDelta)*decay;
-        }
-      };
       if(!Array.isArray(cameraSmooth.eyeVelocity))cameraSmooth.eyeVelocity=[0,0,0];
       if(!Array.isArray(cameraSmooth.targetVelocity))cameraSmooth.targetVelocity=[0,0,0];
-      springVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye);
-      springVector(cameraSmooth.target,cameraSmooth.targetVelocity,target);
+      springCameraVector(cameraSmooth.eye,cameraSmooth.eyeVelocity,eye,cameraDelta,omega,decay);
+      springCameraVector(cameraSmooth.target,cameraSmooth.targetVelocity,target,cameraDelta,omega,decay);
     }
-    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,cameraUp);
+    const projection=perspective(fov*Math.PI/180,aspect,.2,12000), view=lookAt(cameraSmooth.eye,cameraSmooth.target,CAMERA_UP);
     activeProjection=projection;activeView=view;
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // A missing sky attribute object must never abort the vehicle/circuit frame.
@@ -5856,14 +5876,6 @@
     const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
     const cameraHalfWidth=Math.tan(fov*Math.PI/360)*aspect;
-    const vehicleVisible=(x,z)=>{
-      if(cameraMode==='overview')return true;
-      const dx=x-cameraSmooth.eye[0],dz=z-cameraSmooth.eye[2];
-      const depth=dx*camForwardX+dz*camForwardZ;
-      if(depth< -10||depth>fogFar+35)return false;
-      const side=Math.abs(dx*camRightX+dz*camRightZ);
-      return side<=Math.max(9,Math.max(0,depth)*cameraHalfWidth+5);
-    };
     bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);gl.drawArrays(gl.TRIANGLES,0,vertexCount);
     const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
     if(courseTerrain){
@@ -5949,7 +5961,7 @@
       const lane=mixNumber(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
       const hereAI=sampleAt(aiProgress,getRoadSampleBuffer(a,'renderRoadSample'));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
-      if(!vehicleVisible(aiX,aiZ))continue;
+      if(!vehicleInCamera(aiX,aiZ,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar))continue;
       renderVisibleVehicles++;
       // A passing car's body heading follows its actual lateral velocity. Keep this
       // angular correction in the yaw argument (not the vertical ride-height argument).
@@ -5994,7 +6006,7 @@
       const peerZ=peerHasPosition
         ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixNumber(previous.z,peer.z,remoteAlpha):peer.z)
         :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
-      if(!vehicleVisible(peerX,peerZ))continue;
+      if(!vehicleInCamera(peerX,peerZ,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar))continue;
       renderVisibleVehicles++;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
       const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
@@ -6049,7 +6061,7 @@
       drawSteeringWheel(p.car,driverBase,driverYaw,wheelSteer);
     }
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
-    updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
+    updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta,playerX,playerZ);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     drawOnlineNameTags(onlineNameTags,projection,view);
     endGpuTimerQuery();

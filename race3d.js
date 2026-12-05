@@ -5625,7 +5625,8 @@
     ctx.clearRect(0,0,width,height);
     if(!entries?.length)return;
     const pixelScale=Math.max(.75,Math.min(2.5,width/Math.max(1,canvas.clientWidth||width)));
-    const projected=[];
+    const projected=projectedOnlineNameTags;
+    projected.length=0;
     for(const entry of entries){
       const x=entry.x,y=entry.y,z=entry.z;
       const vx=view[0]*x+view[4]*y+view[8]*z+view[12];
@@ -5642,14 +5643,15 @@
       const distance=Math.sqrt(Math.max(0,entry.distanceSq||0));
       if(distance>420)continue;
       const fade=Math.max(.18,Math.min(1,(420-distance)/145));
-      projected.push({
-        x:(nx*.5+.5)*width,
-        y:(.5-ny*.5)*height,
-        name:String(entry.name||'ONLINE DRIVER').slice(0,18),
-        carNo:String(entry.carNo||'').slice(0,4),
-        color:entry.color||'#63d5cb',
-        distance,fade
-      });
+      const projectedIndex=projected.length;
+      const item=projected[projectedIndex]||(projected[projectedIndex]={});
+      item.x=(nx*.5+.5)*width;
+      item.y=(.5-ny*.5)*height;
+      item.name=String(entry.name||'ONLINE DRIVER').slice(0,18);
+      item.carNo=String(entry.carNo||'').slice(0,4);
+      item.color=entry.color||'#63d5cb';
+      item.distance=distance;item.fade=fade;
+      projected.length=projectedIndex+1;
     }
     projected.sort((a,b)=>b.distance-a.distance);
     ctx.save();
@@ -5722,13 +5724,13 @@
     const playerPrevRoadY=livePlayer.renderPrevRoadYValid&&Number.isFinite(livePlayer.renderPrevRoadY)
       ?livePlayer.renderPrevRoadY:livePlayer.roadY;
     const p=livePlayer;
-    const playerX=mix(playerPrevX,livePlayer.x,renderAlpha);
-    const playerZ=mix(playerPrevZ,livePlayer.z,renderAlpha);
+    const playerX=mixNumber(playerPrevX,livePlayer.x,renderAlpha);
+    const playerZ=mixNumber(playerPrevZ,livePlayer.z,renderAlpha);
     const playerProgress=mixProgress(playerPrevProgress,livePlayer.progress,renderAlpha);
     const playerHeading=mixAngle(playerPrevYaw,livePlayer.headingWorld,renderAlpha);
     const here=sampleAt(playerProgress,getRoadSampleBuffer(livePlayer,'renderRoadSample'));
     const playerY=Number.isFinite(playerPrevRoadY)&&Number.isFinite(livePlayer.roadY)
-      ?mix(playerPrevRoadY,livePlayer.roadY,renderAlpha)
+      ?mixNumber(playerPrevRoadY,livePlayer.roadY,renderAlpha)
       :(Number.isFinite(livePlayer.roadY)?livePlayer.roadY:here.pos[1]);
     const aspect=canvas.width/Math.max(1,canvas.height);
     const playerYaw=Number.isFinite(playerHeading)?playerHeading:here.yaw;
@@ -5944,7 +5946,7 @@
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
       const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
-      const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
+      const lane=mixNumber(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
       const hereAI=sampleAt(aiProgress,getRoadSampleBuffer(a,'renderRoadSample'));
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
@@ -5983,14 +5985,14 @@
       const peerProgress=previous&&Number.isFinite(previous.progress)
         ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
-        ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
+        ?mixNumber(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
       const peerSample=sampleAt(peerProgress,getRoadSampleBuffer(peer,'renderRoadSample'));
       const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
       const peerX=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.x,peer.x,remoteAlpha):peer.x)
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixNumber(previous.x,peer.x,remoteAlpha):peer.x)
         :peerSample.pos[0]+peerSample.tangent[1]*peerLane;
       const peerZ=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.z,peer.z,remoteAlpha):peer.z)
+        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixNumber(previous.z,peer.z,remoteAlpha):peer.z)
         :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
       if(!vehicleVisible(peerX,peerZ))continue;
       renderVisibleVehicles++;

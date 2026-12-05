@@ -18,7 +18,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0};
+  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0,mainMeshMs:0,terrainMs:0,runoffMs:0,motegiSceneryMs:0,roadValidationMs:0,roadSurfaceMs:0,barrierMs:0,startGridMs:0,trackDetailsMs:0,brakingBoardsMs:0,regionalSceneryMs:0,suzukaSceneryMs:0,lastCourseSpike:null};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -5733,7 +5733,7 @@
     const renderSetupStarted=performance.now();
     raceRenderPerf.setupMs=0;raceRenderPerf.healthMs=0;raceRenderPerf.cameraMs=0;raceRenderPerf.glPrepMs=0;
     raceRenderPerf.courseMs=0;raceRenderPerf.vehicleMs=0;raceRenderPerf.effectsMs=0;
-    raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;
+    raceRenderPerf.sceneryDrawCalls=0;raceRenderPerf.sceneryChunksTested=0;raceRenderPerf.sceneryChunksDrawn=0;raceRenderPerf.mainMeshMs=0;raceRenderPerf.terrainMs=0;raceRenderPerf.runoffMs=0;raceRenderPerf.motegiSceneryMs=0;raceRenderPerf.roadValidationMs=0;raceRenderPerf.roadSurfaceMs=0;raceRenderPerf.barrierMs=0;raceRenderPerf.startGridMs=0;raceRenderPerf.trackDetailsMs=0;raceRenderPerf.brakingBoardsMs=0;raceRenderPerf.regionalSceneryMs=0;raceRenderPerf.suzukaSceneryMs=0;
     raceRenderHealth.course=currentCourse.id||'-';
     raceRenderHealth.roadVertices=Number(currentCourse.roadOverlay?.count)||0;
     raceRenderHealth.roadBuffer=!!currentCourse.roadOverlay?.buffer;
@@ -5901,12 +5901,14 @@
     raceRenderPerf.glPrepMs=performance.now()-glPrepStarted;
     raceRenderPerf.setupMs=performance.now()-renderSetupStarted;
     const courseDrawStarted=performance.now();
+    let courseStageStarted=performance.now();
     if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){
       bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,vertexCount);
       raceRenderHealth.trackedDrawCalls++;
     }
+    raceRenderPerf.mainMeshMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
     if(courseTerrain){
       gl.enable(gl.DEPTH_TEST);
@@ -5914,17 +5916,20 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(courseTerrain,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
+    raceRenderPerf.terrainMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.runoffAreas){
       bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.runoffAreas.count);
     }
+    raceRenderPerf.runoffMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
     if(currentCourse.id==='motegi'&&currentCourse.regionalScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
+    raceRenderPerf.motegiSceneryMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     // The racing surface is mandatory. Repair a missing/invalid GPU buffer once,
     // then draw it with an explicit, known WebGL state rather than silently showing sky only.
     let roadOverlay=currentCourse.roadOverlay;
@@ -5977,6 +5982,7 @@
     }
     raceRenderHealth.roadBufferBytes=roadBufferBytes;
     raceRenderHealth.roadBuffer=!!(roadOverlay?.buffer&&roadBufferValid);
+    raceRenderPerf.roadValidationMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(roadOverlay?.buffer&&raceRenderHealth.roadBuffer&&roadOverlay.count>0){
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
       gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
@@ -5992,6 +5998,7 @@
       updateRaceRenderHealth('road-buffer-missing','vertices='+raceRenderHealth.roadVertices);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
+    raceRenderPerf.roadSurfaceMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.outerBarrier){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.outerBarrier.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
@@ -6002,6 +6009,7 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.startGrid.count);
     }
+    raceRenderPerf.barrierMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.trackDetails){
       if(currentCourse.id==='motegi')gl.disable(gl.DEPTH_TEST);
       bindInterleaved(currentCourse.trackDetails.buffer,40,gl.FLOAT,false,24);
@@ -6009,21 +6017,26 @@
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.trackDetails.count);
       gl.enable(gl.DEPTH_TEST);
     }
+    raceRenderPerf.trackDetailsMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.brakingBoards){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.brakingBoards.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,currentCourse.brakingBoards.count);
     }
+    raceRenderPerf.brakingBoardsMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.regionalScenery&&currentCourse.id!=='motegi'){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.regionalScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.regionalScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
+    raceRenderPerf.regionalSceneryMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.suzukaScenery){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.suzukaScenery.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
+    raceRenderPerf.suzukaSceneryMs=performance.now()-courseStageStarted;
+    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs};}
     raceRenderPerf.courseMs=performance.now()-courseDrawStarted;
     // AI cars
     const vehicleDrawStarted=performance.now();

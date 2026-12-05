@@ -1526,7 +1526,8 @@ function loop(now){
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
       game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now,
       prepCPU,networkCPU,callbackStarted,
-      renderPerf?.setupMs||0,renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
+      renderPerf?.setupMs||0,renderPerf?.healthMs||0,renderPerf?.cameraMs||0,renderPerf?.glPrepMs||0,
+      renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
       renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0,
       raceDrawPerf.preRendererMs||0,raceDrawPerf.rendererMs||0,raceDrawPerf.cockpitMs||0,raceDrawPerf.hudMs||0,raceDrawPerf.minimapMs||0
     );

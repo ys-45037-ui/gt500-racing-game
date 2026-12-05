@@ -12,6 +12,8 @@
   const resourcePending={bufferCreate:0,textureCreate:0,bufferStore:0,textureUpload:0};
   let resourceTracking=false;
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
+  let lastLongTaskDetails='--',lastLongTaskHeap='--';
+  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -34,14 +36,16 @@
   }
   function loafScriptLabel(entry){
     const scripts=Array.isArray(entry.scripts)?entry.scripts:[];
-    if(!scripts.length)return 'script n/a';
+    if(!scripts.length)return 'no script attribution';
     let best=null;
     for(const item of scripts){
       if(!best||(Number(item.duration)||0)>(Number(best.duration)||0))best=item;
     }
-    if(!best)return 'script n/a';
-    const source=String(best.sourceURL||best.invoker||best.functionName||'unknown');
-    return source.split(/[?#]/)[0].split('/').pop().slice(0,48)||'unknown';
+    if(!best)return 'no script attribution';
+    const source=String(best.sourceURL||'').split(/[?#]/)[0].split('/').pop();
+    const fn=String(best.sourceFunctionName||best.functionName||'');
+    const invoker=String(best.invoker||'');
+    return [source||'source n/a',fn,invoker?'via '+invoker:''].filter(Boolean).join(' · ').slice(0,100);
   }
   try{
     if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')){
@@ -50,6 +54,14 @@
           const duration=Number(entry.duration)||0;
           const start=Number(entry.startTime)||0,end=start+duration;
           lastLongTaskDuration=duration;lastLongTaskStart=start;lastLongTaskEnd=end;
+          const attribution=Array.from(entry.attribution||[]).map(item=>[
+            item.containerType,item.containerName,item.containerSrc,item.containerId
+          ].filter(value=>value!==undefined&&value!==null&&String(value)!=='').join(':')).filter(Boolean).join(' | ');
+          lastLongTaskDetails=String(entry.name||'unknown')+(attribution?' · '+attribution:' · container attribution unavailable');
+          const heapBefore=heapBeforeTask(start),heapAtObserver=Number(performance.memory?.usedJSHeapSize);
+          lastLongTaskHeap=Number.isFinite(heapBefore)&&Number.isFinite(heapAtObserver)
+            ?(heapBefore/1048576).toFixed(1)+' → '+(heapAtObserver/1048576).toFixed(1)+'MB (pre-task → observer, '+(performance.now()-end).toFixed(0)+'ms observer delay)'
+            :'heap sample unavailable';
           const index=longTaskCursor;
           longTaskStarts[index]=start;longTaskEnds[index]=end;longTaskDurations[index]=duration;
           longTaskCursor=(index+1)%longTaskStarts.length;longTaskCount=Math.min(longTaskStarts.length,longTaskCount+1);
@@ -70,6 +82,7 @@
           const start=Number(entry.startTime)||0,duration=Number(entry.duration)||0,end=start+duration;
           const blocking=Math.max(0,Number(entry.blockingDuration)||0);
           const script=loafScriptLabel(entry);
+          lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;
           const index=loafCursor;
           loafStarts[index]=start;loafEnds[index]=end;loafDurations[index]=duration;loafBlocking[index]=blocking;loafScripts[index]=script;
           loafCursor=(index+1)%loafStarts.length;loafCount=Math.min(loafStarts.length,loafCount+1);
@@ -84,9 +97,21 @@
   }catch(error){loafTracking=false;}
   const samples={
     frame:new Float32Array(capacity),callback:new Float32Array(capacity),prep:new Float32Array(capacity),network:new Float32Array(capacity),
-    simulation:new Float32Array(capacity),render:new Float32Array(capacity),other:new Float32Array(capacity),steps:new Uint8Array(capacity)
+    simulation:new Float32Array(capacity),render:new Float32Array(capacity),other:new Float32Array(capacity),steps:new Uint8Array(capacity),
+    timestamp:new Float64Array(capacity),heap:new Float64Array(capacity)
   };
   let cursor=0,count=0,enabled=new URLSearchParams(location.search).get('perf')==='1';
+  function heapBeforeTask(taskStart){
+    let bestTime=-Infinity,bestHeap=NaN;
+    for(let age=0;age<count;age++){
+      const index=(cursor-1-age+capacity)%capacity;
+      const timestamp=samples.timestamp[index],heap=samples.heap[index];
+      if(timestamp<=taskStart&&timestamp>bestTime&&Number.isFinite(heap)){
+        bestTime=timestamp;bestHeap=heap;
+      }
+    }
+    return bestHeap;
+  }
   let lastUi=0,gpuMs=NaN,gpuUpdatedAt=0,gpuTimerAvailable=false;
   let visibleCars=0,totalCars=0,sceneryDrawn=0,sceneryCulled=0;
   let renderScale=1,renderWidth=0,renderHeight=0;
@@ -213,11 +238,14 @@
       'Physics '+steps+' fixed steps / frame',
       'SPIKES  '+spikeCount+'/'+spikeCapacity+'  max '+fmt(maxFrame),
       'Last    '+(lastSpikeAt?'dt '+fmt(lastSpikeFrame)+' / cb '+fmt(lastCallbackMs)+' @ '+(lastSpikeProgress*100).toFixed(1)+'%':'なし'),
-      'Callback '+fmt(lastCallbackMs)+'  wait=frame-callback',
-      'LongTask '+(longTaskTracking?(lastLongTaskDuration?lastLongTaskDuration.toFixed(1)+' ms (last seen)':'none seen'):'未対応')
+      'Callback '+fmt(lastCallbackMs)+'  pre-callback gap=frame-callback',
+      'LongTask '+(longTaskTracking?(lastLongTaskDuration?lastLongTaskDuration.toFixed(1)+' ms · '+Math.max(0,now-lastLongTaskEnd).toFixed(0)+'ms ago':'none seen'):'未対応')
         +'  LoAF '+(loafTracking?'監視中':'未対応'),
-      'LoAF = long frame / blocking ms; overlap + script shown below',
-      'Heap    '+heapLabel+'  (browser reported; GC timing unavailable)',
+      'LT detail '+lastLongTaskDetails,
+      'LT heap   '+lastLongTaskHeap,
+      'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+lastLoafScript:'none seen'),
+      'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',
+      'Page    '+document.visibilityState+' / focus '+(document.hasFocus()?'yes':'no'),
       'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,
       'Uploads store '+resourceTotals.bufferStore+'  tex '+resourceTotals.textureUpload,
       'Stages setup '+fmt(scene?.perf?.setupMs)+' camera '+fmt(scene?.perf?.cameraMs)+' GLprep '+fmt(scene?.perf?.glPrepMs)+' course '+fmt(scene?.perf?.courseMs)+' cars '+fmt(scene?.perf?.vehicleMs)+' fx '+fmt(scene?.perf?.effectsMs),
@@ -259,6 +287,9 @@
       samples.render[at]=Math.max(0,Number(renderMs)||0);
       samples.other[at]=Math.max(0,Number(otherMs)||0);
       samples.steps[at]=Math.max(0,Math.min(255,Number(steps)||0));
+      samples.timestamp[at]=Number(rafTimestamp)||performance.now();
+      const heapNow=Number(performance.memory?.usedJSHeapSize);
+      samples.heap[at]=Number.isFinite(heapNow)?heapNow:NaN;
       cursor=(cursor+1)%capacity;count=Math.min(capacity,count+1);
       const accounted=simulationMs+renderMs+otherMs+prepMs+networkMs;
       const callback=Math.max(0,Number(callbackMs)||0);

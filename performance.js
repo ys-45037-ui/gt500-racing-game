@@ -17,16 +17,18 @@
   panel.id='gt500-performance-panel';
   panel.setAttribute('aria-live','off');
   Object.assign(panel.style,{
-    position:'absolute',right:'12px',bottom:'12px',zIndex:'12',
-    width:'min(286px,calc(100% - 24px))',padding:'9px 11px',
+    position:'absolute',right:'12px',bottom:'12px',zIndex:'40',
+    width:'min(330px,calc(100% - 24px))',maxHeight:'calc(100% - 24px)',
+    overflow:'auto',padding:'9px 11px',
     background:'rgba(4,10,16,.90)',border:'1px solid rgba(130,165,180,.55)',
     borderRadius:'4px',color:'#e8f2f5',font:'11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace',
-    whiteSpace:'pre',pointerEvents:'none',fontVariantNumeric:'tabular-nums',
+    whiteSpace:'pre-wrap',pointerEvents:'none',fontVariantNumeric:'tabular-nums',
     boxShadow:'0 4px 16px rgba(0,0,0,.28)',display:enabled?'block':'none'
   });
   panel.textContent='GT500 PERFORMANCE  ·  F3\n診断データを収集中…';
+  const toggleButton=document.getElementById('performance-toggle');
   const mount=()=>{
-    const frame=document.querySelector('.game-frame');
+    const frame=document.querySelector('#race-screen .game-frame');
     if(frame&&panel.parentElement!==frame)frame.appendChild(panel);
   };
   mount();
@@ -79,8 +81,19 @@
   function setEnabled(value){
     enabled=!!value;
     panel.style.display=enabled?'block':'none';
-    if(enabled){mount();updatePanel(performance.now()+251);}
+    if(toggleButton){
+      toggleButton.textContent=enabled?'診断を閉じる':'診断表示';
+      toggleButton.setAttribute('aria-expanded',String(enabled));
+    }
+    if(enabled){
+      mount();
+      updatePanel(performance.now()+251);
+    }
   }
+  toggleButton?.addEventListener('click',()=>{
+    setEnabled(!enabled);
+  });
+  if(enabled)setEnabled(true);
   window.addEventListener('keydown',event=>{
     if(event.key==='F3'&&!event.repeat){
       event.preventDefault();

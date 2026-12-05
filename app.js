@@ -1398,12 +1398,15 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
   const sample=Math.min(80,Math.max(0,frameMilliseconds));
   adaptiveFrameAverage=adaptiveFrameAverage*.84+sample*.16;
   adaptiveFrameSamples++;
-  // Respond promptly to sustained frame drops; restore resolution more cautiously.
-  if(adaptiveFrameSamples<20||now-adaptiveLastAdjustment<650)return;
+  // React quickly to sustained GPU pressure; recover slowly to avoid resolution pumping.
+  if(adaptiveFrameSamples<20||now-adaptiveLastAdjustment<250)return;
   let next=adaptiveRenderScale;
-  if(adaptiveFrameAverage>18.2)next=Math.max(.52,adaptiveRenderScale-.09);
-  else if(adaptiveFrameAverage<15.8)next=Math.min(1,adaptiveRenderScale+.015);
-  if(Math.abs(next-adaptiveRenderScale)<.009)return;
+  if(adaptiveFrameAverage>24)next=Math.max(.52,adaptiveRenderScale-.14);
+  else if(adaptiveFrameAverage>19)next=Math.max(.52,adaptiveRenderScale-.10);
+  else if(adaptiveFrameAverage>17.8)next=Math.max(.60,adaptiveRenderScale-.045);
+  else if(adaptiveFrameAverage<14.8&&now-adaptiveLastAdjustment>=1000)
+    next=Math.min(1,adaptiveRenderScale+.008);
+  if(Math.abs(next-adaptiveRenderScale)<.007)return;
   adaptiveRenderScale=next;
   adaptiveLastAdjustment=now;
   window.GT500Race3D?.setAdaptiveScale?.(adaptiveRenderScale);

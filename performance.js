@@ -10,8 +10,9 @@
     steps:new Uint8Array(capacity)
   };
   let cursor=0,count=0,enabled=new URLSearchParams(location.search).get('perf')==='1';
-  let lastUi=0,gpuMs=NaN,gpuTimerAvailable=false;
+  let lastUi=0,gpuMs=NaN,gpuUpdatedAt=0,gpuTimerAvailable=false;
   let visibleCars=0,totalCars=0,sceneryDrawn=0,sceneryCulled=0;
+  let renderScale=1,renderWidth=0,renderHeight=0;
   const panel=document.createElement('div');
   panel.id='gt500-performance-panel';
   panel.setAttribute('aria-live','off');
@@ -45,14 +46,17 @@
     const otherAvg=percentile(samples.other,count,.50);
     const fps=Number.isFinite(frameAvg)&&frameAvg>0?1000/frameAvg:0;
     const steps=samples.steps[(cursor+capacity-1)%capacity]||0;
+    const gpuLabel=!gpuTimerAvailable?'未対応'
+      :now-gpuUpdatedAt<1500?fmt(gpuMs):'計測待ち';
     panel.textContent=[
       'GT500 PERFORMANCE  ·  F3で閉じる',
       'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
-      'P95     '+fmt(frameP95)+'    GPU '+(gpuTimerAvailable?fmt(gpuMs):'未対応'),
+      'P95     '+fmt(frameP95)+'    GPU '+gpuLabel,
       'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),
       'CPU other '+fmt(otherAvg)+'   total '+fmt(simAvg+renderAvg+otherAvg),
       'Cars    '+visibleCars+'/'+totalCars+' visible',
       'Scenery '+sceneryDrawn+' drawn / '+sceneryCulled+' culled',
+      'Scale   '+renderScale.toFixed(2)+'x  '+renderWidth+'x'+renderHeight,
       'Physics '+steps+' fixed steps / frame'
     ].join('\n');
   }
@@ -79,8 +83,18 @@
       cursor=(cursor+1)%capacity;count=Math.min(capacity,count+1);
       updatePanel(performance.now());
     },
-    setGpuTimerAvailable(value){gpuTimerAvailable=!!value;if(!gpuTimerAvailable)gpuMs=NaN;},
-    setGpuTime(value){if(Number.isFinite(value)&&value>=0)gpuMs=value;},
+    setGpuTimerAvailable(value){
+      gpuTimerAvailable=!!value;
+      if(!gpuTimerAvailable){gpuMs=NaN;gpuUpdatedAt=0;}
+    },
+    setGpuTime(value){
+      if(Number.isFinite(value)&&value>=0){gpuMs=value;gpuUpdatedAt=performance.now();}
+    },
+    setRenderInfo(scale,width,height){
+      renderScale=Number.isFinite(Number(scale))?Number(scale):1;
+      renderWidth=Math.max(0,Number(width)||0);
+      renderHeight=Math.max(0,Number(height)||0);
+    },
     setRenderStats(visible,total,drawn,culled){
       visibleCars=Math.max(0,Number(visible)||0);
       totalCars=Math.max(0,Number(total)||0);

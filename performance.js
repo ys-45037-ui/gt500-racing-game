@@ -13,7 +13,7 @@
   let resourceTracking=false;
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
-  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--';
+  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafEnd=0;
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -48,6 +48,37 @@
     const invokerType=String(best.invokerType||'');
     const windowAttribution=String(best.windowAttribution||'');
     return [source||'source n/a',fn,invoker?'via '+invoker:'',invokerType,windowAttribution].filter(Boolean).join(' · ').slice(0,120);
+  }
+  function loafScriptDetails(entry){
+    const start=Number(entry.startTime)||0;
+    const scripts=Array.isArray(entry.scripts)?entry.scripts.slice():[];
+    scripts.sort((a,b)=>(Number(b.duration)||0)-(Number(a.duration)||0));
+    if(!scripts.length)return 'no script timings';
+    return scripts.slice(0,3).map(item=>{
+      const source=String(item.sourceURL||'').split(/[?#]/)[0].split('/').pop()||'source n/a';
+      const fn=String(item.sourceFunctionName||item.functionName||'');
+      const duration=Number(item.duration)||0;
+      const offset=(Number(item.executionStart)||start)-start;
+      const forced=Number(item.forcedStyleAndLayoutDuration)||0;
+      const pause=Number(item.pauseDuration)||0;
+      const char=Number.isFinite(Number(item.sourceCharPosition))?Number(item.sourceCharPosition):null;
+      return source+(fn?' '+fn:'')+' '+duration.toFixed(1)+'ms @+'+offset.toFixed(1)
+        +'ms'+(forced>0?' forcedLayout '+forced.toFixed(1)+'ms':'')+(pause>0?' pause '+pause.toFixed(1)+'ms':'')
+        +(char!==null?' char#'+char:'');
+    }).join(' | ').slice(0,260);
+  }
+  function worstLoafSpikeLine(){
+    let best=-1,bestDuration=0;
+    for(let age=0;age<spikeCount;age++){
+      const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
+      if(spikes.loafDuration[index]>bestDuration){best=index;bestDuration=spikes.loafDuration[index];}
+    }
+    if(best<0)return 'no correlated spike retained';
+    return 'dt '+spikes.frame[best].toFixed(1)+' cb '+spikes.callback[best].toFixed(1)
+      +' wait '+spikes.rafWait[best].toFixed(1)+' sim '+spikes.sim[best].toFixed(1)
+      +' draw '+spikes.render[best].toFixed(1)+' appPre/3D '+spikes.appPre[best].toFixed(1)+'/'+spikes.appRender[best].toFixed(1)
+      +' cockpit/hud/map '+spikes.cockpit[best].toFixed(1)+'/'+spikes.hud[best].toFixed(1)+'/'+spikes.minimap[best].toFixed(1)
+      +' 3D(set/health/cam/gl/course/car/fx) '+spikes.setup[best].toFixed(1)+'/'+spikes.health[best].toFixed(1)+'/'+spikes.camera[best].toFixed(1)+'/'+spikes.glPrep[best].toFixed(1)+'/'+spikes.course[best].toFixed(1)+'/'+spikes.vehicle[best].toFixed(1)+'/'+spikes.effects[best].toFixed(1);
   }
   try{
     if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')){
@@ -84,15 +115,17 @@
           const start=Number(entry.startTime)||0,duration=Number(entry.duration)||0,end=start+duration;
           const blocking=Math.max(0,Number(entry.blockingDuration)||0);
           const script=loafScriptLabel(entry);
-          lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;
+          lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;lastLoafScriptDetail=loafScriptDetails(entry);lastLoafEnd=end;
           const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
           const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
-          const phase=(value)=>Number.isFinite(value)?value.toFixed(1):'--';
+          const phase=(value)=>Number.isFinite(value)&&value>=0?value.toFixed(1):'--';
           lastLoafPhases='work '+phase(renderStart>0?renderStart-start:NaN)
             +' render '+phase(renderStart>0?end-renderStart:NaN)
-            +' layout '+phase(layoutStart>0?end-layoutStart:NaN)
+            +' pre-layout '+phase(renderStart>0&&layoutStart>0?layoutStart-renderStart:NaN)
+            +' style/layout '+phase(layoutStart>0?end-layoutStart:NaN)
             +' paint@ '+phase(paintTime>0?paintTime-start:NaN)
-            +' present@ '+phase(presentationTime>0?presentationTime-start:NaN);
+            +' present@ '+phase(presentationTime>0?presentationTime-start:NaN)
+            +' present-delay '+phase(presentationTime>0?presentationTime-end:NaN);
           const index=loafCursor;
           loafStarts[index]=start;loafEnds[index]=end;loafDurations[index]=duration;loafBlocking[index]=blocking;loafScripts[index]=script;
           loafCursor=(index+1)%loafStarts.length;loafCount=Math.min(loafStarts.length,loafCount+1);
@@ -278,8 +311,10 @@
         +'  LoAF '+(loafTracking?'監視中':'未対応'),
       'LT detail '+lastLongTaskDetails,
       'LT heap   '+lastLongTaskHeap,
-      'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+lastLoafScript:'none seen'),
+      'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+Math.max(0,now-lastLoafEnd).toFixed(0)+'ms ago · '+lastLoafScript:'none seen'),
+      'LoAF scripts '+lastLoafScriptDetail,
       'LoAF phases '+lastLoafPhases,
+      'LoAF linked frame '+worstLoafSpikeLine(),
       'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',
       'Page    '+document.visibilityState+' / focus '+(document.hasFocus()?'yes':'no'),
       'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,

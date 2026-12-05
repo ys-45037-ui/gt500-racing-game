@@ -1450,6 +1450,7 @@ function tuneAdaptiveRenderScale(now,frameMilliseconds){
 }
 function loop(now){
   if(!game||paused)return;
+  const callbackStarted=performance.now();
   try{
     const rawFrameDt=Math.max(0,(now-game.last)/1000||.016);
     // Measure real frame pacing for the adaptive renderer, but never feed a huge
@@ -1503,7 +1504,7 @@ function loop(now){
     otherCPU+=performance.now()-networkStarted;
     window.GT500Performance?.recordFrame?.(
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
-      game.player?.progress||0,1+(game.ai?.length||0)
+      game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

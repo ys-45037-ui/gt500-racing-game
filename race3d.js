@@ -6037,8 +6037,8 @@
       drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     raceRenderPerf.suzukaSceneryMs=performance.now()-courseStageStarted;
-    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs};}
     raceRenderPerf.courseMs=performance.now()-courseDrawStarted;
+    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs};}
     // AI cars
     const vehicleDrawStarted=performance.now();
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;

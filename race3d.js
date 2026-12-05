@@ -18,6 +18,50 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
+  let gpuTimerExt=null,gpuTimerActive=null,gpuTimerPending=[],gpuTimerFrame=0;
+  let renderVisibleVehicles=0,renderTotalVehicles=0,renderSceneryDrawn=0,renderSceneryCulled=0;
+  function pollGpuTimerQueries(){
+    if(!gpuTimerExt||!gl||gl.isContextLost?.())return;
+    let disjoint=false;
+    try{disjoint=!!gl.getParameter(gpuTimerExt.GPU_DISJOINT_EXT);}catch{return;}
+    for(let i=gpuTimerPending.length-1;i>=0;i--){
+      const query=gpuTimerPending[i];
+      let available=false;
+      try{available=!!gpuTimerExt.getQueryObjectEXT(query,gpuTimerExt.QUERY_RESULT_AVAILABLE_EXT);}catch{available=false;}
+      if(!available)continue;
+      let nanoseconds=NaN;
+      try{nanoseconds=Number(gpuTimerExt.getQueryObjectEXT(query,gpuTimerExt.QUERY_RESULT_EXT));}catch{}
+      try{gpuTimerExt.deleteQueryEXT(query);}catch{}
+      gpuTimerPending.splice(i,1);
+      if(!disjoint&&Number.isFinite(nanoseconds)&&nanoseconds>=0)
+        window.GT500Performance?.setGpuTime?.(nanoseconds/1000000);
+    }
+  }
+  function beginGpuTimerQuery(){
+    gpuTimerFrame++;
+    if(!gpuTimerExt||gpuTimerActive||gpuTimerPending.length>=4||gpuTimerFrame%10!==0)return;
+    let query=null;
+    try{
+      query=gpuTimerExt.createQueryEXT();
+      if(!query)return;
+      gpuTimerExt.beginQueryEXT(gpuTimerExt.TIME_ELAPSED_EXT,query);
+      gpuTimerActive=query;
+    }catch{
+      if(query)try{gpuTimerExt.deleteQueryEXT(query);}catch{}
+      gpuTimerActive=null;
+    }
+  }
+  function endGpuTimerQuery(){
+    if(!gpuTimerExt||!gpuTimerActive)return;
+    const query=gpuTimerActive;
+    gpuTimerActive=null;
+    try{
+      gpuTimerExt.endQueryEXT(gpuTimerExt.TIME_ELAPSED_EXT);
+      gpuTimerPending.push(query);
+    }catch{
+      try{gpuTimerExt.deleteQueryEXT(query);}catch{}
+    }
+  }
   let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
@@ -717,6 +761,9 @@
     if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGLを利用できません。Chromeのハードウェアアクセラレーションを確認してください。');
+    gpuTimerExt=gl.getExtension('EXT_disjoint_timer_query');
+    gpuTimerActive=null;gpuTimerPending.length=0;gpuTimerFrame=0;
+    window.GT500Performance?.setGpuTimerAvailable?.(!!gpuTimerExt);
     uintElementIndices=gl.getExtension('OES_element_index_uint');
     program = gl.createProgram();
     gl.attachShader(program, compile(gl.VERTEX_SHADER, VERT));
@@ -4905,20 +4952,22 @@
     const chunks=Array.isArray(resource.chunks)?resource.chunks:null;
     if(!chunks){
       gl.drawArrays(gl.TRIANGLES,0,resource.count);
+      renderSceneryDrawn++;
       return;
     }
     for(const chunk of chunks){
       if(cameraMode!=='overview'){
         const dx=chunk.x-eye[0],dy=chunk.y-eye[1],dz=chunk.z-eye[2];
         const depth=dx*forwardX+dz*forwardZ;
-        if(depth+chunk.radius< -10)continue;
+        if(depth+chunk.radius< -10){renderSceneryCulled++;continue;}
         const farLimit=far+35+chunk.radius;
-        if(dx*dx+dy*dy+dz*dz>farLimit*farLimit)continue;
+        if(dx*dx+dy*dy+dz*dz>farLimit*farLimit){renderSceneryCulled++;continue;}
         const side=Math.abs(dx*rightX+dz*rightZ);
         const visibleHalf=Math.max(9,Math.max(0,depth+chunk.radius)*halfWidth+5);
-        if(side-chunk.radius>visibleHalf)continue;
+        if(side-chunk.radius>visibleHalf){renderSceneryCulled++;continue;}
       }
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
+      renderSceneryDrawn++;
     }
   }
   function sampleAt(progress) {
@@ -5633,6 +5682,10 @@
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game)return;
+    pollGpuTimerQueries();
+    beginGpuTimerQuery();
+    renderVisibleVehicles=0;renderTotalVehicles=1;
+    renderSceneryDrawn=0;renderSceneryCulled=0;
     const livePlayer=game.player;
     // Interpolate between the two latest 120 Hz simulation poses. The renderer can
     // therefore move smoothly on 60, 90, 120 and 144 Hz displays without changing physics.
@@ -5864,6 +5917,7 @@
       if(frameNow-(peer.received||0)<=4500&&Number.isFinite(peer.progress))activePeers++;
     }
     const fieldSize=1+activeAICars+activePeers;
+    renderTotalVehicles=fieldSize;
     const crowdDetailScale=fieldSize>=13?.70:fieldSize>=10?.80:fieldSize>=7?.90:1;
     const detailRadius=(VEHICLE_DETAIL_RADIUS[graphicsQuality]||98)
       *Math.max(.78,Math.sqrt(adaptiveRenderScale))*crowdDetailScale;
@@ -5877,6 +5931,7 @@
       const hereAI=sampleAt(aiProgress);
       const aiX=hereAI.pos[0]+Math.cos(hereAI.yaw)*lane,aiZ=hereAI.pos[2]-Math.sin(hereAI.yaw)*lane;
       if(!vehicleVisible(aiX,aiZ))continue;
+      renderVisibleVehicles++;
       // A passing car's body heading follows its actual lateral velocity. Keep this
       // angular correction in the yaw argument (not the vertical ride-height argument).
       const laneRate=Math.max(-8,Math.min(8,Number(a.laneVelocity)||0));
@@ -5921,6 +5976,7 @@
         ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mix(previous.z,peer.z,remoteAlpha):peer.z)
         :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
       if(!vehicleVisible(peerX,peerZ))continue;
+      renderVisibleVehicles++;
       const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
       const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
       const peerY=peerHasPosition
@@ -5947,6 +6003,7 @@
       const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
       const visualSteerScale=.52*(1-.78*speedRatio);
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
+      renderVisibleVehicles++;
       if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
       else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
@@ -5974,6 +6031,10 @@
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     drawOnlineNameTags(onlineNameTags,projection,view);
+    endGpuTimerQuery();
+    window.GT500Performance?.setRenderStats?.(
+      renderVisibleVehicles,renderTotalVehicles,renderSceneryDrawn,renderSceneryCulled
+    );
   }
   function buildShowroomStage(){
     if(showroomGround&&showroomPlatform)return;

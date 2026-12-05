@@ -6047,7 +6047,7 @@
     for(const a of game.ai){
       if(a.finish&&a.hidden)continue;
       const previousAIProgress=Number.isFinite(a.renderPrevProgress)?a.renderPrevProgress:a.progress;
-      const aiProgress=mixProgress(previousAIProgress,a.progress,renderAlpha);
+      const aiProgress=mixTrackProgress(previousAIProgress,a.progress,renderAlpha);
       const previousLane=Number.isFinite(a.renderPrevLane)?a.renderPrevLane:a.lane;
       const lane=mix(Number(previousLane)||0,Number(a.lane)||0,renderAlpha);
       const hereAI=sampleAt(aiProgress,reusableRoadSample(a,'renderRoadSample'));
@@ -6086,7 +6086,7 @@
         ?Math.max(0,Math.min(1,(renderTime-(Number.isFinite(previousTime)?previousTime:currentTime))/packetSpan))
         :1;
       const peerProgress=previous&&Number.isFinite(previous.progress)
-        ?mixProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
+        ?mixTrackProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
       const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
         ?mix(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
       const peerSample=sampleAt(peerProgress,reusableRoadSample(peer,'renderRoadSample'));

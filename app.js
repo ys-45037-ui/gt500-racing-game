@@ -1979,7 +1979,9 @@ function drawRace(){
       const stats=window.GT500Race3D?.getPerformanceStats?.();
       if(diagnostics&&stats){
         lastRenderStatsUpdate=hudNow;
-        const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU '+stats.gpuMs.toFixed(1)+'ms';
+        const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU合計 '+stats.gpuMs.toFixed(1)+'ms';
+        const gpuParts=stats.gpuBreakdownMs||{};
+        const gpuPartText='GPU内訳｜コース '+(gpuParts.course===null||gpuParts.course===undefined?'—':gpuParts.course.toFixed(1)+'ms')+' ／ 車両 '+(gpuParts.vehicles===null||gpuParts.vehicles===undefined?'—':gpuParts.vehicles.toFixed(1)+'ms')+' ／ エフェクト '+(gpuParts.effects===null||gpuParts.effects===undefined?'—':gpuParts.effects.toFixed(1)+'ms');
         const collision=Number(game.aiCollisionCpuMs)||0,collisionPairs=Number(game.aiCollisionCandidates)||0;
         const aiPerf=game.aiPerfWindow||{};
         const renderer=window.GT500Race3D;
@@ -1994,7 +1996,7 @@ function drawRace(){
         const batchText=' ／ 車輪・影の描画 '+((stats.wheelBatchDrawCalls||0)+(stats.shadowBatchDrawCalls||0))+'回（約'+batchSaved+'回削減）';
         const vehicleText=' ／ 詳細AI '+(stats.detailedOpponents||0)+'台 ／ ラッピング描画 '+(stats.vehicleLiveryPasses||0)+'回';
         const renderTestText=stats.renderTestMode&&stats.renderTestMode!=='none'?' ／ 比較テスト '+(stats.renderTestMode==='ai-livery-off'?'AIラッピングOFF':'景観OFF'):'';
-        diagnostics.textContent='GPU状態 '+gpuContextStatus+'\n性能診断｜物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新 '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms (最大 '+(Number(aiPerf.updatePeakMs)||0).toFixed(2)+'ms)\n追越判断 '+(Number(aiPerf.trafficPeakMs)||0).toFixed(2)+'ms ／ 道路計算 '+(Number(aiPerf.roadPeakMs)||0).toFixed(2)+'ms ／ 車線確認 '+(Number(aiPerf.laneChecksPeak)||0)+'回・追越中 '+(Number(aiPerf.overtakeCarsPeak)||0)+'台\nAI接触 '+collision.toFixed(2)+'ms (最大 '+(Number(aiPerf.contactPeakMs)||0).toFixed(2)+'ms・'+collisionPairs+'組) ／ 3D描画CPU '+renderCpuText+' ／ GPU '+gpu+' ／ 車両 '+stats.visibleCars+'台'+vehicleText+batchText+renderTestText+renderErrorText+physicsState;
+        diagnostics.textContent='GPU状態 '+gpuContextStatus+'\n性能診断｜物理CPU '+racePhysicsCpuMs.toFixed(1)+'ms ('+racePhysicsSteps+' steps) ／ AI更新 '+(Number(game.aiUpdateCpuMs)||0).toFixed(2)+'ms (最大 '+(Number(aiPerf.updatePeakMs)||0).toFixed(2)+'ms)\n追越判断 '+(Number(aiPerf.trafficPeakMs)||0).toFixed(2)+'ms ／ 道路計算 '+(Number(aiPerf.roadPeakMs)||0).toFixed(2)+'ms ／ 車線確認 '+(Number(aiPerf.laneChecksPeak)||0)+'回・追越中 '+(Number(aiPerf.overtakeCarsPeak)||0)+'台\nAI接触 '+collision.toFixed(2)+'ms (最大 '+(Number(aiPerf.contactPeakMs)||0).toFixed(2)+'ms・'+collisionPairs+'組) ／ 3D描画CPU '+renderCpuText+' ／ '+gpu+' ／ 車両 '+stats.visibleCars+'台'+vehicleText+batchText+renderTestText+renderErrorText+physicsState+'\n'+gpuPartText;
       }
     }
     const kmh=Math.round(p.speed*3.6);

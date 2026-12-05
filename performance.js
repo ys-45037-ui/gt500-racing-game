@@ -3,7 +3,7 @@
   'use strict';
   const capacity=180;
   const spikeCapacity=16;
-  const spikes={frame:new Float32Array(spikeCapacity),callback:new Float32Array(spikeCapacity),prep:new Float32Array(spikeCapacity),network:new Float32Array(spikeCapacity),rafWait:new Float32Array(spikeCapacity),insideGap:new Float32Array(spikeCapacity),longTask:new Float32Array(spikeCapacity),loafDuration:new Float32Array(spikeCapacity),loafBlocking:new Float32Array(spikeCapacity),loafScript:new Array(spikeCapacity).fill(''),intervalStart:new Float64Array(spikeCapacity),intervalEnd:new Float64Array(spikeCapacity),callbackStart:new Float64Array(spikeCapacity),callbackEnd:new Float64Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),setup:new Float32Array(spikeCapacity),health:new Float32Array(spikeCapacity),camera:new Float32Array(spikeCapacity),glPrep:new Float32Array(spikeCapacity),course:new Float32Array(spikeCapacity),vehicle:new Float32Array(spikeCapacity),effects:new Float32Array(spikeCapacity),appPre:new Float32Array(spikeCapacity),appRender:new Float32Array(spikeCapacity),cockpit:new Float32Array(spikeCapacity),hud:new Float32Array(spikeCapacity),minimap:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),chunks:new Uint8Array(spikeCapacity),drawCalls:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
+  const spikes={frame:new Float32Array(spikeCapacity),callback:new Float32Array(spikeCapacity),dispatch:new Float32Array(spikeCapacity),prep:new Float32Array(spikeCapacity),network:new Float32Array(spikeCapacity),rafWait:new Float32Array(spikeCapacity),insideGap:new Float32Array(spikeCapacity),longTask:new Float32Array(spikeCapacity),loafDuration:new Float32Array(spikeCapacity),loafBlocking:new Float32Array(spikeCapacity),loafScript:new Array(spikeCapacity).fill(''),intervalStart:new Float64Array(spikeCapacity),intervalEnd:new Float64Array(spikeCapacity),callbackStart:new Float64Array(spikeCapacity),callbackEnd:new Float64Array(spikeCapacity),sim:new Float32Array(spikeCapacity),render:new Float32Array(spikeCapacity),other:new Float32Array(spikeCapacity),setup:new Float32Array(spikeCapacity),health:new Float32Array(spikeCapacity),camera:new Float32Array(spikeCapacity),glPrep:new Float32Array(spikeCapacity),course:new Float32Array(spikeCapacity),vehicle:new Float32Array(spikeCapacity),effects:new Float32Array(spikeCapacity),appPre:new Float32Array(spikeCapacity),appRender:new Float32Array(spikeCapacity),cockpit:new Float32Array(spikeCapacity),hud:new Float32Array(spikeCapacity),minimap:new Float32Array(spikeCapacity),progress:new Float32Array(spikeCapacity),cars:new Uint8Array(spikeCapacity),steps:new Uint8Array(spikeCapacity),chunks:new Uint8Array(spikeCapacity),drawCalls:new Uint8Array(spikeCapacity),heap:new Float32Array(spikeCapacity),gap:new Float32Array(spikeCapacity),buf:new Uint8Array(spikeCapacity),tex:new Uint8Array(spikeCapacity),store:new Uint8Array(spikeCapacity),upload:new Uint8Array(spikeCapacity)};
   let spikeCursor=0,spikeCount=0,lastSpikeAt=0,lastSpikeFrame=0,lastSpikeProgress=0,lastSpikeGap=0,maxFrame=0,lastCallbackMs=0;
   const longTaskStarts=new Float64Array(32),longTaskEnds=new Float64Array(32),longTaskDurations=new Float32Array(32);
   const loafStarts=new Float64Array(16),loafEnds=new Float64Array(16),loafDurations=new Float32Array(16),loafBlocking=new Float32Array(16),loafScripts=new Array(16).fill('');
@@ -13,7 +13,7 @@
   let resourceTracking=false;
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
-  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--';
+  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -45,7 +45,9 @@
     const source=String(best.sourceURL||'').split(/[?#]/)[0].split('/').pop();
     const fn=String(best.sourceFunctionName||best.functionName||'');
     const invoker=String(best.invoker||'');
-    return [source||'source n/a',fn,invoker?'via '+invoker:''].filter(Boolean).join(' · ').slice(0,100);
+    const invokerType=String(best.invokerType||'');
+    const windowAttribution=String(best.windowAttribution||'');
+    return [source||'source n/a',fn,invoker?'via '+invoker:'',invokerType,windowAttribution].filter(Boolean).join(' · ').slice(0,120);
   }
   try{
     if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('longtask')){
@@ -83,6 +85,14 @@
           const blocking=Math.max(0,Number(entry.blockingDuration)||0);
           const script=loafScriptLabel(entry);
           lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;
+          const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
+          const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
+          const phase=(value)=>Number.isFinite(value)?value.toFixed(1):'--';
+          lastLoafPhases='work '+phase(renderStart>0?renderStart-start:NaN)
+            +' render '+phase(renderStart>0?end-renderStart:NaN)
+            +' layout '+phase(layoutStart>0?end-layoutStart:NaN)
+            +' paint@ '+phase(paintTime>0?paintTime-start:NaN)
+            +' present@ '+phase(presentationTime>0?presentationTime-start:NaN);
           const index=loafCursor;
           loafStarts[index]=start;loafEnds[index]=end;loafDurations[index]=duration;loafBlocking[index]=blocking;loafScripts[index]=script;
           loafCursor=(index+1)%loafStarts.length;loafCount=Math.min(loafStarts.length,loafCount+1);
@@ -170,6 +180,29 @@
     percentileScratch.sort();
     return percentileScratch[Math.min(n-1,Math.floor((n-1)*p))];
   }
+  function cadenceSummary(){
+    const bins=[
+      {label:'8.3',target:8.33,tolerance:1.6,count:0},
+      {label:'16.7',target:16.67,tolerance:2.8,count:0},
+      {label:'25',target:25,tolerance:3.0,count:0},
+      {label:'33.3',target:33.33,tolerance:3.8,count:0},
+      {label:'50',target:50,tolerance:5.0,count:0},
+      {label:'66.7',target:66.67,tolerance:6.0,count:0},
+      {label:'100',target:100,tolerance:9.0,count:0}
+    ];
+    let other=0;
+    for(let age=0;age<count;age++){
+      const index=(cursor-1-age+capacity)%capacity;
+      const dt=samples.frame[index];
+      let best=-1,bestDelta=Infinity;
+      for(let i=0;i<bins.length;i++){
+        const delta=Math.abs(dt-bins[i].target);
+        if(delta<bestDelta&&delta<=bins[i].tolerance){best=i;bestDelta=delta;}
+      }
+      if(best>=0)bins[best].count++;else other++;
+    }
+    return bins.filter(bin=>bin.count).map(bin=>bin.label+':'+bin.count).concat(other?['other:'+other]:[]).join(' ');
+  }
   function recentSpikeLines(){
     const lines=['Recent spikes (ms):'];
     const n=Math.min(4,spikeCount);
@@ -181,7 +214,7 @@
         +' other '+spikes.other[i].toFixed(1)+' net '+spikes.network[i].toFixed(1)+' inner '+spikes.insideGap[i].toFixed(1)
         +' set/h/cam/gl/c/v/f '+spikes.setup[i].toFixed(1)+'/'+spikes.health[i].toFixed(1)+'/'+spikes.camera[i].toFixed(1)+'/'+spikes.glPrep[i].toFixed(1)+'/'+spikes.course[i].toFixed(1)+'/'+spikes.vehicle[i].toFixed(1)+'/'+spikes.effects[i].toFixed(1)
         +' pre/app/cock/hud/map '+spikes.appPre[i].toFixed(1)+'/'+spikes.appRender[i].toFixed(1)+'/'+spikes.cockpit[i].toFixed(1)+'/'+spikes.hud[i].toFixed(1)+'/'+spikes.minimap[i].toFixed(1)
-        +' wait '+spikes.rafWait[i].toFixed(1)+' LT '+(spikes.longTask[i]?spikes.longTask[i].toFixed(1):'--')
+        +' wait '+spikes.rafWait[i].toFixed(1)+' dispatch '+spikes.dispatch[i].toFixed(2)+' LT '+(spikes.longTask[i]?spikes.longTask[i].toFixed(1):'--')
         +' LoAF '+(spikes.loafDuration[i]?spikes.loafDuration[i].toFixed(1)+'/'+spikes.loafBlocking[i].toFixed(1)+'ms':'--')
         +' ['+(spikes.loafScript[i]||'no script attribution')+']'
         +' ch '+spikes.chunks[i]+' dc '+spikes.drawCalls[i]
@@ -204,6 +237,7 @@
     const renderAvg=percentile(samples.render,count,.50);
     const otherAvg=percentile(samples.other,count,.50);
     const fps=Number.isFinite(frameAvg)&&frameAvg>0?1000/frameAvg:0;
+    const cadence=cadenceSummary();
     const steps=samples.steps[(cursor+capacity-1)%capacity]||0;
     const gpuLabel=!gpuTimerAvailable?'未対応'
       :now-gpuUpdatedAt<1500?fmt(gpuMs):'計測待ち';
@@ -225,6 +259,7 @@
       'GT500 PERFORMANCE  ·  ボタンまたはF3で切替',
       'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
       'P95 dt  '+fmt(frameP95)+'  CB P95 '+fmt(callbackP95)+'  GPU '+gpuLabel,
+      'RAF dt bins (last '+count+') '+(cadence||'collecting'),
       'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),
       'CPU other '+fmt(otherAvg)+'   sum~ '+fmt(simAvg+renderAvg+otherAvg+networkAvg+prepAvg),
       'CB median '+fmt(callbackAvg)+'  prep '+fmt(prepAvg)+' net '+fmt(networkAvg),
@@ -244,6 +279,7 @@
       'LT detail '+lastLongTaskDetails,
       'LT heap   '+lastLongTaskHeap,
       'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+lastLoafScript:'none seen'),
+      'LoAF phases '+lastLoafPhases,
       'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',
       'Page    '+document.visibilityState+' / focus '+(document.hasFocus()?'yes':'no'),
       'GPUres  '+(resourceTracking?'tracked':'tracking unavailable')+'  B '+resourceTotals.bufferCreate+' T '+resourceTotals.textureCreate,
@@ -297,8 +333,10 @@
       const insideGap=Math.max(0,callback-accounted);
       const gap=rafWait;
       const cbStart=Number(callbackStart)||performance.now();
+      const rafStamp=Number(rafTimestamp)||cbStart;
       const cbEnd=cbStart+callback;
-      const frameStart=Number(rafTimestamp)-Math.max(0,Number(frameMs)||0);
+      const rafDispatchLag=Math.max(0,cbStart-rafStamp);
+      const frameStart=rafStamp-Math.max(0,Number(frameMs)||0);
       let matchedLongTask=0,matchedLoafDuration=0,matchedLoafBlocking=0,matchedLoafScript='';
       for(let age=0;age<loafCount;age++){
         const li=(loafCursor-1-age+loafStarts.length)%loafStarts.length;
@@ -315,7 +353,7 @@
       lastCallbackMs=callback;
       if(frameMs>33.3||callback>33.3||matchedLongTask>50){
         const s=spikeCursor;
-        spikes.frame[s]=frameMs;spikes.callback[s]=callback;spikes.prep[s]=prepMs;spikes.network[s]=networkMs;
+        spikes.frame[s]=frameMs;spikes.callback[s]=callback;spikes.dispatch[s]=rafDispatchLag;spikes.prep[s]=prepMs;spikes.network[s]=networkMs;
         spikes.intervalStart[s]=frameStart;spikes.intervalEnd[s]=Number(rafTimestamp);
         spikes.callbackStart[s]=cbStart;spikes.callbackEnd[s]=cbEnd;
         spikes.sim[s]=simulationMs;spikes.render[s]=renderMs;spikes.other[s]=otherMs;

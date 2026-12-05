@@ -53,7 +53,7 @@
       'FPS     '+(fps?fps.toFixed(1):'--')+'    Frame '+fmt(frameAvg),
       'P95     '+fmt(frameP95)+'    GPU '+gpuLabel,
       'CPU sim '+fmt(simAvg)+'    render '+fmt(renderAvg),
-      'CPU other '+fmt(otherAvg)+'   total '+fmt(simAvg+renderAvg+otherAvg),
+      'CPU other '+fmt(otherAvg)+'   sum~ '+fmt(simAvg+renderAvg+otherAvg),
       'Cars    '+visibleCars+'/'+totalCars+' visible',
       'Scenery '+sceneryDrawn+' drawn / '+sceneryCulled+' culled',
       'Scale   '+renderScale.toFixed(2)+'x  '+renderWidth+'x'+renderHeight,

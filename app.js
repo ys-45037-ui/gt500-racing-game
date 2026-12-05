@@ -1147,33 +1147,34 @@ function updateAI(dt){
           const passLeft=clampLane(otherLane-passOffset);
           const passRight=clampLane(otherLane+passOffset);
           const trafficNow=performance.now();
-          const laneBlocked=candidate=>{
-            for(const other of game.ai){
-              if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
-              const gap=((other.progress-a.progress+1)%1)*length;
-              const closeLongitudinal=gap<24||gap>length-10;
-              if(closeLongitudinal&&Math.abs((Number(other.lane)||0)-candidate)<2.48)return true;
-            }
-            if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress)){
-              const gap=((player.progress-a.progress+1)%1)*length;
-              const closeLongitudinal=gap<24||gap>length-10;
-              if(closeLongitudinal&&Math.abs((Number(player.lane)||0)-candidate)<2.48)return true;
-            }
-            if(peerStates&&typeof peerStates.values==='function'){
-              for(const peer of peerStates.values()){
-                if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
-                const gap=((peer.progress-a.progress+1)%1)*length;
-                const closeLongitudinal=gap<24||gap>length-10;
-                if(closeLongitudinal&&Math.abs((Number(peer.lane)||0)-candidate)<2.48)return true;
-              }
-            }
-            return false;
-          };
-          const leftBlocked=laneBlocked(passLeft),rightBlocked=laneBlocked(passRight);
-          let preferred=currentLane;
           const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
             ?clampLane(a.overtakeTargetLane):null;
-          if(committedLane!==null&&!laneBlocked(committedLane))preferred=committedLane;
+          let leftBlocked=false,rightBlocked=false,committedBlocked=false;
+          const markBlocked=lane=>{
+            if(Math.abs(lane-passLeft)<2.48)leftBlocked=true;
+            if(Math.abs(lane-passRight)<2.48)rightBlocked=true;
+            if(committedLane!==null&&Math.abs(lane-committedLane)<2.48)committedBlocked=true;
+          };
+          const checkTraffic=(progress,lane)=>{
+            const gap=((progress-a.progress+1)%1)*length;
+            if(gap<24||gap>length-10)markBlocked(Number(lane)||0);
+          };
+          // Inspect nearby traffic once for both passing lanes and any committed lane.
+          for(const other of game.ai){
+            if(other===a||other===nearest||other.finish||!Number.isFinite(other.progress))continue;
+            checkTraffic(other.progress,other.lane);
+          }
+          if(player&&player!==nearest&&!player.finish&&Number.isFinite(player.progress))
+            checkTraffic(player.progress,player.lane);
+          if(peerStates&&typeof peerStates.values==='function'){
+            for(const peer of peerStates.values()){
+              if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
+              checkTraffic(peer.progress,peer.lane);
+            }
+          }          let preferred=currentLane;
+          const committedLane=a.overtakeTarget===nearest&&Number.isFinite(a.overtakeTargetLane)
+            ?clampLane(a.overtakeTargetLane):null;
+          if(committedLane!==null&&!committedBlocked)preferred=committedLane;
           else if(leftBlocked&&!rightBlocked)preferred=passRight;
           else if(!leftBlocked&&rightBlocked)preferred=passLeft;
           else if(!leftBlocked&&!rightBlocked){

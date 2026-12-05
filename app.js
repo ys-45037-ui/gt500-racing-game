@@ -1975,10 +1975,10 @@ function drawRace(){
   if(hudNow-lastRaceHudUpdate>=50){
     lastRaceHudUpdate=hudNow;
     if(hudNow-lastRenderStatsUpdate>=500){
-      lastRenderStatsUpdate=hudNow;
       const diagnostics=$('render-diagnostics');
       const stats=window.GT500Race3D?.getPerformanceStats?.();
       if(diagnostics&&stats){
+        lastRenderStatsUpdate=hudNow;
         const gpu=stats.gpuMs===null?'GPU計測非対応':'GPU '+stats.gpuMs.toFixed(1)+'ms';
         const collision=Number(game.aiCollisionCpuMs)||0,collisionPairs=Number(game.aiCollisionCandidates)||0;
         const aiPerf=game.aiPerfWindow||{};

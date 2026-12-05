@@ -4317,8 +4317,15 @@
     setTimeout(()=>{anchor.remove();URL.revokeObjectURL(url);},30000);
     return {vertexCount,byteLength,filename:anchor.download};
   }
-  async function prepareCars(list=window.GT500Cars||[],driverCar=null){
-    if(!gl||gl.isContextLost?.())throw new Error('標準車体をGPUへ登録できません。WebGLの初期化を確認してください。');
+  async function prepareCars(list=window.GT500CarEntries||window.GT500Cars||[],driverCar=null){
+    // A failed showroom initialization must not make every later race attempt fail.
+    // Recreate the renderer against the currently connected garage canvas if needed.
+    if(!rendererReady||!gl||gl.isContextLost?.()){
+      if(gl?.isContextLost?.())invalidateLostContextResources();
+      resetFailedRendererInit();
+      init();
+    }
+    if(!rendererReady||!gl||gl.isContextLost?.())throw new Error('標準車体をGPUへ登録できません。WebGLの初期化を確認してください。');
     await restoreVehicleModels();
     const cars=Array.isArray(list)?list.filter(Boolean):[];
     const requiredMakers=['honda','toyota','nissan'];
@@ -6063,13 +6070,24 @@
     return adaptiveRenderScale;
   }
   function startShowroom(car){
-    showroomCar=car||showroomCar||window.GT500Cars?.[0];
+    showroomCar=car||showroomCar||window.GT500CarEntries?.[0]||null;
     try{
       if(!rendererReady||!gl||gl.isContextLost?.()){
         if(gl?.isContextLost?.())invalidateLostContextResources();
         resetFailedRendererInit();init();
       }
-      if(!showroomActive){showroomActive=true;showroomLastFrame=performance.now();showroomRaf=requestAnimationFrame(renderShowroomFrame);}
+      showroomActive=true;
+      // Restore the built-in manufacturer bodies before the first showroom frame.
+      // This prevents a blank stage while IndexedDB/model parsing is still pending.
+      const startFrame=()=>{
+        if(!showroomActive||showroomRaf)return;
+        showroomLastFrame=performance.now();
+        showroomRaf=requestAnimationFrame(renderShowroomFrame);
+      };
+      restoreVehicleModels().then(startFrame).catch(error=>{
+        console.warn('GT500 showroom model restore failed:',error);
+        startFrame();
+      });
     }catch(error){showroomActive=false;console.warn('3D showroom unavailable:',error);}
   }
   function stopShowroom(){

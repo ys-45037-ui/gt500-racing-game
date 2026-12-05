@@ -1452,6 +1452,7 @@ function loop(now){
   if(!game||paused)return;
   const callbackStarted=performance.now();
   try{
+    const prepStarted=performance.now();
     const rawFrameDt=Math.max(0,(now-game.last)/1000||.016);
     // Measure real frame pacing for the adaptive renderer, but never feed a huge
     // background-tab/resume delta into the simulation.
@@ -1459,6 +1460,7 @@ function loop(now){
     game.last=now;
     const frameDt=Math.min(.05,rawFrameDt);
     if(game.raceActive)game.elapsed=now-game.started;
+    const prepCPU=performance.now()-prepStarted;
     let steps=0;
     const simulationStarted=performance.now();
     if(!game.finished&&game.raceActive){
@@ -1501,10 +1503,11 @@ function loop(now){
         finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
       }});
     }
-    otherCPU+=performance.now()-networkStarted;
+    const networkCPU=performance.now()-networkStarted;
     window.GT500Performance?.recordFrame?.(
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
-      game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now
+      game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now,
+      prepCPU,networkCPU,callbackStarted
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

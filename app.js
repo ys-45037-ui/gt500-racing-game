@@ -1386,14 +1386,20 @@ function updateRaceTelemetry(kmh,gear,rpmRatio,tireTemp=70,tireWear=0){
   if(wearValue)wearValue.textContent=Math.round(wear*100)+'%';
 }
 let lastRaceHudUpdate=0;
+const raceDrawPerf={rendererMs:0,cockpitMs:0,hudMs:0,minimapMs:0};
 function drawRace(){
   if(!game?.is3d)throw new Error('3D専用モードです。2D走行モードは廃止されています。');
   const viewMode=$('camera-mode').value;
   $('race-canvas')?.closest('.game-frame')?.classList.toggle('driver-view-active',viewMode==='driver');
+  let phaseStarted=performance.now();
   window.GT500Race3D.render(game,peerStates,viewMode);
+  raceDrawPerf.rendererMs=performance.now()-phaseStarted;
   const p=game.player;
+  phaseStarted=performance.now();
   drawCockpitOverlay(false,p);
+  raceDrawPerf.cockpitMs=performance.now()-phaseStarted;
   const hudNow=performance.now();
+  phaseStarted=hudNow;
   if(hudNow-lastRaceHudUpdate>=50){
     lastRaceHudUpdate=hudNow;
     const kmh=Math.round(p.speed*3.6);
@@ -1409,7 +1415,10 @@ function drawRace(){
     updateRaceTelemetry(kmh,gear,rpmRatio,p.tireTemp,p.tireWear);
     $('rpm-fill').classList.toggle('near-redline',rpmRatio>.88);
   }
+  raceDrawPerf.hudMs=performance.now()-phaseStarted;
+  phaseStarted=performance.now();
   drawTrackMiniMap();
+  raceDrawPerf.minimapMs=performance.now()-phaseStarted;
 }
 let lastBroadcast=0;
 let adaptiveRenderScale=1;
@@ -1509,8 +1518,9 @@ function loop(now){
       rawFrameDt*1000,simulationCPU,renderCPU,otherCPU,steps,
       game.player?.progress||0,1+(game.ai?.length||0),performance.now()-callbackStarted,now,
       prepCPU,networkCPU,callbackStarted,
-      renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
-      renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0
+      renderPerf?.setupMs||0,renderPerf?.courseMs||0,renderPerf?.vehicleMs||0,renderPerf?.effectsMs||0,
+      renderPerf?.sceneryChunksDrawn||0,renderPerf?.sceneryDrawCalls||0,
+      raceDrawPerf.rendererMs||0,raceDrawPerf.cockpitMs||0,raceDrawPerf.hudMs||0,raceDrawPerf.minimapMs||0
     );
     if(game.finished)return;
     requestAnimationFrame(loop);

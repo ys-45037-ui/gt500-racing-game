@@ -1098,7 +1098,7 @@ function updateAI(dt){
             a.aiRoadSamples=roadSamples;
           }
           for(let step=0;step<=lookAheadCount;step++)
-            window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length,roadSamples[step]);
+            roadSamples[step]=window.GT500Race3D.sampleAt(a.progress+step*lookAheadStep/length);
           let localCurvature=.00018,brakeSafeSpeed=91;
           for(let step=0;step<lookAheadCount;step++){
             const before=roadSamples[step],after=roadSamples[step+1];

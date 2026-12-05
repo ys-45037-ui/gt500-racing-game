@@ -5004,6 +5004,8 @@
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
+    if(!currentCourse.aiCurveProfile)
+      await stage('AI用コーナー・減速データを事前計算中…',()=>{buildAICurveProfile(currentCourse);});
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
   function drawCourseChunkList(chunks,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
@@ -5039,6 +5041,54 @@
       if(owner)owner[key]=sample;
     }
     return sample;
+  }
+  function buildAICurveProfile(course){
+    if(!course?.path?.length||currentCourse!==course)return null;
+    const points=course.path,n=points.length,length=Math.max(1,Number(course.length)||5807);
+    const lookAheadStep=18,lookAheadCount=10;
+    const samples=new Array(lookAheadCount+1);
+    for(let step=0;step<=lookAheadCount;step++)
+      samples[step]={pos:[0,0,0],tangent:[0,0]};
+    const curvature=new Float32Array(n),brakeSpeed=new Float32Array(n),cornerSpeed=new Float32Array(n);
+    for(let base=0;base<n;base++){
+      const baseProgress=base/n;
+      for(let step=0;step<=lookAheadCount;step++)
+        sampleAt(baseProgress+step*lookAheadStep/length,samples[step]);
+      let localCurvature=.00018,brakeSafeSpeed=91;
+      for(let step=0;step<lookAheadCount;step++){
+        const before=samples[step],after=samples[step+1];
+        const headingDelta=Math.atan2(
+          Math.sin(after.yaw-before.yaw),Math.cos(after.yaw-before.yaw)
+        );
+        const segmentDistance=Math.max(8,Math.hypot(
+          after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
+        ));
+        const segmentCurvature=Math.abs(headingDelta)/segmentDistance;
+        if(step<2)localCurvature=Math.max(localCurvature,segmentCurvature);
+        const safeCornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,segmentCurvature))*.96;
+        const brakingDistance=Math.max(0,step*lookAheadStep-6);
+        const approachSpeed=Math.sqrt(safeCornerSpeed*safeCornerSpeed+2*19.5*brakingDistance);
+        brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
+      }
+      curvature[base]=localCurvature;
+      brakeSpeed[base]=brakeSafeSpeed;
+      cornerSpeed[base]=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
+    }
+    course.aiCurveProfile={curvature,brakeSpeed,cornerSpeed};
+    return course.aiCurveProfile;
+  }
+  function sampleAICurve(progress,target={}){
+    const profile=currentCourse?.aiCurveProfile;
+    if(!profile)return null;
+    const n=profile.curvature.length;
+    if(!n)return null;
+    const scaled=((progress%1)+1)%1*n,index=Math.floor(scaled),next=(index+1)%n;
+    // Conservative interpolation: never grant a higher corner or braking speed
+    // than the more restrictive of the two adjacent precomputed samples.
+    target.curvature=Math.max(profile.curvature[index],profile.curvature[next]);
+    target.brakeSpeed=Math.min(profile.brakeSpeed[index],profile.brakeSpeed[next]);
+    target.cornerSpeed=Math.min(profile.cornerSpeed[index],profile.cornerSpeed[next]);
+    return target;
   }
   function sampleAt(progress,target=null) {
     const pts=currentCourse.path,n=pts.length,p=((progress%1)+1)%1*n, i=Math.floor(p),t=p-i,a=pts[i],b=pts[(i+1)%n];
@@ -6220,5 +6270,5 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,sampleAICurve,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

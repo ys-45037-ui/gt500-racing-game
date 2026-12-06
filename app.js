@@ -1593,10 +1593,14 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
   const renderStatus=()=>{
     if(!status||!window.GT500Race3D?.getVehicleModelStatus)return;
     const models=window.GT500Race3D.getVehicleModelStatus();
-    const ready=models.filter(model=>model.uploaded);
-    status.textContent=ready.length===3
-      ?'3車種の標準3D車体を登録済みです。個別のGLB登録は不要です。'
-      :models.map(model=>(model.uploaded?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')+' — ゲーム内蔵の標準3D車体を準備しています。';
+    const actual=models.filter(model=>model.glb).length;
+    const shared=models.filter(model=>model.shared).length;
+    status.textContent=actual===3&&shared===3
+      ?'3車種の3D車体を共有サーバーに保存済みです。全プレイヤーが自動取得して使用できます。'
+      :actual===3
+        ?'3車種のGLBをこの端末で読み込み済みです。共有サーバーへの初回登録がまだの車種があります。'
+        :models.map(model=>(model.glb?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')
+          +' — 共有標準車体を準備中です。初回登録後は他のプレイヤーに自動配信されます。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{
@@ -1606,7 +1610,11 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
       input.disabled=true;
       try{
         const result=await window.GT500Race3D.importVehicleModel(file,maker);
-        if(status)status.textContent=labels[maker]+' 登録完了：'+result.vertexCount.toLocaleString()+'頂点／'+result.triangleCount.toLocaleString()+'三角形。端末内に保存しました。';
+        if(status)status.textContent=result.sharedInstalled
+          ?labels[maker]+' を共有サーバーへ初回登録しました。全プレイヤーが自動取得できます。'
+          :result.sharedAlreadyExists
+            ?labels[maker]+' は共有サーバー登録済みです。今回の変更はこの端末だけに保存しました。'
+            :labels[maker]+' はこの端末に保存しました。共有登録は未完了：'+(result.sharedError||'サーバーを確認してください');
         renderStatus();
       }catch(error){
         if(status)status.textContent='読み込み失敗：'+(error?.message||String(error));

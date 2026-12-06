@@ -13,7 +13,7 @@
   let resourceTracking=false;
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
-  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafEnd=0;
+  let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafStart=0,lastLoafEnd=0;
   let lastLoafLongTasks='--',lastLoafFirstUI='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
@@ -22,6 +22,18 @@
       const overlapsCallback=end>=spikes.callbackStart[index]&&start<=spikes.callbackEnd[index];
       if(overlapsFrame||overlapsCallback)spikes.longTask[index]=Math.max(spikes.longTask[index],duration);
     }
+  }
+  function refreshLastLoafLongTaskOverlap(){
+    if(!(lastLoafEnd>lastLoafStart))return;
+    let overlapCount=0,overlapMax=0;
+    for(let age=0;age<longTaskCount;age++){
+      const index=(longTaskCursor-1-age+longTaskStarts.length)%longTaskStarts.length;
+      if(longTaskEnds[index]>=lastLoafStart&&longTaskStarts[index]<=lastLoafEnd){
+        overlapCount++;
+        overlapMax=Math.max(overlapMax,longTaskDurations[index]);
+      }
+    }
+    lastLoafLongTasks=overlapCount?overlapCount+' task(s), max '+overlapMax.toFixed(1)+'ms':'none recorded in LoAF interval';
   }
   function correlateLoAF(start,end,duration,blocking,script){
     for(let age=0;age<spikeCount;age++){
@@ -100,6 +112,7 @@
           longTaskStarts[index]=start;longTaskEnds[index]=end;longTaskDurations[index]=duration;
           longTaskCursor=(index+1)%longTaskStarts.length;longTaskCount=Math.min(longTaskStarts.length,longTaskCount+1);
           correlateLongTask(start,end,duration);
+          refreshLastLoafLongTaskOverlap();
         }
         lastUi=0;
         updatePanel(performance.now());
@@ -116,20 +129,12 @@
           const start=Number(entry.startTime)||0,duration=Number(entry.duration)||0,end=start+duration;
           const blocking=Math.max(0,Number(entry.blockingDuration)||0);
           const script=loafScriptLabel(entry);
-          lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;lastLoafScriptDetail=loafScriptDetails(entry);lastLoafEnd=end;
+          lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;lastLoafScriptDetail=loafScriptDetails(entry);lastLoafStart=start;lastLoafEnd=end;
           const firstUI=Number(entry.firstUIEventTimestamp);
           lastLoafFirstUI=Number.isFinite(firstUI)&&firstUI>0
             ?(firstUI-start>=0?'+':'')+(firstUI-start).toFixed(1)+'ms from LoAF start'
             :'no UI event / unavailable';
-          let overlapCount=0,overlapMax=0;
-          for(let age=0;age<longTaskCount;age++){
-            const li=(longTaskCursor-1-age+longTaskStarts.length)%longTaskStarts.length;
-            if(longTaskEnds[li]>=start&&longTaskStarts[li]<=end){
-              overlapCount++;
-              overlapMax=Math.max(overlapMax,longTaskDurations[li]);
-            }
-          }
-          lastLoafLongTasks=overlapCount?overlapCount+' task(s), max '+overlapMax.toFixed(1)+'ms':'none recorded in LoAF interval';
+          refreshLastLoafLongTaskOverlap();
           const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
           const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
           const phase=(value)=>Number.isFinite(value)&&value>=0?value.toFixed(1):'--';

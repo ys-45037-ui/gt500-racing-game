@@ -4,12 +4,131 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from './mini-ws.mjs';
 import crypto from 'node:crypto';
+import { brotliCompress, constants as zlibConstants } from 'node:zlib';
+import { promisify } from 'node:util';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = __dirname;
 const PORT = Number(process.env.PORT || 8080);
 const MAX_PLAYERS = 15;
 const rooms = new Map();
+const brotliCompressAsync = promisify(brotliCompress);
+const VEHICLE_MAKERS = ['honda','toyota','nissan'];
+const MAX_VEHICLE_GLB_BYTES = 50 * 1024 * 1024;
+const VEHICLE_MODEL_DIR = process.env.GT500_VEHICLE_MODEL_DIR
+  || (process.env.RENDER ? '/var/data/gt500-vehicle-models' : path.join(__dirname,'data','gt500-vehicle-models'));
+const vehicleModelFile = maker => path.join(VEHICLE_MODEL_DIR, maker + '.glb.br');
+const sendJson = (res,status,payload,headers={}) => {
+  const body=Buffer.from(JSON.stringify(payload));
+  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':body.length,
+    'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});
+  res.end(body);
+};
+function validateVehicleGlb(bytes){
+  if(!Buffer.isBuffer(bytes)||bytes.length<28||bytes.length>MAX_VEHICLE_GLB_BYTES)
+    throw new Error('GLB file size is invalid');
+  if(bytes.toString('ascii',0,4)!=='glTF'||bytes.readUInt32LE(4)!==2||bytes.readUInt32LE(8)!==bytes.length)
+    throw new Error('GLB 2.0 header is invalid');
+  const jsonLength=bytes.readUInt32LE(12),jsonType=bytes.readUInt32LE(16);
+  if(jsonType!==0x4e4f534a||20+jsonLength+8>bytes.length)throw new Error('GLB JSON chunk is invalid');
+  const json=JSON.parse(bytes.toString('utf8',20,20+jsonLength).replace(/\\0+$/,''));
+  const primitive=json.meshes?.[0]?.primitives?.[0];
+  const position=json.accessors?.[primitive?.attributes?.POSITION];
+  const normal=json.accessors?.[primitive?.attributes?.NORMAL];
+  const indices=json.accessors?.[primitive?.indices];
+  if(!position||!normal||!indices||position.type!=='VEC3'||normal.type!=='VEC3'||indices.type!=='SCALAR'
+    ||position.count<3||position.count>1000000||normal.count!==position.count
+    ||indices.count<3||indices.count>6000000||indices.count%3!==0)
+    throw new Error('GLB must contain one supported POSITION/NORMAL/indices mesh');
+  return {vertices:position.count,triangles:indices.count/3};
+}
+async function handleVehicleModelApi(req,res,url){
+  if(url.pathname==='/api/vehicle-models'&&req.method==='GET'){
+    const models=[];
+    for(const maker of VEHICLE_MAKERS){
+      try{
+        const stat=await fs.promises.stat(vehicleModelFile(maker));
+        models.push({maker,available:stat.isFile(),sizeBytes:stat.size});
+      }catch{models.push({maker,available:false,sizeBytes:0});}
+    }
+    sendJson(res,200,{models});
+    return true;
+  }
+  const parts=url.pathname.split('/');
+  const maker=parts.length===4&&parts[1]==='api'&&parts[2]==='vehicle-models'?parts[3]:'';
+  if(!VEHICLE_MAKERS.includes(maker))return false;
+  const filePath=vehicleModelFile(maker);
+  if(req.method==='GET'||req.method==='HEAD'){
+    let stat;
+    try{stat=await fs.promises.stat(filePath);}
+    catch{sendJson(res,404,{error:'shared-model-not-installed',maker});return true;}
+    if(!stat.isFile()){sendJson(res,404,{error:'shared-model-not-installed',maker});return true;}
+    const etag='"'+stat.size.toString(16)+'-'+Math.floor(stat.mtimeMs).toString(16)+'"';
+    if(req.headers['if-none-match']===etag){res.writeHead(304,{'ETag':etag,'Cache-Control':'public, max-age=31536000, immutable'});res.end();return true;}
+    res.writeHead(200,{
+      'Content-Type':'model/gltf-binary','Content-Encoding':'br','Vary':'Accept-Encoding',
+      'Content-Length':stat.size,'ETag':etag,
+      'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'
+    });
+    if(req.method==='HEAD'){res.end();return true;}
+    const stream=fs.createReadStream(filePath);
+    stream.on('error',error=>{console.error('Shared vehicle model stream failed:',error);res.destroy(error);});
+    res.on('close',()=>{if(!stream.destroyed)stream.destroy();});
+    stream.pipe(res);
+    return true;
+  }
+  if(req.method!=='PUT'){
+    sendJson(res,405,{error:'method-not-allowed'},{Allow:'GET, HEAD, PUT'});
+    return true;
+  }
+  const origin=req.headers.origin;
+  if(origin){
+    try{if(new URL(origin).host!==(req.headers.host||'')){sendJson(res,403,{error:'same-origin-required'});return true;}}
+    catch{sendJson(res,403,{error:'invalid-origin'});return true;}
+  }
+  const fetchSite=req.headers['sec-fetch-site'];
+  if(fetchSite&&fetchSite!=='same-origin'&&fetchSite!=='none'){
+    sendJson(res,403,{error:'same-origin-required'});return true;
+  }
+  const contentLength=Number(req.headers['content-length'])||0;
+  if(contentLength>MAX_VEHICLE_GLB_BYTES){sendJson(res,413,{error:'glb-too-large'});req.resume();return true;}
+  const chunks=[];let total=0;
+  try{
+    for await(const chunk of req){
+      total+=chunk.length;
+      if(total>MAX_VEHICLE_GLB_BYTES){
+        sendJson(res,413,{error:'glb-too-large'});
+        req.destroy();
+        return true;
+      }
+      chunks.push(chunk);
+    }
+    const bytes=Buffer.concat(chunks,total);
+    if(!bytes.length){sendJson(res,400,{error:'empty-upload'});return true;}
+    const geometry=validateVehicleGlb(bytes);
+    await fs.promises.mkdir(VEHICLE_MODEL_DIR,{recursive:true});
+    const compressed=await brotliCompressAsync(bytes,{params:{
+      [zlibConstants.BROTLI_PARAM_QUALITY]:5,
+      [zlibConstants.BROTLI_PARAM_MODE]:zlibConstants.BROTLI_MODE_GENERIC
+    }});
+    // First valid upload becomes the shared default; later visitors cannot replace it.
+    let handle;
+    try{handle=await fs.promises.open(filePath,'wx');}
+    catch(error){
+      if(error.code==='EEXIST'){sendJson(res,409,{error:'shared-model-already-installed',maker});return true;}
+      throw error;
+    }
+    try{await handle.writeFile(compressed);}finally{await handle.close();}
+    sendJson(res,201,{ok:true,maker,storedBytes:compressed.length,sourceBytes:bytes.length,
+      vertices:geometry.vertices,triangles:geometry.triangles});
+    console.log('Shared GT500 vehicle model installed:',maker,bytes.length,'bytes →',compressed.length,'bytes');
+    return true;
+  }catch(error){
+    console.warn('Shared GT500 vehicle model upload rejected:',maker,error);
+    sendJson(res,400,{error:'invalid-or-unavailable-model',message:error.message});
+    return true;
+  }
+}
 const contentTypes = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -17,8 +136,11 @@ const contentTypes = {
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream'
 };
 
-const server = http.createServer((req, res) => {
-  const requestPath = decodeURIComponent(new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname);
+const server = http.createServer(async (req, res) => {
+  const requestUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try{if(await handleVehicleModelApi(req,res,requestUrl))return;}
+  catch(error){console.error('Vehicle model API failed:',error);if(!res.headersSent)sendJson(res,500,{error:'vehicle-model-api-failed'});else res.destroy(error);return;}
+  const requestPath = decodeURIComponent(requestUrl.pathname);
   const relative = requestPath === '/' ? 'index.html' : requestPath.replace(/^\/+/, '');
   const filePath = path.resolve(PUBLIC, relative);
   if (!filePath.startsWith(PUBLIC + path.sep) && filePath !== path.join(PUBLIC, 'index.html')) {

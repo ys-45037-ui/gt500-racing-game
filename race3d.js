@@ -5247,7 +5247,7 @@
         if(uploadGL!==gl||uploadGL.isContextLost?.()){
           try{uploadGL.deleteTexture(texture);}catch{}
           texture=null;
-          state.loading=false;
+          finishLiveryTextureLoad(state,false);
           if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
           return;
         }

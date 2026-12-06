@@ -2335,6 +2335,7 @@
   }
   function buildOuterBarrier(course){
     const pts=visualPath(course),n=pts.length,offset=course.width*.5+10,data=[];
+    let marshalStationIndex=1;
     const body=parseHex('#a4adb0'),inside=parseHex('#7e898e'),top=parseHex('#d0d5d4'),post=parseHex('#59666b');
     for(const side of [-1,1]){
       const edge=pts.map((p,i)=>{
@@ -2412,6 +2413,36 @@
             [x-wx,baseY+.12,z-wz],[x+wx,baseY+.12,z+wz],
             [x+wx,baseY+4.23,z+wz],[x-wx,baseY+4.23,z-wz],wireColor);
         }
+      }
+      // Numbered marshal-light panels are mounted to the fence, facing the racing
+      // surface. Their brackets, backing and three coloured lenses are static
+      // geometry in the existing barrier mesh (no per-frame updates).
+      let marshalTravelled=0,nextMarshalAt=side>0?165:330;
+      for(let i=0;i<n&&marshalStationIndex<=40;i++){
+        const a=edge[i],b=edge[(i+1)%n],dx=b.x-a.x,dz=b.z-a.z,span=Math.hypot(dx,dz);
+        if(span<.01){marshalTravelled+=span;continue;}
+        while(nextMarshalAt<=marshalTravelled+span&&marshalStationIndex<=40){
+          const t=Math.max(0,Math.min(1,(nextMarshalAt-marshalTravelled)/span));
+          const nx=a.nx+(b.nx-a.nx)*t,nz=a.nz+(b.nz-a.nz)*t,nl=Math.hypot(nx,nz)||1;
+          const x=a.x+(b.x-a.x)*t+(nx/nl)*side*1.65;
+          const z=a.z+(b.z-a.z)*t+(nz/nl)*side*1.65;
+          const y=a.y+(b.y-a.y)*t,forward=[dx/span,dz/span];
+          const center=[x,y+4.12,z],label='MP'+String(marshalStationIndex++).padStart(2,'0');
+          for(const supportSide of [-.92,.92]){
+            const bracket=[x+forward[1]*supportSide,y+4.12,z-forward[0]*supportSide];
+            orientedBox(data,bracket,[.13,1.28,.18],forward,'#68767d');
+          }
+          orientedBox(data,center,[2.42,1.18,.30],forward,'#253239');
+          planeRect(data,[x,y+4.12,z],forward,2.20,.94,'#e5c54b',side);
+          bitmapText(data,[x,y+4.08,z],forward,label,.092,'#19252b',side);
+          for(let lamp=0;lamp<3;lamp++){
+            const lateral=(lamp-1)*.36,light=[x+forward[1]*lateral,y+4.83,z-forward[0]*lateral];
+            orientedBox(data,light,[.20,.16,.22],forward,
+              lamp===0?'#c94c43':lamp===1?'#e9c34b':'#4b9a68');
+          }
+          nextMarshalAt+=330;
+        }
+        marshalTravelled+=span;
       }
     }
     return uploadStaticCourseMesh(data,'コース外側バリア');

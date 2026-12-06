@@ -153,6 +153,7 @@
         vec3 fastAlbedo=srgbToLinear(vColor.rgb);
         // Keep the asphalt's fine-grain/rubbered racing-line feel in the cheaper path.
         float fastAsphaltMask=1.0-smoothstep(.025,.14,length(vColor.rgb-vec3(.27,.29,.31)));
+        float fastRoadPolish=0.0;
         if(fastAsphaltMask>.01){
           // Rotated world-space sampling avoids a visible grid while adding asphalt aggregate,
           // aged repair patches and long, low-contrast polished tyre paths.
@@ -167,7 +168,7 @@
           float fastSeal=noise21(vec2(asphaltUv.x*.22+4.7,asphaltUv.y*.62));
           // Keep the surface slightly polished where repeated GT-car traffic has
           // compacted the aggregate, without turning the whole road into wet asphalt.
-          float fastRoadPolish=(1.0-smoothstep(.20,.76,fastRubber))*fastAsphaltMask;
+          fastRoadPolish=(1.0-smoothstep(.20,.76,fastRubber))*fastAsphaltMask;
           float fastStoneGlint=smoothstep(.76,.94,fastMicroPores);
           float fastStonePores=1.0-smoothstep(.20,.43,fastMicroPores);
           fastAlbedo*=1.0+(fastFine*.067+fastBroad*.078+fastAggregate*.045+fastPatch*.052)*fastAsphaltMask;

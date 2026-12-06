@@ -3,9 +3,12 @@
 ゲーム内の写真背景・施設写真には、以下のWikimedia Commons公開素材を使用しています。画像はゲーム実行時にWikimedia Commonsの画像配信サーバーから非同期で読み込みます。ゲーム本体へ写真ファイルを同梱しているわけではありません。表示範囲の切り出し／縮小を行う場合があります。
 
 ## 富士スピードウェイの背景
-- **Fuji FINAL.jpg** — PokeYourHeadOff。大涌谷から見た富士山を含むパノラマ写真。原画像: https://upload.wikimedia.org/wikipedia/commons/8/84/Fuji_FINAL.jpg  
-  出典: https://commons.wikimedia.org/wiki/File:Fuji_FINAL.jpg  
-  ライセンス: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- **Fuji Speedway with Mount Fuji.jpg** — MATSUOKA Kohei。富士スピードウェイと富士山を同じ画面に収めた写真（2007年5月4日撮影）。原画像: https://upload.wikimedia.org/wikipedia/commons/c/c9/Fuji_Speedway_with_Mount_Fuji.jpg  
+  出典: https://commons.wikimedia.org/wiki/File:Fuji_Speedway_with_Mount_Fuji.jpg  
+  ライセンス: [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- **Fuji Speedway start-finish.jpg** — MATSUOKA Kohei。富士スピードウェイのスタート／フィニッシュライン写真（2008年5月4日撮影）。原画像: https://upload.wikimedia.org/wikipedia/commons/3/3b/Fuji_Speedway_start-finish.jpg  
+  出典: https://commons.wikimedia.org/wiki/File:Fuji_Speedway_start-finish.jpg  
+  ライセンス: [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
 - **Fisco pit.jpg** — Jungle。富士スピードウェイのピットレーン写真（2006年撮影）。原画像: https://upload.wikimedia.org/wikipedia/commons/c/ca/Fisco_pit.jpg  
   出典: https://commons.wikimedia.org/wiki/File:Fisco_pit.jpg  
   ライセンス: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
@@ -27,3 +30,7 @@
   ライセンス: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 写真はゲームの3D施設・路面・ガードレールの形状を置き換えず、遠景背景と立体施設の背後の写真景観として使用しています。写真が取得できないときもレース描画・物理演算は停止せず、既存のプロシージャル背景へフォールバックします。
+
+- **Suzuka Circuit Grandstands Start-Finish Straight.jpg** — BWard 1997。2026年5月24日、スーパーフォーミュラ第5戦時の鈴鹿スタート／フィニッシュストレートと観客席。原画像: https://upload.wikimedia.org/wikipedia/commons/5/57/Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg  
+  出典: https://commons.wikimedia.org/wiki/File:Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg  
+  ライセンス: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

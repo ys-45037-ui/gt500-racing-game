@@ -5,6 +5,123 @@
   const COURSE_WIDTHS = { motegi: 13.5, suzuka: 13, fuji: 18 };
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
+
+  // Licensed photographic scenery is streamed from Wikimedia Commons. The 3D
+  // circuit remains authoritative; photos add distant context and facility detail.
+  const SCENERY_PHOTO_ASSETS={
+    'fuji-panorama':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/8/84/Fuji_FINAL.jpg',
+      maxWidth:2048
+    },
+    'fuji-pit':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/c/ca/Fisco_pit.jpg',
+      maxWidth:1440
+    },
+    'motegi-corner':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/8/80/Motegi_11st_corner_%282934132715%29.jpg',
+      maxWidth:1280
+    },
+    'motegi-grandstand':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/2/29/Motegi_grandstand_%282934135653%29.jpg',
+      maxWidth:1280
+    },
+    'suzuka-forest':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/b/b8/Suzuka_Seish%C5%8Dnen_No_Mori_K%C5%8Den%2C_HDR%2C_Japan%2C_Jap%C3%A3o%2C_Mie%2C_Mie_Prefecture%2C_panorama%2C_Suzuka%2C_Suzuka_Circuit%2C_%E4%B8%89%E9%87%8D%E7%9C%8C%2C_%E5%9C%92%2C_%E9%88%B4%E9%B9%BF%2C_%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88%2C_%E9%9D%92%E5%B0%91%E5%B9%B4%E3%81%AE%E6%A3%AE%E5%85%AC_-_panoramio.jpg',
+      maxWidth:2048
+    },
+    'suzuka-pit':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/5/59/Suzuka_Circuit_Pit_Building.jpg',
+      maxWidth:1440
+    }
+  };
+  const COURSE_PHOTO_SCENES={
+    fuji:{
+      panorama:'fuji-panorama',yaw:.08,span:.64,vStart:.06,vSpan:.82,
+      panels:[{asset:'fuji-pit',distance:55,side:1,offset:198,width:216,height:132,bottom:8}]
+    },
+    motegi:{
+      panorama:'motegi-corner',yaw:.02,span:.92,vStart:.04,vSpan:.90,
+      panels:[{asset:'motegi-grandstand',distance:4660,side:-1,offset:216,width:194,height:130,bottom:8}]
+    },
+    suzuka:{
+      panorama:'suzuka-forest',yaw:-.045,span:.88,vStart:.08,vSpan:.80,
+      panels:[{asset:'suzuka-pit',distance:165,side:1,offset:228,width:252,height:166,bottom:8}]
+    }
+  };
+  const sceneryPhotoTextures=new Map();
+  function deferSceneryPhotoUpload(callback){
+    const run=()=>{try{callback();}catch(error){console.warn('Scenery photo upload deferred:',error);}};
+    if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(run,{timeout:1800});
+    else setTimeout(run,90);
+  }
+  function requestSceneryPhotoTexture(key){
+    const asset=SCENERY_PHOTO_ASSETS[key];
+    if(!asset||!gl||gl.isContextLost?.())return null;
+    let state=sceneryPhotoTextures.get(key);
+    if(state&&state.gl!==gl){
+      if(state.texture&&state.gl&&!state.gl.isContextLost?.())try{state.gl.deleteTexture(state.texture);}catch{}
+      sceneryPhotoTextures.delete(key);state=null;
+    }
+    if(!state){
+      const context=gl,image=new Image();
+      state={gl:context,image,texture:null,loading:true,failed:false};
+      sceneryPhotoTextures.set(key,state);
+      image.crossOrigin='anonymous';
+      image.decoding='async';
+      image.onload=()=>{
+        if(sceneryPhotoTextures.get(key)!==state)return;
+        let prepared;
+        try{
+          prepared=typeof createImageBitmap==='function'
+            ?createImageBitmap(image,{resizeWidth:asset.maxWidth||1600,resizeQuality:'high'})
+            :Promise.resolve(image);
+        }catch(error){prepared=Promise.reject(error);}
+        Promise.resolve(prepared).then(bitmap=>{
+          deferSceneryPhotoUpload(()=>{
+            if(sceneryPhotoTextures.get(key)!==state||context!==gl||context.isContextLost?.()){
+              if(bitmap!==image)try{bitmap.close?.();}catch{}
+              return;
+            }
+            let texture=null;
+            try{
+              texture=context.createTexture();
+              if(!texture)throw new Error('写真テクスチャ用GPUメモリを確保できません');
+              context.bindTexture(context.TEXTURE_2D,texture);
+              context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,true);
+              context.texImage2D(context.TEXTURE_2D,0,context.RGBA,context.RGBA,context.UNSIGNED_BYTE,bitmap);
+              context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,false);
+              const width=Number(bitmap.width)||Number(image.naturalWidth)||0;
+              const height=Number(bitmap.height)||Number(image.naturalHeight)||0;
+              const isPOT=value=>value>0&&(value&(value-1))===0;
+              const mipmaps=isPOT(width)&&isPOT(height);
+              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_WRAP_S,context.CLAMP_TO_EDGE);
+              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_WRAP_T,context.CLAMP_TO_EDGE);
+              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MAG_FILTER,context.LINEAR);
+              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MIN_FILTER,mipmaps?context.LINEAR_MIPMAP_LINEAR:context.LINEAR);
+              if(mipmaps)context.generateMipmap(context.TEXTURE_2D);
+              state.texture=texture;state.loading=false;
+            }catch(error){
+              if(texture)try{context.deleteTexture(texture);}catch{}
+              state.failed=true;state.loading=false;
+              console.warn('Circuit photo texture unavailable:',key,error);
+            }finally{
+              try{context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,false);}catch{}
+              if(bitmap!==image)try{bitmap.close?.();}catch{}
+            }
+          });
+        }).catch(error=>{
+          state.failed=true;state.loading=false;
+          console.warn('Circuit photo decode failed:',key,error);
+        });
+      };
+      image.onerror=()=>{
+        state.failed=true;state.loading=false;
+        console.warn('Circuit photo could not be loaded:',key);
+      };
+      image.src=asset.url;
+    }
+    return state.texture;
+  }
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
   let sceneTimeOfDay=15.2;
   const clampSceneHour=value=>Math.max(6.5,Math.min(18,Number.isFinite(Number(value))?Number(value):15.2));
@@ -29,7 +146,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0,mainMeshMs:0,terrainMs:0,runoffMs:0,motegiSceneryMs:0,roadValidationMs:0,roadSurfaceMs:0,barrierMs:0,startGridMs:0,trackDetailsMs:0,brakingBoardsMs:0,regionalSceneryMs:0,suzukaSceneryMs:0,lastCourseSpike:null};
+  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,photoSceneryMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0,mainMeshMs:0,terrainMs:0,runoffMs:0,motegiSceneryMs:0,roadValidationMs:0,roadSurfaceMs:0,barrierMs:0,startGridMs:0,trackDetailsMs:0,brakingBoardsMs:0,regionalSceneryMs:0,suzukaSceneryMs:0,lastCourseSpike:null};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -60,14 +177,27 @@
   const LIVERY_VERTEX_SHADER=`
     attribute vec3 aPosition; attribute vec2 aUv;
     uniform mat4 uProjection; uniform mat4 uView; uniform mat4 uModel;
-    varying vec2 vUv;
-    void main(){vUv=aUv;gl_Position=uProjection*uView*uModel*vec4(aPosition,1.0);}
+    varying vec2 vUv; varying vec3 vViewPosition;
+    void main(){
+      vUv=aUv;
+      vec4 viewPosition=uView*uModel*vec4(aPosition,1.0);
+      vViewPosition=viewPosition.xyz;
+      gl_Position=uProjection*viewPosition;
+    }
   `;
   const LIVERY_FRAGMENT_SHADER=`
     precision mediump float;
     uniform sampler2D uTexture;
-    varying vec2 vUv;
-    void main(){vec4 color=texture2D(uTexture,vUv);if(color.a<0.08)discard;gl_FragColor=color;}
+    uniform float uPhotoFogEnabled; uniform float uPhotoFogStart; uniform float uPhotoFogEnd;
+    uniform vec3 uPhotoFogColor;
+    varying vec2 vUv; varying vec3 vViewPosition;
+    void main(){
+      vec4 color=texture2D(uTexture,vUv);
+      if(color.a<0.08)discard;
+      float fog=smoothstep(uPhotoFogStart,max(uPhotoFogStart+1.0,uPhotoFogEnd),length(vViewPosition))*uPhotoFogEnabled;
+      color.rgb=mix(color.rgb,uPhotoFogColor,fog);
+      gl_FragColor=color;
+    }
   `;
   let particleProgram, particleLoc, particleBuffer;
   const smokeParticles=[];
@@ -497,6 +627,13 @@
     uniform float uTime;
     uniform float uTrackStyle;
     uniform float uTimeOfDay;
+    uniform sampler2D uPhotoPanorama;
+    uniform float uPhotoPanoramaEnabled;
+    uniform float uPhotoPanoramaYaw;
+    uniform float uPhotoPanoramaSpan;
+    uniform float uPhotoPanoramaVStart;
+    uniform float uPhotoPanoramaVSpan;
+    uniform float uPhotoCameraYaw;
     float hash21(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=vec2(dot(p,p+vec2(45.32)));
@@ -534,6 +671,19 @@
       float cirrusField=noise21(vec2(vUv.x*18.0,vUv.y*3.6+uTime*0.003));
       float cirrus=smoothstep(0.66,0.84,cirrusField)*smoothstep(0.38,0.72,h)*0.095;
       sky=mix(sky,vec3(0.91,0.95,0.98),cirrus);
+      // A licensed real-world panorama replaces the synthetic horizon when ready.
+      // Its horizontal crop follows the camera heading; procedural lighting/clouds
+      // remain on top so the image still responds to the selected time of day.
+      vec2 photoUv=vec2(
+        clamp(0.5+(vUv.x-0.5)*uPhotoPanoramaSpan+uPhotoPanoramaYaw+uPhotoCameraYaw*.36,0.002,0.998),
+        clamp(uPhotoPanoramaVStart+vUv.y*uPhotoPanoramaVSpan,0.002,0.998)
+      );
+      vec3 photoScene=texture2D(uPhotoPanorama,photoUv).rgb;
+      vec3 photoWarmth=mix(vec3(1.045,.91,.80),vec3(1.0,.99,.96),1.0-goldenHour);
+      photoScene=min(vec3(1.0),photoScene*photoWarmth);
+      photoScene=mix(photoScene,horizon,smoothstep(.34,.78,h)*.14);
+      float photoMask=smoothstep(.012,.085,h)*(1.0-smoothstep(.68,.91,h));
+      sky=mix(sky,photoScene,photoMask*uPhotoPanoramaEnabled*.96);
       vec2 sunPosition=vec2(mix(0.12,0.82,dayProgress),0.20+sunElevation*.56);
       float sunDistance=length((vUv-sunPosition)*vec2(1.0,1.38));
       float sunDisc=1.0-smoothstep(0.010,0.026,sunDistance);
@@ -544,8 +694,9 @@
       float horizonDelta=(h-0.16)*8.0;
       float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
       sky+=mix(vec3(.96,.55,.36),vec3(.95,.83,.70),1.0-goldenHour)*horizonGlow;
-      // Fuji: a distant mountain with a snow cap; Motegi: wooded ridgelines; Suzuka: low Mie skyline.
-      if(uTrackStyle>.5&&uTrackStyle<1.5){
+      // Keep the hand-built silhouette only as a reliable fallback while a
+      // photographic backdrop is unavailable.
+      if(uPhotoPanoramaEnabled<0.5&&uTrackStyle>.5&&uTrackStyle<1.5){
         float mtX=(vUv.x-.72)/.235;
         float mtProfile=pow(max(0.0,1.0-abs(mtX)),.78);
         float mtTop=.155+.325*mtProfile;
@@ -556,14 +707,14 @@
         float snowMask=mtMask*smoothstep(snowBase-.008,snowBase+.008,h)
           *(1.0-smoothstep(.78,.98,abs(mtX)));
         sky=mix(sky,vec3(.91,.94,.95),snowMask*.96);
-      }else if(uTrackStyle>1.5){
+      }else if(uPhotoPanoramaEnabled<0.5&&uTrackStyle>1.5){
         float farRidge=.205+.018*sin(vUv.x*10.5+.8)+.012*sin(vUv.x*22.0);
         float farMask=1.0-smoothstep(farRidge-.002,farRidge+.002,h);
         sky=mix(sky,vec3(.27,.38,.35),farMask*.92);
         float nearRidge=.176+.018*sin(vUv.x*15.0+1.4)+.012*sin(vUv.x*31.0+.3);
         float nearMask=1.0-smoothstep(nearRidge-.002,nearRidge+.002,h);
         sky=mix(sky,vec3(.16,.29,.22),nearMask*.96);
-      }else{
+      }else if(uPhotoPanoramaEnabled<0.5){
         float lowTown=.167+.010*sin(vUv.x*9.0)+.006*sin(vUv.x*25.0+.5);
         float townMask=1.0-smoothstep(lowTown-.002,lowTown+.002,h);
         sky=mix(sky,vec3(.34,.43,.46),townMask*.75);
@@ -805,7 +956,11 @@
       projection:gl.getUniformLocation(liveryProgram,'uProjection'),
       view:gl.getUniformLocation(liveryProgram,'uView'),
       model:gl.getUniformLocation(liveryProgram,'uModel'),
-      texture:gl.getUniformLocation(liveryProgram,'uTexture')
+      texture:gl.getUniformLocation(liveryProgram,'uTexture'),
+      photoFogEnabled:gl.getUniformLocation(liveryProgram,'uPhotoFogEnabled'),
+      photoFogStart:gl.getUniformLocation(liveryProgram,'uPhotoFogStart'),
+      photoFogEnd:gl.getUniformLocation(liveryProgram,'uPhotoFogEnd'),
+      photoFogColor:gl.getUniformLocation(liveryProgram,'uPhotoFogColor')
     };
     liveryBuffer=gl.createBuffer();
     if(!liveryBuffer)throw new Error('カラーリング画像用バッファを確保できません');
@@ -831,7 +986,14 @@
     gl.linkProgram(skyProgram);
     if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
-      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle'),timeOfDay:gl.getUniformLocation(skyProgram,'uTimeOfDay')};
+      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle'),timeOfDay:gl.getUniformLocation(skyProgram,'uTimeOfDay'),
+      photoPanorama:gl.getUniformLocation(skyProgram,'uPhotoPanorama'),
+      photoPanoramaEnabled:gl.getUniformLocation(skyProgram,'uPhotoPanoramaEnabled'),
+      photoPanoramaYaw:gl.getUniformLocation(skyProgram,'uPhotoPanoramaYaw'),
+      photoPanoramaSpan:gl.getUniformLocation(skyProgram,'uPhotoPanoramaSpan'),
+      photoPanoramaVStart:gl.getUniformLocation(skyProgram,'uPhotoPanoramaVStart'),
+      photoPanoramaVSpan:gl.getUniformLocation(skyProgram,'uPhotoPanoramaVSpan'),
+      photoCameraYaw:gl.getUniformLocation(skyProgram,'uPhotoCameraYaw')};
     skyBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
@@ -4564,7 +4726,7 @@
     if(pendingLiveries.length)await Promise.all(pendingLiveries);
     return true;
   }
-  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
+  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery','photoScenery'];
   function clearGlErrors(){
     if(!gl)return;
     for(let i=0;i<16;i++)if(gl.getError()===gl.NO_ERROR)break;
@@ -4735,6 +4897,7 @@
     carBuffers.clear();vehicleLiveryMeshes.clear();
     for(const state of liveryTextures.values())finishLiveryTextureLoad(state,false);
     liveryTextures.clear();
+    sceneryPhotoTextures.clear();
     liveryAnisoContext=null;liveryAnisoExtension=null;liveryAnisoMax=1;
     liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
@@ -5117,8 +5280,109 @@
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
+    if(!currentCourse.photoScenery)
+      await stage('実景写真の背景・施設テクスチャを準備中…',()=>{currentCourse.photoScenery=buildPhotoScenery(currentCourse);});
+    queueCoursePhotoTextures(currentCourse);
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
   }
+
+  function queueCoursePhotoTextures(course){
+    const definition=COURSE_PHOTO_SCENES[course?.id];
+    if(!definition)return;
+    requestSceneryPhotoTexture(definition.panorama);
+    for(const panel of definition.panels||[])requestSceneryPhotoTexture(panel.asset);
+  }
+  function buildPhotoScenery(course){
+    const definition=COURSE_PHOTO_SCENES[course?.id];
+    if(!definition?.panels?.length||!gl)return null;
+    const path=course.path,n=path.length,distances=new Float64Array(n+1);
+    for(let i=0;i<n;i++){
+      const a=path[i],b=path[(i+1)%n];
+      distances[i+1]=distances[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+    }
+    const lap=distances[n],vertices=[],panels=[];
+    const sample=(distance)=>{
+      const d=((distance%lap)+lap)%lap;
+      let lo=0,hi=n;
+      while(lo+1<hi){const mid=(lo+hi)>>1;if(distances[mid]<=d)lo=mid;else hi=mid;}
+      const a=path[lo],b=path[(lo+1)%n],t=(d-distances[lo])/Math.max(.001,distances[lo+1]-distances[lo]);
+      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)||1;
+      return {x,y,z,fx:dx/length,fz:dz/length,rx:dz/length,rz:-dx/length};
+    };
+    for(const spec of definition.panels){
+      const p=sample(spec.distance),side=spec.side>=0?1:-1;
+      const centerX=p.x+p.rx*side*spec.offset,centerZ=p.z+p.rz*side*spec.offset;
+      const width=spec.width,height=spec.height,bottom=p.y+(spec.bottom||0),top=bottom+height;
+      const leftX=centerX-p.fx*width*.5,rightX=centerX+p.fx*width*.5;
+      const leftZ=centerZ-p.fz*width*.5,rightZ=centerZ+p.fz*width*.5;
+      const first=vertices.length/5;
+      // Full-resolution photograph mapped onto a vertical, world-aligned surface.
+      // The existing 3D grandstands, pit geometry, trees and barriers remain in front.
+      vertices.push(
+        leftX,bottom,leftZ,0,0, rightX,bottom,rightZ,1,0, rightX,top,rightZ,1,1,
+        leftX,bottom,leftZ,0,0, rightX,top,rightZ,1,1, leftX,top,leftZ,0,1
+      );
+      panels.push({asset:spec.asset,first,count:6,x:centerX,y:(bottom+top)*.5,z:centerZ,
+        radius:Math.hypot(width*.5,height*.5)+12});
+    }
+    if(!vertices.length)return null;
+    const buffer=gl.createBuffer();
+    if(!buffer)return null;
+    try{
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+      return {buffer,count:vertices.length/5,panels,byteLength:vertices.length*4};
+    }catch(error){
+      try{gl.deleteBuffer(buffer);}catch{}
+      console.warn('Photographic facility meshes unavailable:',error);
+      return null;
+    }
+  }
+  function drawPhotoScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,fogColor,fogNear){
+    if(!resource?.buffer||!resource.panels?.length||!liveryProgram||!liveryLoc)return;
+    let drawing=false,lastTexture=null;
+    for(const panel of resource.panels){
+      const dx=panel.x-eye[0],dy=panel.y-eye[1],dz=panel.z-eye[2];
+      if(cameraMode!=='overview'){
+        const depth=dx*forwardX+dz*forwardZ;
+        if(depth+panel.radius< -20)continue;
+        if(dx*dx+dy*dy+dz*dz>(far+panel.radius+60)**2)continue;
+        const side=Math.abs(dx*rightX+dz*rightZ);
+        const visibleHalf=Math.max(12,Math.max(0,depth+panel.radius)*halfWidth+8);
+        if(side-panel.radius>visibleHalf)continue;
+      }
+      const texture=requestSceneryPhotoTexture(panel.asset);
+      if(!texture)continue;
+      if(!drawing){
+        gl.useProgram(liveryProgram);
+        gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
+        gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
+        gl.uniformMatrix4fv(liveryLoc.model,false,IDENTITY_MATRIX);
+        gl.uniform1i(liveryLoc.texture,0);
+        gl.uniform1f(liveryLoc.photoFogEnabled,1);
+        gl.uniform1f(liveryLoc.photoFogStart,Math.max(90,fogNear*.72));
+        gl.uniform1f(liveryLoc.photoFogEnd,Math.max(240,far*.78));
+        gl.uniform3f(liveryLoc.photoFogColor,fogColor[0],fogColor[1],fogColor[2]);
+        gl.bindBuffer(gl.ARRAY_BUFFER,resource.buffer);
+        gl.enableVertexAttribArray(liveryLoc.position);
+        gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
+        gl.enableVertexAttribArray(liveryLoc.uv);
+        gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
+        drawing=true;
+      }
+      if(lastTexture!==texture){
+        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);lastTexture=texture;
+      }
+      gl.drawArrays(gl.TRIANGLES,panel.first,panel.count);
+    }
+    if(drawing){
+      gl.uniform1f(liveryLoc.photoFogEnabled,0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.useProgram(program);
+    }
+  }
+
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
     if(!resource)return;
     // Older cached resources or failed chunk metadata must still render safely.
@@ -5643,6 +5907,7 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
+    if(liveryLoc.photoFogEnabled!==null)gl.uniform1f(liveryLoc.photoFogEnabled,0);
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
@@ -6117,6 +6382,17 @@
       gl.uniform1f(skyLoc.time,performance.now()*0.000035);
       gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
+      const photoDefinition=COURSE_PHOTO_SCENES[currentCourse.id];
+      const panoramaTexture=photoDefinition?requestSceneryPhotoTexture(photoDefinition.panorama):null;
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture);
+      gl.uniform1i(skyLoc.photoPanorama,0);
+      gl.uniform1f(skyLoc.photoPanoramaEnabled,panoramaTexture?1:0);
+      gl.uniform1f(skyLoc.photoPanoramaYaw,photoDefinition?.yaw||0);
+      gl.uniform1f(skyLoc.photoPanoramaSpan,photoDefinition?.span||1);
+      gl.uniform1f(skyLoc.photoPanoramaVStart,photoDefinition?.vStart??.05);
+      gl.uniform1f(skyLoc.photoPanoramaVSpan,photoDefinition?.vSpan??.86);
+      const skyCameraYaw=Math.atan2(cameraSmooth.target[0]-cameraSmooth.eye[0],cameraSmooth.target[2]-cameraSmooth.eye[2])/(Math.PI*2);
+      gl.uniform1f(skyLoc.photoCameraYaw,skyCameraYaw);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
@@ -6269,9 +6545,17 @@
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
-    raceRenderPerf.suzukaSceneryMs=performance.now()-courseStageStarted;
+    raceRenderPerf.suzukaSceneryMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
+    if(currentCourse.photoScenery){
+      let photoFogColor;
+      if(currentCourse.id==='motegi')photoFogColor=[.68+sceneLight.warmth*.055,.78-sceneLight.warmth*.015,.72-sceneLight.warmth*.035];
+      else if(currentCourse.id==='fuji')photoFogColor=[.72+sceneLight.warmth*.05,.81-sceneLight.warmth*.035,.89-sceneLight.warmth*.07];
+      else photoFogColor=[.73+sceneLight.warmth*.045,.81-sceneLight.warmth*.025,.86-sceneLight.warmth*.05];
+      drawPhotoScenery(currentCourse.photoScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar,photoFogColor,fogNear);
+    }
+    raceRenderPerf.photoSceneryMs=performance.now()-courseStageStarted;
     raceRenderPerf.courseMs=performance.now()-courseDrawStarted;
-    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs};}
+    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs,photoSceneryMs:raceRenderPerf.photoSceneryMs};}
     // AI cars
     const vehicleDrawStarted=performance.now();
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
@@ -6445,6 +6729,8 @@
       gl.uniform1f(skyLoc.time,now*0.000035);
       gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,0.0);
+      gl.uniform1f(skyLoc.photoPanoramaEnabled,0);
+      gl.uniform1f(skyLoc.photoCameraYaw,0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);

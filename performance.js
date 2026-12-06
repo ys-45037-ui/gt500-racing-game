@@ -14,6 +14,7 @@
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
   let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafEnd=0;
+  let lastLoafLongTasks='--',lastLoafFirstUI='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -116,6 +117,19 @@
           const blocking=Math.max(0,Number(entry.blockingDuration)||0);
           const script=loafScriptLabel(entry);
           lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;lastLoafScriptDetail=loafScriptDetails(entry);lastLoafEnd=end;
+          const firstUI=Number(entry.firstUIEventTimestamp);
+          lastLoafFirstUI=Number.isFinite(firstUI)&&firstUI>0
+            ?(firstUI-start>=0?'+':'')+(firstUI-start).toFixed(1)+'ms from LoAF start'
+            :'no UI event / unavailable';
+          let overlapCount=0,overlapMax=0;
+          for(let age=0;age<longTaskCount;age++){
+            const li=(longTaskCursor-1-age+longTaskStarts.length)%longTaskStarts.length;
+            if(longTaskEnds[li]>=start&&longTaskStarts[li]<=end){
+              overlapCount++;
+              overlapMax=Math.max(overlapMax,longTaskDurations[li]);
+            }
+          }
+          lastLoafLongTasks=overlapCount?overlapCount+' task(s), max '+overlapMax.toFixed(1)+'ms':'none recorded in LoAF interval';
           const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
           const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
           const phase=(value)=>Number.isFinite(value)&&value>=0?value.toFixed(1):'--';
@@ -313,6 +327,8 @@
       'LT heap   '+lastLongTaskHeap,
       'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+Math.max(0,now-lastLoafEnd).toFixed(0)+'ms ago · '+lastLoafScript:'none seen'),
       'LoAF scripts '+lastLoafScriptDetail,
+      'LoAF tasks '+lastLoafLongTasks,
+      'LoAF first UI '+lastLoafFirstUI,
       'LoAF phases '+lastLoafPhases,
       'LoAF linked frame '+worstLoafSpikeLine(),
       'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',

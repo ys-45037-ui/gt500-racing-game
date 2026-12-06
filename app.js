@@ -1585,8 +1585,8 @@ $('retry-race')?.addEventListener('click',()=>{
 loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
 
 
-// 2025 standard-body model library. Default GLBs are bundled with the game and
-// automatically cached in this browser; optional user GLBs remain local overrides.
+// 2025 standard-body model library. Shared GLBs are stored on the game server
+// and downloaded/cached automatically; optional user GLBs remain local overrides.
 (() => {
   const status=$('vehicle-model-status');
   const labels={honda:'Honda Civic',toyota:'Toyota Supra',nissan:'Nissan Z'};

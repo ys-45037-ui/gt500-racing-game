@@ -1596,11 +1596,11 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
     const actual=models.filter(model=>model.glb).length;
     const shared=models.filter(model=>model.shared).length;
     status.textContent=actual===3&&shared===3
-      ?'3車種の3D車体を共有サーバーに保存済みです。全プレイヤーが自動取得して使用できます。'
+      ?'3車種をこの端末に保存済みです。起動中のサーバーにも一時共有中（Render Freeのスリープ・再起動・再デプロイでサーバー側の共有データは消去されます）。'
       :actual===3
-        ?'3車種のGLBをこの端末で読み込み済みです。共有サーバーへの初回登録がまだの車種があります。'
+        ?'3車種のGLBをこの端末に保存済みです。サーバー共有は一時的で、再起動後の保持は保証されません。'
         :models.map(model=>(model.glb?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')
-          +' — 共有標準車体を準備中です。初回登録後は他のプレイヤーに自動配信されます。';
+          +' — GLBを端末内に保存できます。サーバーへの共有は稼働中のみ一時的に利用できます。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{
@@ -1611,10 +1611,10 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
       try{
         const result=await window.GT500Race3D.importVehicleModel(file,maker);
         if(status)status.textContent=result.sharedInstalled
-          ?labels[maker]+' を共有サーバーへ初回登録しました。全プレイヤーが自動取得できます。'
+          ?labels[maker]+' をこの端末に保存し、起動中のサーバーにも一時共有しました。サーバーのスリープ・再起動・再デプロイ後は再登録が必要です。'
           :result.sharedAlreadyExists
-            ?labels[maker]+' は共有サーバー登録済みです。今回の変更はこの端末だけに保存しました。'
-            :labels[maker]+' はこの端末に保存しました。共有登録は未完了：'+(result.sharedError||'サーバーを確認してください');
+            ?labels[maker]+' は起動中のサーバーですでに一時共有されています。今回のGLBはこの端末だけに保存しました。'
+            :labels[maker]+' はこの端末に保存しました。サーバーへの一時共有は未完了：'+(result.sharedError||'サーバーを確認してください');
         renderStatus();
       }catch(error){
         if(status)status.textContent='読み込み失敗：'+(error?.message||String(error));

@@ -2,11 +2,7 @@ services:
   - type: web
     name: gt500-circuit-racer
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /
-    disk:
-      name: gt500-vehicle-models
-      mountPath: /var/data
-      sizeGB: 1

@@ -86,6 +86,7 @@
             try{
               texture=context.createTexture();
               if(!texture)throw new Error('写真テクスチャ用GPUメモリを確保できません');
+              context.activeTexture(context.TEXTURE0);
               context.bindTexture(context.TEXTURE_2D,texture);
               context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,true);
               context.texImage2D(context.TEXTURE_2D,0,context.RGBA,context.RGBA,context.UNSIGNED_BYTE,bitmap);
@@ -157,7 +158,7 @@
     raceRenderHealth.reason=reason;
     raceRenderHealth.updatedAt=performance.now();
   }
-  let skyProgram, skyLoc, skyBuffer;
+  let skyProgram, skyLoc, skyBuffer, sceneryPhotoFallbackTexture=null;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
   const LIVERY_SIDE_ROWS=17,LIVERY_SIDE_COLS=81;
@@ -997,6 +998,17 @@
     skyBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    // Keep the panorama sampler complete even before remote images finish loading.
+    sceneryPhotoFallbackTexture=gl.createTexture();
+    if(sceneryPhotoFallbackTexture){
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sceneryPhotoFallbackTexture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([116,142,161,255]));
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    }
     gl.useProgram(program);
     loc = {
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
@@ -1086,7 +1098,7 @@
   function resetFailedRendererInit(){
     rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleInstancing=null;vehicleInstanceBuffer=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
-    environmentTextureSharp=null;environmentTextureSoft=null;
+    environmentTextureSharp=null;environmentTextureSoft=null;sceneryPhotoFallbackTexture=null;
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
   const CAMERA_WORLD_UP=[0,1,0];
@@ -4898,6 +4910,7 @@
     for(const state of liveryTextures.values())finishLiveryTextureLoad(state,false);
     liveryTextures.clear();
     sceneryPhotoTextures.clear();
+    sceneryPhotoFallbackTexture=null;
     liveryAnisoContext=null;liveryAnisoExtension=null;liveryAnisoMax=1;
     liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
@@ -6384,7 +6397,7 @@
       gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
       const photoDefinition=COURSE_PHOTO_SCENES[currentCourse.id];
       const panoramaTexture=photoDefinition?requestSceneryPhotoTexture(photoDefinition.panorama):null;
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture||sceneryPhotoFallbackTexture);
       gl.uniform1i(skyLoc.photoPanorama,0);
       gl.uniform1f(skyLoc.photoPanoramaEnabled,panoramaTexture?1:0);
       gl.uniform1f(skyLoc.photoPanoramaYaw,photoDefinition?.yaw||0);
@@ -6729,6 +6742,8 @@
       gl.uniform1f(skyLoc.time,now*0.000035);
       gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,0.0);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sceneryPhotoFallbackTexture);
+      gl.uniform1i(skyLoc.photoPanorama,0);
       gl.uniform1f(skyLoc.photoPanoramaEnabled,0);
       gl.uniform1f(skyLoc.photoCameraYaw,0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);

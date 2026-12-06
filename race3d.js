@@ -5117,6 +5117,42 @@
     r=Math.round(r);g=Math.round(g);b=Math.round(b);
     return '#'+[r,g,b].map(value=>value.toString(16).padStart(2,'0')).join('');
   }
+  function appendTerrainGrass(data,a,b,c,d,roadDistance,half,cellX,cellZ,seed){
+    // Actual crossed blade geometry supplements the shaded turf material near
+    // the circuit edge. It is baked into the terrain mesh and culled with its chunk.
+    const verge=Math.max(0,Math.min(1,(roadDistance-(half+8))/12));
+    const fade=Math.max(0,Math.min(1,(86-roadDistance)/26));
+    const density=verge*fade;
+    if(density<.12)return;
+    const hash=(x,z,k=0)=>{
+      const v=Math.sin(x*127.1+z*311.7+k*74.7+seed*19.19)*43758.5453;
+      return v-Math.floor(v);
+    };
+    const chance=hash(cellX,cellZ);
+    if(chance>.18+density*.49)return;
+    const centerX=(a[0]+b[0]+c[0]+d[0])*.25;
+    const centerY=(a[1]+b[1]+c[1]+d[1])*.25+.025;
+    const centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
+    const clusterCount=chance>.52?2:1;
+    const palette=['#355f3b','#416c40','#527847','#607746'];
+    for(let cluster=0;cluster<clusterCount;cluster++){
+      const jitterX=(hash(cellX,cellZ,cluster+1)-.5)*3.2;
+      const jitterZ=(hash(cellX,cellZ,cluster+2)-.5)*3.2;
+      const x=centerX+jitterX,y=centerY,z=centerZ+jitterZ;
+      const phase=hash(cellX,cellZ,cluster+3)*Math.PI*2;
+      for(let blade=0;blade<4;blade++){
+        const angle=phase+blade*Math.PI*.5+hash(cellX,cellZ,blade+cluster+4)*.34;
+        const width=.032+hash(cellX,cellZ,blade+cluster+8)*.026;
+        const height=.19+hash(cellX,cellZ,blade+cluster+12)*.20;
+        const lean=.045+height*.28;
+        const sx=Math.sin(angle),sz=Math.cos(angle),dx=Math.cos(angle),dz=Math.sin(angle);
+        const p0=[x-sx*width,y,z+sz*width];
+        const p1=[x+sx*width,y,z-sz*width];
+        const tip=[x+dx*lean,y+height,z+dz*lean];
+        pushTriangle(data,p0,p1,tip,palette[(blade+cluster+Math.floor(chance*7))%palette.length]);
+      }
+    }
+  }
   function buildSuzukaTerrain(course){
     // Broad backdrop terrain can use a lighter centreline sample. The actual road
     // mesh and physics continue to use every original path point.
@@ -5210,6 +5246,7 @@
       const centerX=(a[0]+b[0]+cc[0]+d[0])*.25,centerZ=(a[2]+b[2]+cc[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearestGrid[z][x]);
       pushQuad(data,a,b,cc,d,naturalTerrainColor(centerX,centerZ,1.7,roadDistance,half));
+      appendTerrainGrass(data,a,b,cc,d,roadDistance,half,x,z,1.7);
     }
     return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
   }
@@ -5274,6 +5311,7 @@
       const centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearest[z][x]);
       pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,5.4,roadDistance,half));
+      appendTerrainGrass(data,a,b,c,d,roadDistance,half,x,z,5.4);
     }
     return uploadStaticCourseMesh(data,'富士のコース周辺地形',true);
   }
@@ -5327,6 +5365,7 @@
       const centerX=(a[0]+b[0]+c[0]+d[0])*.25,centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearest[z][x]);
       pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,3.1,roadDistance,half));
+      appendTerrainGrass(data,a,b,c,d,roadDistance,half,x,z,3.1);
     }
     return uploadStaticCourseMesh(data,'もてぎの地形',true);
   }

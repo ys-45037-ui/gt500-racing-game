@@ -4593,7 +4593,9 @@
   }
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
-    carBuffers.clear();vehicleLiveryMeshes.clear();liveryTextures.clear();
+    carBuffers.clear();vehicleLiveryMeshes.clear();
+    for(const state of liveryTextures.values())finishLiveryTextureLoad(state,false);
+    liveryTextures.clear();
     liveryAnisoContext=null;liveryAnisoExtension=null;liveryAnisoMax=1;
     liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();

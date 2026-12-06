@@ -1189,6 +1189,7 @@
     const seamColor=parseHex('#353a3a'),rubberBase=[.218,.229,.233,1];
     const rubberContact=[.184,.193,.197,1];
     const repairDark=parseHex('#3e4546'),repairLight=parseHex('#484e4f');
+    const marbleColors=[parseHex('#303434'),parseHex('#454847'),parseHex('#5a5b55'),parseHex('#282d2e')];
     let travelled=0;
     const point=(p,bank,rx,rz,side,lateral,height)=>[
       p[0]+rx*side*lateral,p[1]+lift+height+bank*side*lateral,p[2]+rz*side*lateral
@@ -1292,6 +1293,35 @@
         const q2=[a[0]+rx*halfSpan+dx/len*thickness,yA,a[2]+rz*halfSpan+dz/len*thickness];
         const q3=[a[0]-rx*halfSpan+dx/len*thickness,yA,a[2]-rz*halfSpan+dz/len*thickness];
         pushQuad(data,q0,q1,q2,q3,parseHex('#414746'));
+      }
+      // Small rubber marbles and aggregate shed by tyres collect just beyond
+      // the kerb on heavily loaded bends. They are sparse, irregular ground flecks,
+      // not particles, so they add no per-frame update or transparency overdraw.
+      if(kerbActive && curvature>.0042 && i%6===2){
+        const t=.28+((i*17)%5)*.105;
+        const baseX=a[0]+dx*t,baseY=a[1]+(b[1]-a[1])*t,baseZ=a[2]+dz*t;
+        const bank=bankA+(bankB-bankA)*t;
+        for(const side of [-1,1]){
+          const count=2+(i%3);
+          for(let k=0;k<count;k++){
+            const lateral=half+.92+((k*7+i)%5)*.115;
+            const along=((k%3)-1)*.24+Math.sin(i*1.9+k*4.7)*.14;
+            const width=.026+((i+k*3)%4)*.009;
+            const length=.038+((i*3+k)%4)*.012;
+            const centerY=baseY+lift+.033+bank*side*lateral;
+            const debrisPoint=(alongOffset,crossOffset)=>[
+              baseX+dx/len*alongOffset+rx*side*(lateral+crossOffset),
+              centerY+bank*side*crossOffset,
+              baseZ+dz/len*alongOffset+rz*side*(lateral+crossOffset)
+            ];
+            const p0=debrisPoint(-length,-width*.5);
+            const p1=debrisPoint(length,-width*.25);
+            const p2=debrisPoint(length*.12,width*.72);
+            const color=marbleColors[(i*5+k*3+(side>0?1:0))%marbleColors.length];
+            if(side>0)pushTriangle(data,p0,p1,p2,color);
+            else pushTriangle(data,p0,p2,p1,color);
+          }
+        }
       }
       // Repaired asphalt panels: shallow, irregularly positioned resurfacing strips
       // follow the local road direction and banking instead of floating as flat decals.

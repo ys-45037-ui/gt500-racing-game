@@ -5173,18 +5173,91 @@
     drawVehicleBody(body,car,[x,baseY,z],yaw,detailed);
     drawImportedVehicleWheels(car,[x,baseY,z],yaw,spin,steer,detailed);
   }
+  let liveryAnisoContext=null,liveryAnisoExtension=null,liveryAnisoMax=1;
   function applyLiveryTextureAnisotropy(texture){
     if(!gl||!texture||gl.isContextLost?.())return;
-    const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
-      ||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
-      ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+    if(liveryAnisoContext!==gl){
+      liveryAnisoContext=gl;liveryAnisoExtension=null;liveryAnisoMax=1;
+      liveryAnisoExtension=gl.getExtension('EXT_texture_filter_anisotropic')
+        ||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+        ||gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+      if(liveryAnisoExtension){
+        liveryAnisoMax=gl.getParameter(liveryAnisoExtension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
+      }
+    }
+    const aniso=liveryAnisoExtension;
     if(!aniso)return;
-    const maxAniso=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1;
     const previous=gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,maxAniso));
+      Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,liveryAnisoMax));
     gl.bindTexture(gl.TEXTURE_2D,previous);
+  }
+  function scheduleLiveryTextureUpload(cacheKey,state,source,bitmap=null){
+    if(state.uploadQueued)return;
+    state.uploadQueued=true;
+    const upload=()=>{
+      state.uploadQueued=false;
+      if(liveryTextures.get(cacheKey)!==state||!gl||gl.isContextLost?.()){
+        try{bitmap?.close?.();}catch{}
+        state.loading=false;
+        if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
+        return;
+      }
+      const uploadGL=gl;
+      let texture=null;
+      try{
+        texture=uploadGL.createTexture();
+        if(!texture)throw new Error('チームラッピング用テクスチャを確保できません');
+        uploadGL.bindTexture(uploadGL.TEXTURE_2D,texture);
+        uploadGL.pixelStorei(uploadGL.UNPACK_FLIP_Y_WEBGL,true);
+        // SVG decoding/rasterization is prepared through createImageBitmap before
+        // reaching WebGL. Do not pass an SVG HTMLImageElement directly to texImage2D
+        // from its onload handler: Chromium may rasterize it synchronously on the
+        // race main thread and block animation/input for hundreds of milliseconds.
+        uploadGL.texImage2D(uploadGL.TEXTURE_2D,0,uploadGL.RGBA,uploadGL.RGBA,
+          uploadGL.UNSIGNED_BYTE,bitmap||source);
+        const imageWidth=Number(bitmap?.width)||Number(source?.naturalWidth)||Number(source?.width)||0;
+        const imageHeight=Number(bitmap?.height)||Number(source?.naturalHeight)||Number(source?.height)||0;
+        const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;
+        const canUseMipmaps=isPowerOfTwo(imageWidth)&&isPowerOfTwo(imageHeight);
+        if(canUseMipmaps)uploadGL.generateMipmap(uploadGL.TEXTURE_2D);
+        uploadGL.texParameteri(uploadGL.TEXTURE_2D,uploadGL.TEXTURE_MIN_FILTER,
+          canUseMipmaps?uploadGL.LINEAR_MIPMAP_LINEAR:uploadGL.LINEAR);
+        uploadGL.texParameteri(uploadGL.TEXTURE_2D,uploadGL.TEXTURE_MAG_FILTER,uploadGL.LINEAR);
+        uploadGL.texParameteri(uploadGL.TEXTURE_2D,uploadGL.TEXTURE_WRAP_S,uploadGL.CLAMP_TO_EDGE);
+        uploadGL.texParameteri(uploadGL.TEXTURE_2D,uploadGL.TEXTURE_WRAP_T,uploadGL.CLAMP_TO_EDGE);
+        applyLiveryTextureAnisotropy(texture);
+        if(uploadGL!==gl||uploadGL.isContextLost?.()){
+          try{uploadGL.deleteTexture(texture);}catch{}
+          texture=null;
+          state.loading=false;
+          if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
+          return;
+        }
+        state.texture=texture;
+        state.loading=false;
+      }catch(error){
+        if(texture){try{uploadGL.deleteTexture(texture);}catch{}}
+        // Older engines may not accept ImageBitmap as a WebGL source. Keep a
+        // compatibility path, but still schedule it outside the image load event.
+        if(bitmap&&state.image&&!state.directFallbackAttempted){
+          state.directFallbackAttempted=true;
+          scheduleLiveryTextureUpload(cacheKey,state,state.image,null);
+        }else{
+          state.loading=false;
+          console.warn('Vehicle livery texture failed:',cacheKey,error);
+          if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
+        }
+      }finally{
+        try{bitmap?.close?.();}catch{}
+      }
+    };
+    if(typeof requestIdleCallback==='function'){
+      requestIdleCallback(upload,{timeout:1500});
+    }else{
+      setTimeout(upload,80);
+    }
   }
   function ensureLiveryTexture(car){
     const no=String(car?.no||''),maker=vehicleMakerKey(car);
@@ -5199,34 +5272,44 @@
       :isHonda?'/assets/liveries/honda-civic-2025-atlas.svg':`/assets/liveries/supra-${no}.svg`;
     const asset=assetPath+'?v=team-curved-glb-wrap-20261202';
     let state=liveryTextures.get(cacheKey);
+    if(state?.gl!==gl){
+      if(state?.texture){try{state.gl?.deleteTexture(state.texture);}catch{}}
+      liveryTextures.delete(cacheKey);state=null;
+    }
     if(state?.texture)return state.texture;
     if(!state){
-      state={texture:null,loading:true,image:new Image()};
+      state={texture:null,loading:true,uploadQueued:false,image:new Image(),gl};
       liveryTextures.set(cacheKey,state);
       state.image.onload=()=>{
-        state.loading=false;
-        if(!gl||gl.isContextLost?.())return;
-        try{
-          const texture=gl.createTexture();
-          if(!texture)throw new Error('チームラッピング用テクスチャを確保できません');
-          gl.bindTexture(gl.TEXTURE_2D,texture);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,state.image);
-          const imageWidth=state.image.naturalWidth||state.image.width;
-          const imageHeight=state.image.naturalHeight||state.image.height;
-          const isPowerOfTwo=value=>value>0&&(value&(value-1))===0;
-          const canUseMipmaps=isPowerOfTwo(imageWidth)&&isPowerOfTwo(imageHeight);
-          if(canUseMipmaps)gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,
-            canUseMipmaps?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-          applyLiveryTextureAnisotropy(texture);
-          state.texture=texture;
-        }catch(error){console.warn('Vehicle livery texture failed:',cacheKey,error);liveryTextures.delete(cacheKey);}
+        if(liveryTextures.get(cacheKey)!==state)return;
+        if(!gl||gl.isContextLost?.()||state.gl!==gl){
+          state.loading=false;
+          liveryTextures.delete(cacheKey);
+          return;
+        }
+        const image=state.image;
+        if(typeof createImageBitmap==='function'){
+          try{
+            createImageBitmap(image).then(bitmap=>{
+              scheduleLiveryTextureUpload(cacheKey,state,image,bitmap);
+            }).catch(error=>{
+              // Preserve the existing artwork if asynchronous rasterization is not
+              // supported for this SVG; the fallback is deferred to idle time.
+              console.warn('Vehicle livery async rasterization fallback:',cacheKey,error);
+              scheduleLiveryTextureUpload(cacheKey,state,image,null);
+            });
+            return;
+          }catch(error){
+            console.warn('Vehicle livery async rasterization unavailable:',cacheKey,error);
+          }
+        }
+        scheduleLiveryTextureUpload(cacheKey,state,image,null);
       };
-      state.image.onerror=()=>{state.loading=false;console.warn('Vehicle livery image could not load:',asset);};
+      state.image.onerror=()=>{
+        state.loading=false;
+        console.warn('Vehicle livery image could not load:',asset);
+        if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
+      };
       state.image.src=asset;
     }
     return state.texture;

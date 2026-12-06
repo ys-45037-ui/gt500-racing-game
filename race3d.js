@@ -5153,16 +5153,23 @@
     return uploadStaticCourseMesh(data,'路面メッシュ');
   }
 
-  function naturalTerrainColor(x,z,seed=0){
+  function naturalTerrainColor(x,z,seed=0,roadDistance=Infinity,trackHalfWidth=7){
     // Low-frequency rolling patches, medium field variation and sub-patch breakup.
-    // The mesh remains low-poly/static; the shader supplies the finer blade detail.
+    // A subtle soil-to-turf transition forms a believable worn verge around the circuit.
     const broad=Math.sin(x*.013+seed*.7+Math.cos(z*.009-seed)*.9)
       *Math.cos(z*.016-seed*.5);
     const middle=Math.sin(x*.081+z*.057+seed*1.9)
       *Math.sin(z*.069-x*.047+seed*.4);
     const fine=Math.sin((x+z)*.31+Math.sin(x*.17-z*.13)*1.6);
     const tone=Math.max(0,Math.min(1,.50+broad*.17+middle*.105+fine*.035));
-    const r=Math.round(43+tone*13),g=Math.round(76+tone*24),b=Math.round(46+tone*15);
+    let r=43+tone*13,g=76+tone*24,b=46+tone*15;
+    const edgeT=Math.max(0,Math.min(1,(roadDistance-(trackHalfWidth+8))/30));
+    const smoothEdge=edgeT*edgeT*(3-2*edgeT);
+    const wornVerge=(1-smoothEdge)*.34;
+    r=r*(1-wornVerge)+102*wornVerge;
+    g=g*(1-wornVerge)+91*wornVerge;
+    b=b*(1-wornVerge)+69*wornVerge;
+    r=Math.round(r);g=Math.round(g);b=Math.round(b);
     return '#'+[r,g,b].map(value=>value.toString(16).padStart(2,'0')).join('');
   }
   function buildSuzukaTerrain(course){
@@ -5256,7 +5263,8 @@
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],cc=grid[z+1][x+1],d=grid[z][x+1];
       const centerX=(a[0]+b[0]+cc[0]+d[0])*.25,centerZ=(a[2]+b[2]+cc[2]+d[2])*.25;
-      pushQuad(data,a,b,cc,d,naturalTerrainColor(centerX,centerZ,1.7));
+      const roadDistance=Math.sqrt(nearestGrid[z][x]);
+      pushQuad(data,a,b,cc,d,naturalTerrainColor(centerX,centerZ,1.7,roadDistance,half));
     }
     return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
   }
@@ -5308,7 +5316,8 @@
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],c=grid[z+1][x+1],d=grid[z][x+1];
       const centerX=(a[0]+b[0]+c[0]+d[0])*.25,centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
-      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,3.1));
+      const roadDistance=Math.sqrt(nearest[z][x]);
+      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,3.1,roadDistance,half));
     }
     return uploadStaticCourseMesh(data,'もてぎの地形',true);
   }

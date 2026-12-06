@@ -1245,10 +1245,10 @@
             const inner=half+.03+((i*7)%3)*.055,outer=inner+.16;
             const start=[px-dx/len*along,py,pz-dz/len*along];
             const end=[px+dx/len*along,py+(b[1]-a[1])*(along*2/Math.max(len,1)),pz+dz/len*along];
-            const q0=point(start,bank,rx,rz,side,inner,.001);
-            const q1=point(end,bank,rx,rz,side,inner,.001);
-            const q2=point(end,bank,rx,rz,side,outer,.001);
-            const q3=point(start,bank,rx,rz,side,outer,.001);
+            const q0=point(start,bank,rx,rz,side,inner,.088);
+            const q1=point(end,bank,rx,rz,side,inner,.088);
+            const q2=point(end,bank,rx,rz,side,outer,.088);
+            const q3=point(start,bank,rx,rz,side,outer,.088);
             const scuffColor=(i%34===5)?parseHex('#77736a'):parseHex('#68675f');
             if(side>0)pushQuad(data,q0,q1,q2,q3,scuffColor);
             else pushQuad(data,q0,q3,q2,q1,scuffColor);

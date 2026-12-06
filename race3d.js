@@ -297,32 +297,50 @@
             vWorldPosition.x*.60+vWorldPosition.z*.80);
           float fastFine=noise21(asphaltUv*5.2)-.5;
           float fastBroad=noise21(asphaltUv*.19)-.5;
-          float fastAggregate=noise21(asphaltUv*18.0)-.5;
+          float fastAggregate=noise21(asphaltUv*24.0)-.5;
+          float fastMicroPores=noise21(asphaltUv*46.0);
           float fastPatch=noise21(asphaltUv*.34)-.5;
           float fastRubber=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
           float fastSeal=noise21(vec2(asphaltUv.x*.22+4.7,asphaltUv.y*.62));
-          fastAlbedo*=1.0+(fastFine*.050+fastBroad*.065+fastAggregate*.032+fastPatch*.040)*fastAsphaltMask;
-          fastAlbedo*=1.0-(1.0-smoothstep(.20,.76,fastRubber))*.034*fastAsphaltMask;
-          fastAlbedo*=1.0-(1.0-smoothstep(.24,.76,fastSeal))*.020*fastAsphaltMask;
+          float fastStoneGlint=smoothstep(.76,.94,fastMicroPores);
+          float fastStonePores=1.0-smoothstep(.20,.43,fastMicroPores);
+          fastAlbedo*=1.0+(fastFine*.058+fastBroad*.071+fastAggregate*.038+fastPatch*.045)*fastAsphaltMask;
+          fastAlbedo*=1.0-fastStonePores*.026*fastAsphaltMask;
+          fastAlbedo+=vec3(.010,.010,.009)*fastStoneGlint*fastAsphaltMask;
+          // Rubbered-in racing lines stay broad and low-contrast rather than looking like painted stripes.
+          fastAlbedo*=1.0-(1.0-smoothstep(.20,.76,fastRubber))*.043*fastAsphaltMask;
+          // Old sealant and patch boundaries create restrained tonal changes in the pavement.
+          fastAlbedo*=1.0-(1.0-smoothstep(.24,.76,fastSeal))*.024*fastAsphaltMask;
         }
         // Procedural ground detail: fine grass variation, sparse soil and gravel
         // mottling are generated in world space, so they remain stable while driving.
         float greenMask=smoothstep(.025,.105,vColor.g-vColor.r*.92)
           *smoothstep(.018,.09,vColor.g-vColor.b*.96)*(1.0-fastAsphaltMask);
         if(greenMask>.01){
-          float grassFine=noise21(vWorldPosition.xz*1.65)-.5;
-          float grassPatch=noise21(vWorldPosition.xz*.105)-.5;
-          float grassTuft=noise21(vWorldPosition.xz*4.8)-.5;
-          fastAlbedo*=1.0+(grassFine*.11+grassPatch*.17+grassTuft*.04)*greenMask;
+          float grassFine=noise21(vWorldPosition.xz*1.85)-.5;
+          float grassPatch=noise21(vWorldPosition.xz*.085)-.5;
+          float grassTuft=noise21(vWorldPosition.xz*5.4)-.5;
+          float grassDryPatch=smoothstep(.08,.34,grassPatch);
+          float grassBladePhase=vWorldPosition.x*2.15+vWorldPosition.z*3.25+grassPatch*4.2;
+          float grassBlade=pow(max(0.0,sin(grassBladePhase)),12.0);
+          fastAlbedo*=1.0+(grassFine*.105+grassPatch*.23+grassTuft*.055+(grassBlade-.08)*.075)*greenMask;
+          fastAlbedo*=vec3(1.0+grassDryPatch*.026,1.0-grassDryPatch*.062,1.0-grassDryPatch*.048)*greenMask
+            +vec3(1.0)*(1.0-greenMask);
         }
         float neutralGround=1.0-smoothstep(.045,.15,length(vColor.rgb-vec3(dot(vColor.rgb,vec3(.333)))));
         float gravelMask=neutralGround*(1.0-fastAsphaltMask)
           *smoothstep(.27,.39,dot(vColor.rgb,vec3(.333)))
           *(1.0-smoothstep(.72,.84,dot(vColor.rgb,vec3(.333))));
         if(gravelMask>.01){
-          float gravelFine=noise21(vWorldPosition.xz*3.7)-.5;
-          float gravelCoarse=noise21(vWorldPosition.xz*.72)-.5;
-          fastAlbedo*=1.0+(gravelFine*.145+gravelCoarse*.11)*gravelMask;
+          float gravelFine=noise21(vWorldPosition.xz*4.6)-.5;
+          float gravelCoarse=noise21(vWorldPosition.xz*.62)-.5;
+          float gravelPebbles=noise21(vWorldPosition.xz*9.2);
+          float gravelDust=smoothstep(.22,.67,gravelCoarse+.5);
+          float gravelFleck=smoothstep(.77,.94,gravelPebbles);
+          fastAlbedo*=1.0+(gravelFine*.16+gravelCoarse*.14)*gravelMask;
+          fastAlbedo*=vec3(1.0+gravelDust*.045,1.0+gravelDust*.025,1.0-gravelDust*.018)*gravelMask
+            +vec3(1.0)*(1.0-gravelMask);
+          fastAlbedo+=vec3(.026,.024,.020)*gravelFleck*gravelMask;
         }
         // A slightly lower sky fill and broader direct-light response create more readable
         // sun-facing and shaded surfaces without adding a shadow-map render pass.
@@ -485,22 +503,38 @@
           vWorldPosition.x*.60+vWorldPosition.z*.80);
         fineGrain=noise21(asphaltUv*5.2)-0.5;
         broadGrain=noise21(asphaltUv*0.19)-0.5;
-        aggregateGrain=noise21(asphaltUv*17.0)-0.5;
+        aggregateGrain=noise21(asphaltUv*24.0)-0.5;
         patchGrain=noise21(asphaltUv*.34+vec2(3.1,8.7))-.5;
         rubberPolish=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
       }
-      albedo*=1.0+(fineGrain*0.052+broadGrain*0.071+aggregateGrain*.030+patchGrain*.038)*asphaltMask;
+      float asphaltMicroPores=0.5,asphaltMicroGlint=0.0;
+      if(asphaltMask>0.001){
+        vec2 microUv=vec2(vWorldPosition.x*.80-vWorldPosition.z*.60,
+          vWorldPosition.x*.60+vWorldPosition.z*.80);
+        asphaltMicroPores=noise21(microUv*46.0);
+        asphaltMicroGlint=smoothstep(.77,.95,asphaltMicroPores);
+      }
+      albedo*=1.0+(fineGrain*0.058+broadGrain*0.073+aggregateGrain*.038+patchGrain*.045)*asphaltMask;
+      albedo*=1.0-(1.0-smoothstep(.20,.44,asphaltMicroPores))*.026*asphaltMask;
+      albedo+=vec3(.010,.010,.009)*asphaltMicroGlint*asphaltMask;
       // The darkest lanes are polished by repeated tyre traffic, not painted stripes.
       float rubberWear=smoothstep(0.16,0.78,rubberPolish);
-      albedo*=1.0-rubberWear*0.046*asphaltMask;
+      albedo*=1.0-rubberWear*0.052*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)
         *smoothstep(0.11,0.28,paintColor.g)*(1.0-uVehicleGeneratedPBR);
-      float turfGrain=0.0;
-      if(foliageMask>0.001)turfGrain=noise21(vWorldPosition.xz*1.25)-0.5;
-      // One stable noise octave retains natural variation with less fragment work.
-      albedo*=1.0+turfGrain*0.30*foliageMask;
+      float turfGrain=0.0,turfFine=0.0,turfTuft=0.0,turfBlade=0.0;
+      if(foliageMask>0.001){
+        turfGrain=noise21(vWorldPosition.xz*.085)-0.5;
+        turfFine=noise21(vWorldPosition.xz*1.9)-0.5;
+        turfTuft=noise21(vWorldPosition.xz*5.1)-0.5;
+        turfBlade=pow(max(0.0,sin(vWorldPosition.x*2.1+vWorldPosition.z*3.15+turfGrain*4.0)),12.0);
+      }
+      float turfDryness=smoothstep(.08,.34,turfGrain);
+      albedo*=1.0+(turfGrain*.22+turfFine*.11+turfTuft*.055+(turfBlade-.08)*.075)*foliageMask;
+      albedo*=vec3(1.0+turfDryness*.026,1.0-turfDryness*.060,1.0-turfDryness*.047)*foliageMask
+        +vec3(1.0)*(1.0-foliageMask);
       float roughness=mix(0.78,0.24,smoothstep(0.10,0.72,chroma));
       // Keep very dark slick rubber matte; only the blue-green glass tint receives glass polish.
       float glassLike=(1.0-smoothstep(0.02,0.18,chroma))
@@ -693,7 +727,7 @@
       // remain on top so the image still responds to the selected time of day.
       vec2 photoUv=vec2(
         clamp(0.5+(vUv.x-0.5)*uPhotoPanoramaSpan+uPhotoPanoramaYaw+uPhotoCameraYaw*.36,0.002,0.998),
-        clamp(uPhotoPanoramaVStart+vUv.y*uPhotoPanoramaVSpan,0.002,0.998)
+        clamp(uPhotoPanoramaVStart+(1.0-vUv.y)*uPhotoPanoramaVSpan,0.002,0.998)
       );
       vec3 photoScene=texture2D(uPhotoPanorama,photoUv).rgb;
       vec3 photoWarmth=mix(vec3(1.045,.91,.80),vec3(1.0,.99,.96),1.0-goldenHour);
@@ -5118,6 +5152,19 @@
     }
     return uploadStaticCourseMesh(data,'路面メッシュ');
   }
+
+  function naturalTerrainColor(x,z,seed=0){
+    // Low-frequency rolling patches, medium field variation and sub-patch breakup.
+    // The mesh remains low-poly/static; the shader supplies the finer blade detail.
+    const broad=Math.sin(x*.013+seed*.7+Math.cos(z*.009-seed)*.9)
+      *Math.cos(z*.016-seed*.5);
+    const middle=Math.sin(x*.081+z*.057+seed*1.9)
+      *Math.sin(z*.069-x*.047+seed*.4);
+    const fine=Math.sin((x+z)*.31+Math.sin(x*.17-z*.13)*1.6);
+    const tone=Math.max(0,Math.min(1,.50+broad*.17+middle*.105+fine*.035));
+    const r=Math.round(43+tone*13),g=Math.round(76+tone*24),b=Math.round(46+tone*15);
+    return '#'+[r,g,b].map(value=>value.toString(16).padStart(2,'0')).join('');
+  }
   function buildSuzukaTerrain(course){
     // Broad backdrop terrain can use a lighter centreline sample. The actual road
     // mesh and physics continue to use every original path point.
@@ -5208,7 +5255,8 @@
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],cc=grid[z+1][x+1],d=grid[z][x+1];
-      pushQuad(data,a,b,cc,d,((x*17+z*31)%11)<5?'#35583b':'#3b6241');
+      const centerX=(a[0]+b[0]+cc[0]+d[0])*.25,centerZ=(a[2]+b[2]+cc[2]+d[2])*.25;
+      pushQuad(data,a,b,cc,d,naturalTerrainColor(centerX,centerZ,1.7));
     }
     return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
   }
@@ -5259,7 +5307,8 @@
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],c=grid[z+1][x+1],d=grid[z][x+1];
-      pushQuad(data,a,b,c,d,((x*19+z*29)%13)<6?'#355b3e':'#3d6645');
+      const centerX=(a[0]+b[0]+c[0]+d[0])*.25,centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
+      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,3.1));
     }
     return uploadStaticCourseMesh(data,'もてぎの地形',true);
   }

@@ -10,8 +10,12 @@
   // circuit remains authoritative; photos add distant context and facility detail.
   const SCENERY_PHOTO_ASSETS={
     'fuji-panorama':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/8/84/Fuji_FINAL.jpg',
-      maxWidth:2048
+      url:'https://upload.wikimedia.org/wikipedia/commons/c/c9/Fuji_Speedway_with_Mount_Fuji.jpg',
+      maxWidth:1800
+    },
+    'fuji-start-line':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/3/3b/Fuji_Speedway_start-finish.jpg',
+      maxWidth:1440
     },
     'fuji-pit':{
       url:'https://upload.wikimedia.org/wikipedia/commons/c/ca/Fisco_pit.jpg',
@@ -32,20 +36,30 @@
     'suzuka-pit':{
       url:'https://upload.wikimedia.org/wikipedia/commons/5/59/Suzuka_Circuit_Pit_Building.jpg',
       maxWidth:1440
+    },
+    'suzuka-grandstands':{
+      url:'https://upload.wikimedia.org/wikipedia/commons/5/57/Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg',
+      maxWidth:1800
     }
   };
   const COURSE_PHOTO_SCENES={
     fuji:{
-      panorama:'fuji-panorama',yaw:.08,span:.64,vStart:.06,vSpan:.82,
-      panels:[{asset:'fuji-pit',distance:55,side:1,offset:198,width:216,height:132,bottom:8}]
+      panorama:'fuji-panorama',yaw:.08,span:.86,vStart:.08,vSpan:.84,
+      panels:[
+        {asset:'fuji-start-line',distance:55,side:-1,offset:146,width:224,height:54,bottom:3},
+        {asset:'fuji-pit',distance:55,side:1,offset:178,width:216,height:48,bottom:3}
+      ]
     },
     motegi:{
       panorama:'motegi-corner',yaw:.02,span:.92,vStart:.04,vSpan:.90,
-      panels:[{asset:'motegi-grandstand',distance:4660,side:-1,offset:216,width:194,height:130,bottom:8}]
+      panels:[{asset:'motegi-grandstand',distance:4660,side:-1,offset:184,width:194,height:42,bottom:3}]
     },
     suzuka:{
       panorama:'suzuka-forest',yaw:-.045,span:.88,vStart:.08,vSpan:.80,
-      panels:[{asset:'suzuka-pit',distance:165,side:1,offset:228,width:252,height:166,bottom:8}]
+      panels:[
+        {asset:'suzuka-pit',distance:165,side:1,offset:190,width:226,height:48,bottom:3},
+        {asset:'suzuka-grandstands',distance:5780,side:-1,offset:172,width:214,height:52,bottom:3}
+      ]
     }
   };
   const sceneryPhotoTextures=new Map();

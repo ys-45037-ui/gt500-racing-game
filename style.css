@@ -262,3 +262,12 @@
 .vehicle-model-override-grid label{display:block;color:#b6c8d0;font-size:9px;line-height:1.5}
 .vehicle-model-override-grid input{display:block;width:100%;margin-top:5px;padding:6px;border:1px solid #45606f;border-radius:3px;background:#0c151e;color:#e9f1f2;font-size:9px}
 @media(max-width:760px){.vehicle-model-override-grid{grid-template-columns:1fr}}
+
+/* Licensed real-world track photographs used as distant backdrops and facility context. */
+.photo-attribution-panel{margin:10px 0 18px;padding:10px 13px;border:1px solid #2c4656;border-radius:7px;background:#101b25;color:#aebfc8;font-size:11px}
+.photo-attribution-panel summary{cursor:pointer;color:#d7e5e9;font-weight:700;letter-spacing:.02em}
+.photo-attribution-list{padding-top:8px;line-height:1.75}
+.photo-attribution-list p{margin:6px 0}
+.photo-attribution-list strong{color:#e4edf0}
+.photo-attribution-list a{color:#8ec9d0;text-decoration:underline;text-underline-offset:2px}
+.photo-attribution-list small{display:block;margin-top:8px;color:#8da2ad;line-height:1.6}

@@ -2427,17 +2427,20 @@
           const x=a.x+(b.x-a.x)*t+(nx/nl)*side*1.65;
           const z=a.z+(b.z-a.z)*t+(nz/nl)*side*1.65;
           const y=a.y+(b.y-a.y)*t,forward=[dx/span,dz/span];
-          const center=[x,y+4.12,z],label='MP'+String(marshalStationIndex++).padStart(2,'0');
+          const right=[forward[1],-forward[0]],faceX=x+right[0]*side*.161,
+            faceZ=z+right[1]*side*.161,label='MP'+String(marshalStationIndex++).padStart(2,'0');
           for(const supportSide of [-.92,.92]){
-            const bracket=[x+forward[1]*supportSide,y+4.12,z-forward[0]*supportSide];
-            orientedBox(data,bracket,[.13,1.28,.18],forward,'#68767d');
+            const bracket=[x+forward[0]*supportSide+right[0]*side*.16,y+4.12,
+              z+forward[1]*supportSide+right[1]*side*.16];
+            orientedBox(data,bracket,[.14,1.28,.18],forward,'#68767d');
           }
-          orientedBox(data,center,[2.42,1.18,.30],forward,'#253239');
-          planeRect(data,[x,y+4.12,z],forward,2.20,.94,'#e5c54b',side);
-          bitmapText(data,[x,y+4.08,z],forward,label,.092,'#19252b',side);
+          orientedBox(data,[x,y+4.12,z],[.30,1.18,2.42],forward,'#253239');
+          planeRect(data,[faceX,y+4.12,faceZ],forward,2.20,.94,'#e5c54b',side);
+          bitmapText(data,[faceX,y+4.08,faceZ],forward,label,.092,'#19252b',side);
           for(let lamp=0;lamp<3;lamp++){
-            const lateral=(lamp-1)*.36,light=[x+forward[1]*lateral,y+4.83,z-forward[0]*lateral];
-            orientedBox(data,light,[.20,.16,.22],forward,
+            const lateral=(lamp-1)*.36,light=[faceX+forward[0]*lateral,y+4.83,
+              faceZ+forward[1]*lateral];
+            orientedBox(data,light,[.18,.16,.18],forward,
               lamp===0?'#c94c43':lamp===1?'#e9c34b':'#4b9a68');
           }
           nextMarshalAt+=330;

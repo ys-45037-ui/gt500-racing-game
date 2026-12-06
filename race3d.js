@@ -5547,7 +5547,7 @@
         distanceRow.push(bestD2);
         surfaceRow.push(bestSurface);
       }
-      grid.push(row);nearest.push(distanceRow);
+      grid.push(row);nearest.push(distanceRow);surfaceGrid.push(surfaceRow);
     }
     const raw=grid.map(row=>row.map(p=>p[1]));
     for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){

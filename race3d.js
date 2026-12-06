@@ -1229,12 +1229,29 @@
           // Narrow transverse anti-slip grooves are modelled as actual surface strips.
           if(i%3===0){
             const t=.5,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t;
-            const bank=(bankA+bankB)*.5,span=.77,along=Math.min(.075,len*.11);
+            const bank=(bankA+bankB)*.5,along=Math.min(.075,len*.11);
             const p0=[px+rx*side*(half-.17)-dx/len*along,py+lift+.087+bank*side*(half-.17),pz+rz*side*(half-.17)-dz/len*along];
             const p1=[px+rx*side*(half+.62)-dx/len*along,py+lift+.087+bank*side*(half+.62),pz+rz*side*(half+.62)-dz/len*along];
             const p2=[px+rx*side*(half+.62)+dx/len*along,py+lift+.087+bank*side*(half+.62),pz+rz*side*(half+.62)+dz/len*along];
             const p3=[px+rx*side*(half-.17)+dx/len*along,py+lift+.087+bank*side*(half-.17),pz+rz*side*(half-.17)+dz/len*along];
-            pushQuad(data,p0,p1,p2,p3,kerbGroove);
+            if(side>0)pushQuad(data,p0,p1,p2,p3,kerbGroove);
+            else pushQuad(data,p0,p3,p2,p1,kerbGroove);
+          }
+          // Faint scuffs on the kerb crown show repeated tyre contact on corner exits.
+          if(i%17===5){
+            const t=.47,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.087;
+            const bank=bankA+(bankB-bankA)*t;
+            const along=.18+((i*3)%4)*.035;
+            const inner=half+.03+((i*7)%3)*.055,outer=inner+.16;
+            const start=[px-dx/len*along,py,pz-dz/len*along];
+            const end=[px+dx/len*along,py+(b[1]-a[1])*(along*2/Math.max(len,1)),pz+dz/len*along];
+            const q0=point(start,bank,rx,rz,side,inner,.001);
+            const q1=point(end,bank,rx,rz,side,inner,.001);
+            const q2=point(end,bank,rx,rz,side,outer,.001);
+            const q3=point(start,bank,rx,rz,side,outer,.001);
+            const scuffColor=(i%34===5)?parseHex('#77736a'):parseHex('#68675f');
+            if(side>0)pushQuad(data,q0,q1,q2,q3,scuffColor);
+            else pushQuad(data,q0,q3,q2,q1,scuffColor);
           }
         }
       }

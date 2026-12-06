@@ -1286,14 +1286,22 @@
     }
   }
   function appendDistantRidges(data,course){
+    // Build a distant landscape only on the true outside of the closed circuit.
+    // Offsetting both sides of a tight hairpin folds the inner ridge back over
+    // the racing surface; polygon winding gives us a stable outside direction.
     const source=visualPath(course,900),n=source.length;
     if(n<80)return;
     const distances=new Float64Array(n+1);
+    let signedArea=0,baseY=0;
     for(let i=0;i<n;i++){
       const a=source[i],b=source[(i+1)%n];
       distances[i+1]=distances[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+      signedArea+=a[0]*b[2]-b[0]*a[2];
+      baseY+=a[1];
     }
     const lap=distances[n],half=course.width*.5;
+    baseY/=n;
+    const outerSide=signedArea>=0?1:-1;
     const sample=distance=>{
       const d=((distance%lap)+lap)%lap;
       let lo=0,hi=n;
@@ -1301,41 +1309,81 @@
       const a=source[lo],b=source[(lo+1)%n];
       const t=(d-distances[lo])/Math.max(.001,distances[lo+1]-distances[lo]);
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
-      return {x:a[0]+dx*t,y:a[1]+(b[1]-a[1])*t,z:a[2]+dz*t,
-        rx:dz/len,rz:-dx/len,d};
+      return {x:a[0]+dx*t,z:a[2]+dz*t,rx:dz/len,rz:-dx/len,d};
     };
-    const spacing=Math.max(68,lap/72),samples=[];
+    const spacing=Math.max(52,lap/96),samples=[];
     for(let d=0;d<lap;d+=spacing)samples.push(sample(d));
-    if(samples.length<20)return;
-    const rows=[half+150,half+225,half+315,half+420,half+545];
+    if(samples.length<24)return;
+
+    // The first foothill now begins well beyond run-off, fences and grandstands.
+    // Several wider, lower-frequency bands create a layered horizon rather than
+    // a steep wall immediately beside the circuit.
+    const rows=[half+230,half+330,half+470,half+640,half+850,half+1100,half+1400];
     const palettes=course.id==='motegi'
-      ?['#304d3e','#49664a','#3a5844','#2b473d']
+      ?['#355640','#41634a','#52715a','#637d67','#718579','#7b8983']
       :course.id==='fuji'
-        ?['#425950','#5b7063','#465e57','#344a47']
-        :['#344b46','#50675b','#3e584f','#2d4744'];
-    for(const side of [-1,1]){
-      const strips=rows.map(()=>[]);
-      for(const p of samples){
-        const broad=Math.sin(p.d*.0037+side*1.15)*.5+.5;
-        const peaks=Math.sin(p.d*.0108+side*.72)*.5+Math.sin(p.d*.0048+1.8)*.5;
-        const baseDrop=4.0+(rows[0]-half)*.018;
-        const ridge=[-baseDrop,10+broad*7,30+broad*18+peaks*7,17+broad*11+peaks*4,3+broad*4];
-        for(let band=0;band<rows.length;band++){
-          const offset=rows[band],lateral=side*offset;
-          strips[band].push([
-            p.x+p.rx*lateral,
-            p.y+ridge[band]-Math.max(0,offset-180)*.014,
-            p.z+p.rz*lateral
-          ]);
-        }
+        ?['#354f44','#45614f','#536e5b','#667d6b','#788981','#7f8d91']
+        :['#344e46','#435f50','#536d5b','#667b69','#77867d','#7c898d'];
+
+    const strips=rows.map(()=>[]);
+    const ridgeBase=course.id==='fuji'?1.12:course.id==='motegi'?.92:1;
+    for(const p of samples){
+      const broad=Math.sin(p.d*.0019+outerSide*.8)*.5+.5;
+      const medium=Math.sin(p.d*.0047+1.4)*.5+Math.sin(p.d*.0031+outerSide*1.7)*.5;
+      const peak=Math.sin(p.d*.0086+outerSide*.55)*.5;
+      const heights=[
+        -2.2,
+        1.5+broad*2.8,
+        11+broad*7+medium*2,
+        28+broad*13+peak*6,
+        (course.id==='fuji'?59:48)*ridgeBase+broad*20+peak*9,
+        29+broad*14+medium*5,
+        7+broad*5
+      ];
+      for(let band=0;band<rows.length;band++){
+        const offset=rows[band],lateral=outerSide*offset;
+        const undulation=Math.sin(p.d*.0008+band*.73)*1.35;
+        strips[band].push([
+          p.x+p.rx*lateral,
+          baseY+heights[band]+undulation,
+          p.z+p.rz*lateral
+        ]);
       }
-      for(let band=0;band<rows.length-1;band++){
-        for(let i=0;i<samples.length;i++){
-          const next=(i+1)%samples.length;
-          const paletteIndex=(band+(i%7===0?1:0)+(side>0?0:2))%palettes.length;
-          pushQuad(data,strips[band][i],strips[band][next],
-            strips[band+1][next],strips[band+1][i],parseHex(palettes[paletteIndex]));
-        }
+    }
+
+    // A path-distance guard is retained even though the ridge is on the outer
+    // side. It rejects any vertex/quad that folds back toward the circuit at a
+    // very tight bend or near Suzuka's grade-separated crossing.
+    const routeSegments=source.map((a,i)=>({a,b:source[(i+1)%n]}));
+    const distanceToRouteSq=(x,z)=>{
+      let best=Infinity;
+      for(const seg of routeSegments){
+        const vx=seg.b[0]-seg.a[0],vz=seg.b[2]-seg.a[2];
+        const len2=vx*vx+vz*vz||1;
+        const t=Math.max(0,Math.min(1,((x-seg.a[0])*vx+(z-seg.a[2])*vz)/len2));
+        const dx=x-(seg.a[0]+vx*t),dz=z-(seg.a[2]+vz*t),d2=dx*dx+dz*dz;
+        if(d2<best)best=d2;
+      }
+      return best;
+    };
+    const safeDistance=half+58,safeDistanceSq=safeDistance*safeDistance;
+    const vertexDistance=strips.map(strip=>strip.map(p=>distanceToRouteSq(p[0],p[2])));
+    for(let band=0;band<rows.length-1;band++){
+      for(let i=0;i<samples.length;i++){
+        const next=(i+1)%samples.length;
+        const a=strips[band][i],b=strips[band][next];
+        const c=strips[band+1][next],d=strips[band+1][i];
+        if(vertexDistance[band][i]<safeDistanceSq||
+           vertexDistance[band][next]<safeDistanceSq||
+           vertexDistance[band+1][next]<safeDistanceSq||
+           vertexDistance[band+1][i]<safeDistanceSq)continue;
+        const centerX=(a[0]+b[0]+c[0]+d[0])*.25;
+        const centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
+        if(distanceToRouteSq(centerX,centerZ)<safeDistanceSq)continue;
+        const paletteIndex=Math.min(palettes.length-1,band);
+        const variation=(i%11===0)?1:(i%7===0?-1:0);
+        const color=palettes[Math.max(0,Math.min(palettes.length-1,paletteIndex+variation))];
+        pushQuad(data,a,b,c,d,parseHex(color));
       }
     }
   }

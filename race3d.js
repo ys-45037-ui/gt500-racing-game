@@ -6,6 +6,17 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
+  let sceneTimeOfDay=15.2;
+  const clampSceneHour=value=>Math.max(6.5,Math.min(18,Number.isFinite(Number(value))?Number(value):15.2));
+  function sceneSunLighting(hour=sceneTimeOfDay){
+    const progress=Math.max(0,Math.min(1,(clampSceneHour(hour)-6)/12));
+    const elevation=Math.max(.18,Math.sin(progress*Math.PI));
+    const horizontal=Math.sqrt(Math.max(.12,1-elevation*elevation));
+    const azimuth=(progress-.5)*1.42;
+    const direction=[Math.sin(azimuth)*horizontal,elevation,Math.cos(azimuth)*horizontal];
+    const warmth=1-Math.max(0,Math.min(1,(elevation-.22)/.66));
+    return {direction,sunColor:[1,.985-warmth*.13,.955-warmth*.23],warmth,elevation,progress};
+  }
   // Limit fill-rate on integrated GPUs without removing scene geometry or vehicle skins.
   const MAX_RENDER_PIXELS = 1572864;
   // Imported GLB silhouettes and liveries remain visible at every distance; only micro-detail changes.
@@ -90,7 +101,7 @@
   `;
   const FRAG = `
     precision mediump float;
-    uniform vec3 uLightDirection; uniform vec3 uFogColor;
+    uniform vec3 uLightDirection; uniform vec3 uFogColor; uniform vec3 uSunColor;
     uniform float uFogNear; uniform float uFogFar;
     uniform vec4 uGlbBaseColor; uniform float uGlbPaint; uniform float uGlbWheelMask; uniform float uGlbHighDetail;
     uniform float uVehicleGeneratedPBR;
@@ -133,11 +144,19 @@
         // Keep the asphalt's fine-grain/rubbered racing-line feel in the cheaper path.
         float fastAsphaltMask=1.0-smoothstep(.025,.14,length(vColor.rgb-vec3(.27,.29,.31)));
         if(fastAsphaltMask>.01){
-          float fastFine=noise21(vWorldPosition.xz*5.2)-.5;
-          float fastBroad=noise21(vWorldPosition.xz*.19)-.5;
-          float rubberLine=noise21(vec2(vWorldPosition.x*.10+vWorldPosition.z*.018,vWorldPosition.z*.42));
-          fastAlbedo*=1.0+(fastFine*.065+fastBroad*.075)*fastAsphaltMask;
-          fastAlbedo*=1.0-(1.0-smoothstep(.18,.72,rubberLine))*.042*fastAsphaltMask;
+          // Rotated world-space sampling avoids a visible grid while adding asphalt aggregate,
+          // aged repair patches and long, low-contrast polished tyre paths.
+          vec2 asphaltUv=vec2(vWorldPosition.x*.80-vWorldPosition.z*.60,
+            vWorldPosition.x*.60+vWorldPosition.z*.80);
+          float fastFine=noise21(asphaltUv*5.2)-.5;
+          float fastBroad=noise21(asphaltUv*.19)-.5;
+          float fastAggregate=noise21(asphaltUv*18.0)-.5;
+          float fastPatch=noise21(asphaltUv*.34)-.5;
+          float fastRubber=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
+          float fastSeal=noise21(vec2(asphaltUv.x*.22+4.7,asphaltUv.y*.62));
+          fastAlbedo*=1.0+(fastFine*.050+fastBroad*.065+fastAggregate*.032+fastPatch*.040)*fastAsphaltMask;
+          fastAlbedo*=1.0-(1.0-smoothstep(.20,.76,fastRubber))*.034*fastAsphaltMask;
+          fastAlbedo*=1.0-(1.0-smoothstep(.24,.76,fastSeal))*.020*fastAsphaltMask;
         }
         // Procedural ground detail: fine grass variation, sparse soil and gravel
         // mottling are generated in world space, so they remain stable while driving.
@@ -163,13 +182,13 @@
         float fastWrapDiffuse=max(0.0,(dot(fastNormal,fastLight)+.16)/1.16);
         float fastAmbient=.48+.25*fastHemi;
         float fastDirect=.49*fastWrapDiffuse;
-        vec3 fastColor=fastAlbedo*(fastAmbient+fastDirect);
+        vec3 fastColor=fastAlbedo*fastAmbient+fastAlbedo*uSunColor*fastDirect;
         // Keep asphalt matte, while painted metal, glass frames and concrete retain
         // a restrained highlight instead of sharing one plastic-looking specular value.
         float fastSurfaceGloss=mix(.16,.032,fastAsphaltMask);
         fastSurfaceGloss=mix(fastSurfaceGloss,.045,greenMask);
         float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),30.0);
-        fastColor+=vec3(.085,.10,.115)*fastSpec*fastSurfaceGloss*5.0;
+        fastColor+=uSunColor*vec3(.085,.10,.115)*fastSpec*fastSurfaceGloss*5.0;
         float fastFog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
         fastColor=mix(fastColor,srgbToLinear(uFogColor),fastFog);
         fastColor=acesToneMap(fastColor);
@@ -292,9 +311,9 @@
         vec3 distantView=normalize(-vViewPosition);
         float distantDiffuse=max(dot(distantNormal,distantLight),0.0);
         float distantHemi=clamp(distantNormal.y*.5+.5,0.0,1.0);
-        vec3 distantColor=srgbToLinear(paintColor.rgb)*(.60+.20*distantHemi+.34*distantDiffuse);
+        vec3 distantColor=srgbToLinear(paintColor.rgb)*(.60+.20*distantHemi)+srgbToLinear(paintColor.rgb)*uSunColor*(.34*distantDiffuse);
         float distantSpec=pow(max(dot(reflect(-distantLight,distantNormal),distantView),0.0),18.0);
-        distantColor+=vec3(.09,.105,.12)*distantSpec;
+        distantColor+=uSunColor*vec3(.09,.105,.12)*distantSpec;
         float distantFog=smoothstep(uFogNear,uFogFar,length(vViewPosition));
         distantColor=mix(distantColor,srgbToLinear(uFogColor),distantFog);
         distantColor=acesToneMap(distantColor);
@@ -313,16 +332,20 @@
       float neutralSurface=1.0-smoothstep(0.045,0.15,chroma);
       float asphaltMask=neutralSurface*smoothstep(0.13,0.23,luminance)
         *(1.0-smoothstep(0.48,0.72,luminance))*(1.0-uVehicleGeneratedPBR);
-      float fineGrain=0.0,broadGrain=0.0;
+      float fineGrain=0.0,broadGrain=0.0,aggregateGrain=0.0,patchGrain=0.0,rubberPolish=0.0;
       if(asphaltMask>0.001){
-        fineGrain=noise21(vWorldPosition.xz*5.2)-0.5;
-        broadGrain=noise21(vWorldPosition.xz*0.19)-0.5;
+        vec2 asphaltUv=vec2(vWorldPosition.x*.80-vWorldPosition.z*.60,
+          vWorldPosition.x*.60+vWorldPosition.z*.80);
+        fineGrain=noise21(asphaltUv*5.2)-0.5;
+        broadGrain=noise21(asphaltUv*0.19)-0.5;
+        aggregateGrain=noise21(asphaltUv*17.0)-0.5;
+        patchGrain=noise21(asphaltUv*.34+vec2(3.1,8.7))-.5;
+        rubberPolish=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
       }
-      albedo*=1.0+(fineGrain*0.072+broadGrain*0.095)*asphaltMask;
-      // Reuse the same stable grain field to suggest subtle rubbered-in racing lines
-      // without adding another texture fetch or fragment-noise octave.
-      float rubberWear=smoothstep(0.06,0.24,broadGrain+fineGrain*0.22);
-      albedo*=1.0-rubberWear*0.058*asphaltMask;
+      albedo*=1.0+(fineGrain*0.052+broadGrain*0.071+aggregateGrain*.030+patchGrain*.038)*asphaltMask;
+      // The darkest lanes are polished by repeated tyre traffic, not painted stripes.
+      float rubberWear=smoothstep(0.16,0.78,rubberPolish);
+      albedo*=1.0-rubberWear*0.046*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)
@@ -382,7 +405,7 @@
       vec3 sky=vec3(0.48,0.57,0.68), ground=vec3(0.20,0.19,0.16);
       float hemi=clamp(n.y*0.5+0.5,0.0,1.0);
       vec3 ambient=mix(ground,sky,hemi)*diffuseColor*0.72;
-      vec3 direct=(diffuseColor/3.14159265+specular)*vec3(4.0,3.82,3.55)*ndl;
+      vec3 direct=(diffuseColor/3.14159265+specular)*uSunColor*vec3(4.0,3.82,3.55)*ndl;
       // Analytic environment reflection approximates broad sky reflections on polished GT bodywork.
       vec3 reflectedDirection=reflect(-v,n);
       float envLongitude=atan(reflectedDirection.z,reflectedDirection.x);
@@ -473,6 +496,7 @@
     varying vec2 vUv;
     uniform float uTime;
     uniform float uTrackStyle;
+    uniform float uTimeOfDay;
     float hash21(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=vec2(dot(p,p+vec2(45.32)));
@@ -495,8 +519,11 @@
     }
     void main(){
       float h=clamp(vUv.y,0.0,1.0);
-      vec3 horizon=vec3(0.72,0.80,0.85);
-      vec3 zenith=vec3(0.115,0.245,0.405);
+      float dayProgress=clamp((uTimeOfDay-6.0)/12.0,0.0,1.0);
+      float sunElevation=max(0.16,sin(dayProgress*3.14159265));
+      float goldenHour=1.0-smoothstep(0.20,0.84,sunElevation);
+      vec3 horizon=mix(vec3(0.93,0.62,0.46),vec3(0.72,0.80,0.85),1.0-goldenHour*.78);
+      vec3 zenith=mix(vec3(0.065,0.105,0.19),vec3(0.115,0.245,0.405),1.0-goldenHour*.20);
       vec3 sky=mix(horizon,zenith,pow(h,0.76));
       vec2 cloudUv=vec2(vUv.x*3.8,vUv.y*2.0+uTime*0.002);
       float cloudField=clouds(cloudUv);
@@ -507,14 +534,16 @@
       float cirrusField=noise21(vec2(vUv.x*18.0,vUv.y*3.6+uTime*0.003));
       float cirrus=smoothstep(0.66,0.84,cirrusField)*smoothstep(0.38,0.72,h)*0.095;
       sky=mix(sky,vec3(0.91,0.95,0.98),cirrus);
-      float sunDistance=length((vUv-vec2(0.79,0.78))*vec2(1.0,1.38));
-      float sunDisc=1.0-smoothstep(0.012,0.028,sunDistance);
-      float sunGlow=exp(-sunDistance*15.5)*0.17;
-      float sunAureole=exp(-sunDistance*5.2)*0.045;
-      sky+=vec3(1.0,0.84,0.68)*(sunDisc*0.66+sunGlow+sunAureole);
+      vec2 sunPosition=vec2(mix(0.12,0.82,dayProgress),0.20+sunElevation*.56);
+      float sunDistance=length((vUv-sunPosition)*vec2(1.0,1.38));
+      float sunDisc=1.0-smoothstep(0.010,0.026,sunDistance);
+      float sunGlow=exp(-sunDistance*15.5)*mix(.12,.18,1.0-goldenHour);
+      float sunAureole=exp(-sunDistance*5.2)*mix(.032,.052,1.0-goldenHour);
+      vec3 sunTint=mix(vec3(1.0,.57,.38),vec3(1.0,.90,.73),1.0-goldenHour);
+      sky+=sunTint*(sunDisc*0.66+sunGlow+sunAureole);
       float horizonDelta=(h-0.16)*8.0;
       float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
-      sky+=vec3(0.95,0.83,0.70)*horizonGlow;
+      sky+=mix(vec3(.96,.55,.36),vec3(.95,.83,.70),1.0-goldenHour)*horizonGlow;
       // Fuji: a distant mountain with a snow cap; Motegi: wooded ridgelines; Suzuka: low Mie skyline.
       if(uTrackStyle>.5&&uTrackStyle<1.5){
         float mtX=(vUv.x-.72)/.235;
@@ -593,22 +622,25 @@
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) || 'Shader compile failed');
     return sh;
   }
-  function buildRacingEnvironmentTextures(){
+  function buildRacingEnvironmentTextures(hour=sceneTimeOfDay){
     // A lightweight procedural 360-degree lighting probe: sky, sun, treeline,
     // grandstand silhouettes, pit buildings and trackside ground all contribute
     // to reflections without requiring external image downloads or another render pass.
-    const width=512,height=256;
+    const width=768,height=384;
+    const progress=Math.max(0,Math.min(1,(clampSceneHour(hour)-6)/12));
+    const elevation=Math.max(.16,Math.sin(progress*Math.PI));
+    const warmth=1-Math.max(0,Math.min(1,(elevation-.20)/.66));
     const source=document.createElement('canvas');
     source.width=width;source.height=height;
     const ctx=source.getContext('2d');
     if(!ctx)return null;
 
-    const sky=ctx.createLinearGradient(0,0,0,148);
-    sky.addColorStop(0,'#315a7c');
+    const sky=ctx.createLinearGradient(0,0,0,height*.58);
+    sky.addColorStop(0,'#294c6d');
     sky.addColorStop(.42,'#7595ad');
-    sky.addColorStop(.78,'#b8c7ca');
-    sky.addColorStop(1,'#e2d9c9');
-    ctx.fillStyle=sky;ctx.fillRect(0,0,width,150);
+    sky.addColorStop(.78,warmth>.25?'#c5aaa1':'#b8c7ca');
+    sky.addColorStop(1,warmth>.25?'#e6b79b':'#e2d9c9');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,width,height*.59);
 
     // Layered soft cloud banks, with deterministic placement to keep the probe stable.
     for(let i=0;i<42;i++){
@@ -621,11 +653,11 @@
       cloud.addColorStop(1,'rgba(222,235,242,0)');
       ctx.fillStyle=cloud;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();
     }
-    const sunX=width*.90,sunY=height*.135;
+    const sunX=width*(.10+progress*.80),sunY=height*(.13+(1-elevation)*.20);
     const sunGlow=ctx.createRadialGradient(sunX,sunY,2,sunX,sunY,74);
-    sunGlow.addColorStop(0,'rgba(255,250,226,.96)');
-    sunGlow.addColorStop(.12,'rgba(255,238,204,.62)');
-    sunGlow.addColorStop(.42,'rgba(255,224,181,.19)');
+    sunGlow.addColorStop(0,'rgba(255,250,231,.96)');
+    sunGlow.addColorStop(.12,warmth>.25?'rgba(255,214,179,.66)':'rgba(255,238,204,.62)');
+    sunGlow.addColorStop(.42,warmth>.25?'rgba(255,176,137,.23)':'rgba(255,224,181,.19)');
     sunGlow.addColorStop(1,'rgba(255,220,180,0)');
     ctx.fillStyle=sunGlow;ctx.fillRect(sunX-76,sunY-76,152,152);
 
@@ -799,7 +831,7 @@
     gl.linkProgram(skyProgram);
     if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
-      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle')};
+      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle'),timeOfDay:gl.getUniformLocation(skyProgram,'uTimeOfDay')};
     skyBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
@@ -810,7 +842,7 @@
       instance2:gl.getAttribLocation(program,'aInstance2'),instance3:gl.getAttribLocation(program,'aInstance3'),
       vehicleInstanced:gl.getUniformLocation(program,'uVehicleInstanced'),
       projection: gl.getUniformLocation(program, 'uProjection'), view: gl.getUniformLocation(program, 'uView'), model: gl.getUniformLocation(program, 'uModel'),
-      light: gl.getUniformLocation(program, 'uLightDirection'), fog: gl.getUniformLocation(program, 'uFogColor'),
+      light: gl.getUniformLocation(program, 'uLightDirection'), sunColor:gl.getUniformLocation(program,'uSunColor'), fog: gl.getUniformLocation(program, 'uFogColor'),
       fogNear: gl.getUniformLocation(program, 'uFogNear'), fogFar: gl.getUniformLocation(program, 'uFogFar'),
       glbBaseColor:gl.getUniformLocation(program,'uGlbBaseColor'),glbPaint:gl.getUniformLocation(program,'uGlbPaint'),
       glbWheelMask:gl.getUniformLocation(program,'uGlbWheelMask'),glbHighDetail:gl.getUniformLocation(program,'uGlbHighDetail'),
@@ -832,7 +864,7 @@
     }
     gl.uniform1f(loc.vehicleInstanced,0);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
-    const environmentTextures=buildRacingEnvironmentTextures();
+    const environmentTextures=buildRacingEnvironmentTextures(sceneTimeOfDay);
     environmentTextureSharp=environmentTextures?.sharp||null;
     environmentTextureSoft=environmentTextures?.soft||null;
     gl.useProgram(program);
@@ -1250,6 +1282,60 @@
       }
     }
   }
+  function appendDistantRidges(data,course){
+    const source=visualPath(course,900),n=source.length;
+    if(n<80)return;
+    const distances=new Float64Array(n+1);
+    for(let i=0;i<n;i++){
+      const a=source[i],b=source[(i+1)%n];
+      distances[i+1]=distances[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+    }
+    const lap=distances[n],half=course.width*.5;
+    const sample=distance=>{
+      const d=((distance%lap)+lap)%lap;
+      let lo=0,hi=n;
+      while(lo+1<hi){const mid=(lo+hi)>>1;if(distances[mid]<=d)lo=mid;else hi=mid;}
+      const a=source[lo],b=source[(lo+1)%n];
+      const t=(d-distances[lo])/Math.max(.001,distances[lo+1]-distances[lo]);
+      const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      return {x:a[0]+dx*t,y:a[1]+(b[1]-a[1])*t,z:a[2]+dz*t,
+        rx:dz/len,rz:-dx/len,d};
+    };
+    const spacing=Math.max(68,lap/72),samples=[];
+    for(let d=0;d<lap;d+=spacing)samples.push(sample(d));
+    if(samples.length<20)return;
+    const rows=[half+150,half+225,half+315,half+420,half+545];
+    const palettes=course.id==='motegi'
+      ?['#304d3e','#49664a','#3a5844','#2b473d']
+      :course.id==='fuji'
+        ?['#425950','#5b7063','#465e57','#344a47']
+        :['#344b46','#50675b','#3e584f','#2d4744'];
+    for(const side of [-1,1]){
+      const strips=rows.map(()=>[]);
+      for(const p of samples){
+        const broad=Math.sin(p.d*.0037+side*1.15)*.5+.5;
+        const peaks=Math.sin(p.d*.0108+side*.72)*.5+Math.sin(p.d*.0048+1.8)*.5;
+        const baseDrop=4.0+(rows[0]-half)*.018;
+        const ridge=[-baseDrop,10+broad*7,30+broad*18+peaks*7,17+broad*11+peaks*4,3+broad*4];
+        for(let band=0;band<rows.length;band++){
+          const offset=rows[band],lateral=side*offset;
+          strips[band].push([
+            p.x+p.rx*lateral,
+            p.y+ridge[band]-Math.max(0,offset-180)*.014,
+            p.z+p.rz*lateral
+          ]);
+        }
+      }
+      for(let band=0;band<rows.length-1;band++){
+        for(let i=0;i<samples.length;i++){
+          const next=(i+1)%samples.length;
+          const paletteIndex=(band+(i%7===0?1:0)+(side>0?0:2))%palettes.length;
+          pushQuad(data,strips[band][i],strips[band][next],
+            strips[band+1][next],strips[band+1][i],parseHex(palettes[paletteIndex]));
+        }
+      }
+    }
+  }
   function buildSuzukaScenery(course){
     if(course.id!=='suzuka')return null;
     const pts=course.path,n=pts.length,dist=[0],total=[];
@@ -1564,7 +1650,8 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観',true);
+    appendDistantRidges(data,course);
+    return uploadStaticCourseMesh(data,'鈴鹿サーキット景観・遠景地形',true);
   }
   // Fuji / Motegi trackside scenery: approximate distance-based facilities and readable boards.
   function buildRegionalScenery(course){
@@ -1842,7 +1929,8 @@
         }
       }
     }
-    return uploadStaticCourseMesh(data,'富士・もてぎ景観',true);
+    appendDistantRidges(data,course);
+    return uploadStaticCourseMesh(data,'富士・もてぎ景観・遠景地形',true);
   }
   function buildFujiBrakingBoards(course){
     if(course.id!=='fuji')return null;
@@ -5976,7 +6064,8 @@
       gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
       gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
       gl.uniform1f(skyLoc.time,performance.now()*0.000035);
-       gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
+      gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
+      gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
@@ -5984,10 +6073,12 @@
     gl.depthFunc(gl.LESS);gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
     updateRaceRenderHealth('scene');
-    gl.uniform3f(loc.light,-.38,.91,.27);
-    if(currentCourse.id==='motegi')gl.uniform3f(loc.fog,.68,.78,.72);
-    else if(currentCourse.id==='fuji')gl.uniform3f(loc.fog,.72,.81,.89);
-    else gl.uniform3f(loc.fog,.73,.81,.86);
+    const sceneLight=sceneSunLighting(sceneTimeOfDay),sunDirection=sceneLight.direction;
+    gl.uniform3f(loc.light,sunDirection[0],sunDirection[1],sunDirection[2]);
+    gl.uniform3f(loc.sunColor,sceneLight.sunColor[0],sceneLight.sunColor[1],sceneLight.sunColor[2]);
+    if(currentCourse.id==='motegi')gl.uniform3f(loc.fog,.68+sceneLight.warmth*.055,.78-sceneLight.warmth*.015,.72-sceneLight.warmth*.035);
+    else if(currentCourse.id==='fuji')gl.uniform3f(loc.fog,.72+sceneLight.warmth*.05,.81-sceneLight.warmth*.035,.89-sceneLight.warmth*.07);
+    else gl.uniform3f(loc.fog,.73+sceneLight.warmth*.045,.81-sceneLight.warmth*.025,.86-sceneLight.warmth*.05);
     gl.uniform1f(loc.fogNear,fogNear);gl.uniform1f(loc.fogFar,fogFar);
     const camDx=cameraSmooth.target[0]-cameraSmooth.eye[0],camDz=cameraSmooth.target[2]-cameraSmooth.eye[2],camLength=Math.hypot(camDx,camDz)||1;
     const camForwardX=camDx/camLength,camForwardZ=camDz/camLength,camRightX=camForwardZ,camRightZ=-camForwardX;
@@ -6392,5 +6483,20 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,perf:{...raceRenderPerf},contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!raceRenderHealth.roadBuffer,roadBufferBytes:Number(raceRenderHealth.roadBufferBytes)||0,roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},getRenderPerf(){return raceRenderPerf;},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
+  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,setTimeOfDay(hour=15.2){
+    sceneTimeOfDay=clampSceneHour(hour);
+    if(gl&&!gl.isContextLost?.()&&rendererReady){
+      const textures=buildRacingEnvironmentTextures(sceneTimeOfDay);
+      if(textures?.sharp&&textures?.soft){
+        try{if(environmentTextureSharp)gl.deleteTexture(environmentTextureSharp);if(environmentTextureSoft)gl.deleteTexture(environmentTextureSoft);}catch{}
+        environmentTextureSharp=textures.sharp;environmentTextureSoft=textures.soft;
+        gl.useProgram(program);
+        gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSharp);
+        gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,environmentTextureSoft);
+        gl.uniform1i(loc.environmentSharp,1);gl.uniform1i(loc.environmentSoft,2);
+        gl.uniform1f(loc.environmentEnabled,1);gl.activeTexture(gl.TEXTURE0);
+      }
+    }
+    return sceneTimeOfDay;
+  },startShowroom,stopShowroom,importVehicleModel,restoreVehicleModels,getVehicleModelStatus,getRenderDiagnostics(){return {...raceRenderHealth,perf:{...raceRenderPerf},contextLost:!!gl?.isContextLost?.(),rendererReady:!!rendererReady,roadBuffer:!!raceRenderHealth.roadBuffer,roadBufferBytes:Number(raceRenderHealth.roadBufferBytes)||0,roadVertices:Number(currentCourse?.roadOverlay?.count)||0,course:currentCourse?.id||'-'};},getRenderPerf(){return raceRenderPerf;},get mapPoints(){return currentCourse?.path||[];},get width(){return currentCourse?.width||14;},get length(){return currentCourse?.length||4563;},get ready(){return !!rendererReady&&!!gl&&!gl.isContextLost?.();}};
 })();

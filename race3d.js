@@ -52,6 +52,8 @@
   const vehicleLiveryMeshes=new Map();
   let environmentTextureSharp=null,environmentTextureSoft=null;
   const importedVehicleModels=new Map(), importedVehicleMeshes=new Map();
+  const sharedVehicleModels=new Set();
+  const VEHICLE_MODEL_MAKERS=['honda','toyota','nissan'];
   let vehicleInstancing=null,vehicleInstanceBuffer=null;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
@@ -3416,8 +3418,26 @@
     await writeVehicleModelRecord({maker:key,fileName:model.fileName,arrayBuffer:bytes,updatedAt:Date.now(),source:'user'});
     importedVehicleModels.set(key,model);
     if(gl&&!gl.isContextLost?.())uploadImportedVehicleMesh(model);
+    let sharedInstalled=false,sharedAlreadyExists=false,sharedError='';
+    try{
+      const response=await fetch('./api/vehicle-models/'+key,{
+        method:'PUT',credentials:'same-origin',cache:'no-store',
+        headers:{'Content-Type':'model/gltf-binary'},body:bytes
+      });
+      if(response.status===201){sharedInstalled=true;sharedVehicleModels.add(key);}
+      else if(response.status===409){sharedAlreadyExists=true;sharedVehicleModels.add(key);}
+      else{
+        const detail=await response.json().catch(()=>null);
+        sharedError=detail?.message||detail?.error||('HTTP '+response.status);
+        console.warn('Shared '+key+' vehicle model was not installed:',sharedError);
+      }
+    }catch(error){
+      sharedError=error?.message||String(error);
+      console.warn('Shared '+key+' vehicle model upload unavailable:',error);
+    }
     window.dispatchEvent(new CustomEvent('gt500-vehicle-models-ready',{detail:getVehicleModelStatus()}));
-    return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,bounds:model.bounds,savedLocally:true};
+    return {maker:key,fileName:model.fileName,vertexCount:model.vertexCount,triangleCount:model.triangleCount,
+      bounds:model.bounds,savedLocally:true,sharedInstalled,sharedAlreadyExists,sharedError};
   }
   function makeGeneratedVehicleRecord(maker){
     const labels={honda:'Civic Type R-GT',toyota:'GR Supra GT500',nissan:'Z NISMO GT500'};
@@ -3435,15 +3455,37 @@
     vehicleRestorePromise=(async()=>{
       let records=[];
       try{records=await readVehicleModelRecords();}
-      catch(error){console.warn('Browser model storage unavailable; native GT500 models will be used in memory:',error);}
-      const saved=new Map(records.filter(record=>record?.arrayBuffer&&['honda','toyota','nissan'].includes(record.maker)).map(record=>[record.maker,record]));
-      for(const maker of ['honda','toyota','nissan']){
+      catch(error){console.warn('Browser model storage unavailable; shared GT500 models will be loaded in memory:',error);}
+      const saved=new Map(records.filter(record=>record?.arrayBuffer&&VEHICLE_MODEL_MAKERS.includes(record.maker)).map(record=>[record.maker,record]));
+      try{
+        const manifestResponse=await fetch('./api/vehicle-models',{credentials:'same-origin',cache:'no-store'});
+        if(manifestResponse.ok){
+          const manifest=await manifestResponse.json();
+          for(const entry of manifest.models||[])if(VEHICLE_MODEL_MAKERS.includes(entry.maker)&&entry.available)sharedVehicleModels.add(entry.maker);
+        }
+      }catch(error){console.warn('Shared GT500 vehicle library is not reachable:',error);}
+      for(const maker of VEHICLE_MODEL_MAKERS){
         let model=importedVehicleModels.get(maker)||null;
         if(!model){
           const record=saved.get(maker);
           if(record){
             try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
-            catch(error){console.warn('Saved '+maker+' GLB was invalid; the game built-in 3D body will be used:',error);}
+            catch(error){console.warn('Saved '+maker+' GLB was invalid; the shared game model will be tried:',error);}
+          }
+        }
+        if(!model&&sharedVehicleModels.has(maker)){
+          try{
+            const response=await fetch('./api/vehicle-models/'+maker,{credentials:'same-origin',cache:'force-cache'});
+            if(!response.ok)throw new Error('HTTP '+response.status);
+            const bytes=await response.arrayBuffer();
+            model=parseGlbVehicle(bytes,maker,maker+' shared GT500 3D model.glb');
+            importedVehicleModels.set(maker,model);
+            try{
+              await writeVehicleModelRecord({maker,fileName:model.fileName,arrayBuffer:bytes,updatedAt:Date.now(),source:'shared'});
+            }catch(error){console.warn('Shared '+maker+' model loaded but could not be cached locally:',error);}
+          }catch(error){
+            console.warn('Shared '+maker+' 3D model could not be loaded:',error);
+            model=null;
           }
         }
         if(!model)model=makeGeneratedVehicleRecord(maker);
@@ -3472,7 +3514,7 @@
       const model=importedVehicleModels.get(maker)||importedVehicleMeshes.get(maker);
       const mesh=importedVehicleMeshes.get(maker);
       const uploaded=!!mesh&&(!!mesh.glbVehicle||!!mesh.procedural);
-      return {maker,loaded:!!model,uploaded,builtIn:!!mesh?.procedural,
+      return {maker,loaded:!!model,uploaded,shared:sharedVehicleModels.has(maker),builtIn:!!mesh?.procedural,
         fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
     });
   }

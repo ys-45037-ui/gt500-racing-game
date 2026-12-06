@@ -15,8 +15,10 @@ const rooms = new Map();
 const brotliCompressAsync = promisify(brotliCompress);
 const VEHICLE_MAKERS = ['honda','toyota','nissan'];
 const MAX_VEHICLE_GLB_BYTES = 50 * 1024 * 1024;
+// The free Render plan has no persistent disk. Keep temporary server-shared
+// models under /tmp; each browser also keeps its own imported GLB in IndexedDB.
 const VEHICLE_MODEL_DIR = process.env.GT500_VEHICLE_MODEL_DIR
-  || (process.env.RENDER ? '/var/data/gt500-vehicle-models' : path.join(__dirname,'data','gt500-vehicle-models'));
+  || (process.env.RENDER ? path.join('/tmp','gt500-vehicle-models') : path.join(__dirname,'data','gt500-vehicle-models'));
 const vehicleModelFile = maker => path.join(VEHICLE_MODEL_DIR, maker + '.glb.br');
 const sendJson = (res,status,payload,headers={}) => {
   const body=Buffer.from(JSON.stringify(payload));
@@ -51,7 +53,12 @@ async function handleVehicleModelApi(req,res,url){
         models.push({maker,available:stat.isFile(),sizeBytes:stat.size});
       }catch{models.push({maker,available:false,sizeBytes:0});}
     }
-    sendJson(res,200,{models});
+    sendJson(res,200,{
+      models,
+      storage:{persistent:false,scope:'active-server-instance',
+        retention:'Temporary only. Files are lost on restart, redeploy, or free-instance spin-down.',
+        browserCopies:'Imported models are stored separately in each browser IndexedDB.'}
+    });
     return true;
   }
   const parts=url.pathname.split('/');
@@ -123,7 +130,8 @@ async function handleVehicleModelApi(req,res,url){
     }finally{
       try{await fs.promises.unlink(tempPath);}catch{}
     }
-    sendJson(res,201,{ok:true,maker,storedBytes:compressed.length,sourceBytes:bytes.length,
+    sendJson(res,201,{ok:true,maker,persistent:false,retention:'temporary-active-instance',
+      storedBytes:compressed.length,sourceBytes:bytes.length,
       vertices:geometry.vertices,triangles:geometry.triangles});
     console.log('Shared GT500 vehicle model installed:',maker,bytes.length,'bytes →',compressed.length,'bytes');
     return true;

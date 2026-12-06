@@ -1550,15 +1550,21 @@
       return {pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],road:[x,y,z],forward,right,y,side};
     };
     const sign=(distance,side,width,height,label,bg='#172a35',fg='#f4f2df')=>{
-      const p=at(distance,side,half+9.6),base=p.y+.25;
+      const p=at(distance,side,half+10.4),base=p.y+.18,boardH=height*.56,faceY=base+height*.72;
+      // Trackside location boards use bolted footings, a rear cabinet and a visible perimeter frame.
       for(const s of [-1,1]){
-        const q=[p.pos[0]+p.forward[0]*s*(width*.46),base+height*.48,p.pos[2]+p.forward[1]*s*(width*.46)];
-        orientedBox(data,q,[.22,height,.22],p.forward,'#737f83');
+        const x=p.pos[0]+p.forward[0]*s*(width*.46),z=p.pos[2]+p.forward[1]*s*(width*.46);
+        orientedBox(data,[x,base+height*.48,z],[.26,height,.28],p.forward,'#68767d');
+        orientedBox(data,[x,base+.10,z],[.64,.18,.66],p.forward,'#46545a');
+        orientedBox(data,[x,base+height-.12,z],[.42,.13,.44],p.forward,'#aeb8b7');
       }
-      const face=[p.pos[0],base+height*.72,p.pos[2]];
-      planeRect(data,face,p.forward,width,height*.56,bg,side);
+      orientedBox(data,[p.pos[0],faceY,p.pos[2]],[.38,boardH+.24,width+.34],p.forward,'#4d5a60');
+      orientedBox(data,[p.pos[0],faceY+boardH*.5,p.pos[2]],[.44,.12,width+.44],p.forward,'#b2bbb8');
+      orientedBox(data,[p.pos[0],faceY-boardH*.5,p.pos[2]],[.44,.12,width+.44],p.forward,'#707d81');
+      planeRect(data,[p.pos[0],faceY,p.pos[2]],p.forward,width,boardH,bg,side);
+      planeRect(data,[p.pos[0],faceY+boardH*.5-.08,p.pos[2]],p.forward,width,.10,'#d9dfd9',side);
       const scale=Math.min(.22,width/Math.max(12,label.length*6.2));
-      bitmapText(data,[face[0],face[1]-.02,face[2]],p.forward,label,scale,fg,side);
+      bitmapText(data,[p.pos[0],faceY-.03,p.pos[2]],p.forward,label,scale,fg,side);
     };
     const addSuzukaRaceOverpass=()=>{
       const crossings=Array.isArray(course.gradeSeparatedCrossings)?course.gradeSeparatedCrossings:[];
@@ -1878,12 +1884,31 @@
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1,forward=[dx/len,dz/len],right=[forward[1],-forward[0]];
       return {road:[x,y,z],pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],forward,right,y};
     };
-    const sign=(d,side,label,bg='#172b35',width=12)=>{
-      const p=at(d,side,half+7.2),base=p.y+.35;
-      for(const q of [-1,1])orientedBox(data,[p.pos[0]+p.forward[0]*q*width*.46,base+1.25,p.pos[2]+p.forward[1]*q*width*.46], [.22,2.5,.22],p.forward,'#7e898d');
-      orientedBox(data,[p.pos[0],base+2.05,p.pos[2]],[width,.18,.42],p.forward,'#d4d9d5');
-      planeRect(data,[p.pos[0],base+2.05,p.pos[2]],p.forward,width,1.65,bg,side);
-      bitmapText(data,[p.pos[0],base+2.04,p.pos[2]],p.forward,label,Math.min(.19,width/Math.max(15,label.length*6.2)),'#f5f4e9',side);
+    const sign=(d,side,label,bg='#172b35',width=12,fg=null)=>{
+      const p=at(d,side,half+8.1),base=p.y+.22,boardY=base+2.16,boardH=1.72;
+      const bgRgb=parseHex(bg),ink=fg||(bgRgb[0]+bgRgb[1]+bgRgb[2]>2.05?'#17242b':'#f5f4e9');
+      const accent=bg.toLowerCase().includes('c9')||bg.toLowerCase().includes('b5')?'#f1d45b':'#d7dedb';
+      // Heavy galvanized posts, broad foot plates and a double-skin sign cabinet.
+      for(const q of [-1,1]){
+        const x=p.pos[0]+p.forward[0]*q*width*.45,z=p.pos[2]+p.forward[1]*q*width*.45;
+        orientedBox(data,[x,base+1.36,z],[.28,2.78,.30],p.forward,'#69777d');
+        orientedBox(data,[x,base+.12,z],[.72,.20,.76],p.forward,'#46545a');
+        orientedBox(data,[x,base+2.55,z],[.44,.14,.48],p.forward,'#9aa5a5');
+      }
+      orientedBox(data,[p.pos[0],boardY,p.pos[2]],[.42,2.02,width+.48],p.forward,'#4d5c63');
+      orientedBox(data,[p.pos[0],boardY+boardH*.5,p.pos[2]],[.48,.12,width+.58],p.forward,'#aeb8b7');
+      orientedBox(data,[p.pos[0],boardY-boardH*.5,p.pos[2]],[.48,.12,width+.58],p.forward,'#718087');
+      planeRect(data,[p.pos[0],boardY,p.pos[2]],p.forward,width,boardH,bg,side);
+      planeRect(data,[p.pos[0],boardY+boardH*.5-.10,p.pos[2]],p.forward,width,.12,accent,side);
+      planeRect(data,[p.pos[0],boardY-boardH*.5+.07,p.pos[2]],p.forward,width,.045,'#e4e7e0',side);
+      // Four corner fastener caps and a small lower reflective strip add physical scale.
+      for(const q of [-1,1])for(const ySign of [-1,1]){
+        const bolt=[p.pos[0]+p.forward[0]*q*(width*.5-.16),boardY+ySign*(boardH*.5-.15),
+          p.pos[2]+p.forward[1]*q*(width*.5-.16)];
+        orientedBox(data,bolt,[.055,.055,.055],p.forward,'#e0e4df');
+      }
+      bitmapText(data,[p.pos[0],boardY-.06,p.pos[2]],p.forward,label,
+        Math.min(.19,width/Math.max(15,label.length*6.2)),ink,side);
     };
     const bridge=(d,label)=>{
       const p=at(d,1,0),span=course.width+17;
@@ -2101,12 +2126,29 @@
       }
       bridge(28,'FUJI SPEEDWAY');
       grandstand(220,-1,1.15);grandstand(410,1,.8);grandstand(760,-1,.65);
-      sign(610,1,'TGR CORNER','#c51f2b',14);
+      sign(610,1,'GR CORNER','#c51f2b',14);
       sign(930,-1,'COCA COLA','#b52227',14);
       sign(1510,1,'100R','#172b35',10);
       sign(2050,-1,'ADVAN','#c91f2b',12);
+      {
+        const ad=at(2105,-1,half+47),base=[ad.pos[0],ad.y,ad.pos[2]];
+        // The ADVAN corner has a distinctive tall infield sign and repeated sponsor boards.
+        orientedBox(data,[base[0],base[1]+7.0,base[2]],[3.0,14.0,5.2],ad.forward,'#3d4a51');
+        orientedBox(data,[base[0],base[1]+14.1,base[2]],[3.6,.35,5.8],ad.forward,'#aeb8b7');
+        const face=[base[0]-ad.right[0]*1.56,base[1]+7.25,base[2]-ad.right[1]*1.56];
+        planeRect(data,face,ad.forward,4.8,10.6,'#c91f2b',-1);
+        bitmapText(data,[face[0],face[1]-.12,face[2]],ad.forward,'ADVAN',.18,'#ffffff',-1);
+        for(let row=0;row<3;row++){
+          const board=[base[0]+ad.forward[0]*(row-1)*16,base[1]+.95,base[2]+ad.forward[1]*(row-1)*16];
+          orientedBox(data,board,[.44,1.72,13.8],ad.forward,'#252c31');
+          planeRect(data,[board[0]-ad.right[0]*.23,board[1],board[2]-ad.right[1]*.23],ad.forward,13.4,1.42,'#20262b',-1);
+          bitmapText(data,[board[0]-ad.right[0]*.24,board[1]-.03,board[2]-ad.right[1]*.24],ad.forward,'LEON',.20,'#f2f2e9',-1);
+        }
+      }
+      sign(2470,1,'300R','#172b35',10);
       sign(2860,1,'DUNLOP','#172b35',13);
-      sign(3460,-1,'GR SUPRA','#172b35',13);
+      sign(3240,-1,'13TH CORNER','#172b35',14);
+      sign(3460,-1,'GR GT','#172b35',13);
       sign(4050,1,'PANASONIC','#172b35',14);
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=860;d<4450;d+=155){
@@ -5300,7 +5342,7 @@
     for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
     const margin=230,steps=96;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
-    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearestGrid=[];
+    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearestGrid=[],surfaceGrid=[];
     const fullRouteDistance=new Float64Array(fullCount+1);
     for(let i=0;i<fullCount;i++){
       const a=fullPath[i],b=fullPath[(i+1)%fullCount];
@@ -5323,7 +5365,7 @@
       };
     });
     for(let iz=0;iz<=steps;iz++){
-      const row=[],distanceRow=[],z=minZ+iz*dz;
+      const row=[],distanceRow=[],surfaceRow=[],z=minZ+iz*dz;
       for(let ix=0;ix<=steps;ix++){
         const x=minX+ix*dx;
         let bestD2=Infinity,bestSurface=0,bestLateral=0,bestIsUpper=false;
@@ -5353,10 +5395,11 @@
           bestLateral+=(lowLateral-bestLateral)*blend;
         }
         const outside=Math.max(0,Math.abs(bestLateral)-half);
-        row.push([x,bestSurface-(.48+Math.min(4.4,outside*.026)),z]);
+        row.push([x,bestSurface-(.82+Math.min(5.0,outside*.032)),z]);
         distanceRow.push(bestD2);
+        surfaceRow.push(bestSurface);
       }
-      grid.push(row);nearestGrid.push(distanceRow);
+      grid.push(row);nearestGrid.push(distanceRow);surfaceGrid.push(surfaceRow);
     }
     // Gently relax the coarse terrain field outside the racing corridor.
     // Keep the immediate road shoulder anchored, while removing isolated peaks
@@ -5373,6 +5416,15 @@
         sum+=rawHeights[iz+oz][ix+ox]*w;weight+=w;
       }
       grid[iz][ix][1]=rawHeights[iz][ix]*(1-blend)+(sum/weight)*blend;
+    }
+    // The terrain must remain below both track edges, including after smoothing.
+    // This is especially important where the sampled centreline changes elevation quickly.
+    for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
+      const distance=Math.sqrt(nearestGrid[iz][ix]);
+      if(distance<=half+28){
+        const clearance=1.05+Math.max(0,distance-half)*.012;
+        grid[iz][ix][1]=Math.min(grid[iz][ix][1],surfaceGrid[iz][ix]-clearance);
+      }
     }
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
@@ -5395,10 +5447,10 @@
     const margin=270,steps=88;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
     const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps;
-    const half=course.width*.5,grid=[],nearest=[];
+    const half=course.width*.5,grid=[],nearest=[],surfaceGrid=[];
     const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n]}));
     for(let iz=0;iz<=steps;iz++){
-      const row=[],distanceRow=[],z=minZ+iz*dz;
+      const row=[],distanceRow=[],surfaceRow=[],z=minZ+iz*dz;
       for(let ix=0;ix<=steps;ix++){
         const x=minX+ix*dx;
         let bestD2=Infinity,bestSurface=0,bestLateral=0;
@@ -5416,14 +5468,19 @@
             bestLateral=ex*rx+ez*rz;
           }
         }
-        const outside=Math.max(0,Math.abs(bestLateral)-half);
-        const broad=Math.sin(x*.0018+z*.0011)*2.1
-          +Math.sin(z*.0027-x*.0014)*1.15;
-        const drainage=Math.sin(x*.010+z*.006)*.24;
-        row.push([x,bestSurface-(.62+Math.min(8.8,outside*.034))+broad+drainage,z]);
+        const roadDistance=Math.sqrt(bestD2);
+        const outside=Math.max(0,roadDistance-half);
+        const fadeT=Math.max(0,Math.min(1,(roadDistance-(half+36))/134));
+        const hillFade=fadeT*fadeT*(3-2*fadeT);
+        const broad=(Math.sin(x*.0018+z*.0011)*1.75
+          +Math.sin(z*.0027-x*.0014)*.92)*hillFade;
+        const drainage=Math.sin(x*.010+z*.006)*.14*hillFade;
+        const roadClearance=1.48+Math.min(7.5,outside*.040);
+        row.push([x,bestSurface-roadClearance+broad+drainage,z]);
         distanceRow.push(bestD2);
+        surfaceRow.push(bestSurface);
       }
-      grid.push(row);nearest.push(distanceRow);
+      grid.push(row);nearest.push(distanceRow);surfaceGrid.push(surfaceRow);surfaceGrid.push(surfaceRow);
     }
     const raw=grid.map(row=>row.map(p=>p[1]));
     for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
@@ -5437,6 +5494,15 @@
         sum+=raw[iz+oz][ix+ox]*w;weight+=w;
       }
       grid[iz][ix][1]=raw[iz][ix]*(1-blend)+(sum/weight)*blend;
+    }
+    // Hard safety envelope: no relaxed terrain vertex may rise into the racing
+    // surface or the immediate run-off, even on the highest positive hill phase.
+    for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
+      const distance=Math.sqrt(nearest[iz][ix]);
+      if(distance<=half+34){
+        const clearance=1.55+Math.max(0,distance-half)*.014;
+        grid[iz][ix][1]=Math.min(grid[iz][ix][1],surfaceGrid[iz][ix]-clearance);
+      }
     }
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
@@ -5455,10 +5521,10 @@
     for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
     const margin=215,steps=88;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
-    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearest=[];
+    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearest=[],surfaceGrid=[];
     const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n]}));
     for(let iz=0;iz<=steps;iz++){
-      const row=[],distanceRow=[],z=minZ+iz*dz;
+      const row=[],distanceRow=[],surfaceRow=[],z=minZ+iz*dz;
       for(let ix=0;ix<=steps;ix++){
         const x=minX+ix*dx;
         let bestD2=Infinity,bestSurface=0,bestLateral=0;
@@ -5473,10 +5539,13 @@
             bestLateral=(ex*vz-ez*vx)/Math.sqrt(len2);
           }
         }
-        const outside=Math.max(0,Math.abs(bestLateral)-half);
-        const gentleRoll=Math.sin(x*.0021+z*.0012)*.38+Math.sin(z*.0031-x*.0017)*.24;
-        row.push([x,bestSurface-(.52+Math.min(7.8,outside*.038))+gentleRoll,z]);
+        const roadDistance=Math.sqrt(bestD2),outside=Math.max(0,roadDistance-half);
+        const fadeT=Math.max(0,Math.min(1,(roadDistance-(half+22))/74));
+        const hillFade=fadeT*fadeT*(3-2*fadeT);
+        const gentleRoll=(Math.sin(x*.0021+z*.0012)*.30+Math.sin(z*.0031-x*.0017)*.18)*hillFade;
+        row.push([x,bestSurface-(1.08+Math.min(7.8,outside*.038))+gentleRoll,z]);
         distanceRow.push(bestD2);
+        surfaceRow.push(bestSurface);
       }
       grid.push(row);nearest.push(distanceRow);
     }
@@ -5492,6 +5561,14 @@
         sum+=raw[iz+oz][ix+ox]*w;weight+=w;
       }
       grid[iz][ix][1]=raw[iz][ix]*(1-blend)+(sum/weight)*blend;
+    }
+    // Preserve a clean, driveable shoulder after terrain relaxation.
+    for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
+      const distance=Math.sqrt(nearest[iz][ix]);
+      if(distance<=half+30){
+        const clearance=1.20+Math.max(0,distance-half)*.012;
+        grid[iz][ix][1]=Math.min(grid[iz][ix][1],surfaceGrid[iz][ix]-clearance);
+      }
     }
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){

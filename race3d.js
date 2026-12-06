@@ -2222,6 +2222,80 @@
     }
     return uploadStaticCourseMesh(data,'スタートグリッド');
   }
+  function buildPitLaneOverlay(course){
+    const ranges=course.id==='fuji'?
+      [{start:34,end:410,side:1,boxStart:118,boxEnd:306,stallCount:16}]:
+      course.id==='motegi'?
+      [{start:4428,end:4788,side:1,boxStart:4560,boxEnd:4708,stallCount:14}]:
+      course.id==='suzuka'?
+      [{start:92,end:454,side:1,boxStart:174,boxEnd:370,stallCount:18}]:[];
+    if(!ranges.length)return null;
+    const pts=course.path,n=pts.length,dist=new Float64Array(n+1);
+    for(let i=0;i<n;i++){
+      const a=pts[i],b=pts[(i+1)%n];
+      dist[i+1]=dist[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
+    }
+    const lap=dist[n],lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48;
+    const data=[],asphalt=parseHex('#292e31'),line=parseHex('#ecece4');
+    const yellow=parseHex('#e0bf42'),dark=parseHex('#3d4242');
+    const sample=(distance)=>{
+      const d=((distance%lap)+lap)%lap;
+      let lo=0,hi=n;
+      while(lo+1<hi){const mid=(lo+hi)>>1;if(dist[mid]<=d)lo=mid;else hi=mid;}
+      const a=pts[lo],b=pts[(lo+1)%n];
+      const t=(d-dist[lo])/Math.max(.001,dist[lo+1]-dist[lo]);
+      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
+      const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)||1;
+      const fx=dx/length,fz=dz/length,rx=fz,rz=-fx;
+      const bankA=Number(course.roadCross?.[lo])||0;
+      const bankB=Number(course.roadCross?.[(lo+1)%n])||0;
+      return {x,y,z,fx,fz,rx,rz,bank:bankA+(bankB-bankA)*t};
+    };
+    const point=(p,side,offset,height=.075)=>[
+      p.x+p.rx*side*offset,
+      p.y+lift+height+p.bank*side*offset,
+      p.z+p.rz*side*offset
+    ];
+    const strip=(a,b,side,inner,outer,height,color)=>{
+      pushQuad(data,point(a,side,inner,height),point(b,side,inner,height),
+        point(b,side,outer,height),point(a,side,outer,height),color);
+    };
+    for(const range of ranges){
+      const side=range.side,inner=course.width*.5+1.8,outer=course.width*.5+12.2;
+      for(let i=0;i<n;i++){
+        const d=dist[i],next=dist[i+1];
+        if(next<range.start||d>range.end)continue;
+        const a=sample(d),b=sample(next);
+        strip(a,b,side,inner,outer,.045,asphalt);
+        strip(a,b,side,inner-.16,inner+.02,.086,line);
+        strip(a,b,side,outer-.02,outer+.16,.086,line);
+        if(Math.floor(d/7.5)%2===0)
+          strip(a,b,side,inner+.38,inner+.49,.091,yellow);
+        strip(a,b,side,outer+.32,outer+.48,.058,dark);
+      }
+      // Entry and exit transverse lines.
+      for(const distance of [range.start+12,range.end-12]){
+        const p=sample(distance),a=point(p,side,inner+.18,.102),b=point(p,side,outer-.18,.102);
+        const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+        const ox=-dz/len*.075,oz=dx/len*.075;
+        pushQuad(data,[a[0]+ox,a[1],a[2]+oz],[b[0]+ox,b[1],b[2]+oz],
+          [b[0]-ox,b[1],b[2]-oz],[a[0]-ox,a[1],a[2]-oz],line);
+      }
+      // Pit-box stop lines, drawn perpendicular to the direction of travel.
+      for(let stall=0;stall<range.stallCount;stall++){
+        const d=range.boxStart+(range.boxEnd-range.boxStart)*stall/Math.max(1,range.stallCount-1);
+        const p=sample(d),a=point(p,side,inner+.72,.112),b=point(p,side,outer-.62,.112);
+        const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+        const ox=-dz/len*.055,oz=dx/len*.055;
+        pushQuad(data,[a[0]+ox,a[1],a[2]+oz],[b[0]+ox,b[1],b[2]+oz],
+          [b[0]-ox,b[1],b[2]-oz],[a[0]-ox,a[1],a[2]-oz],line);
+        const frontA=sample(d-3.6),frontB=sample(d+3.6);
+        strip(frontA,frontB,side,inner+.72,inner+.84,.105,dark);
+        strip(frontA,frontB,side,outer-.74,outer-.62,.105,dark);
+      }
+    }
+    return uploadStaticCourseMesh(data,'ピットレーン舗装・区画線');
+  }
   function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceX=.948){
     let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
     if(side<0)chars=chars.split('').reverse().join('');
@@ -4675,7 +4749,7 @@
     if(pendingLiveries.length)await Promise.all(pendingLiveries);
     return true;
   }
-  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
+  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','pitLaneOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','fujiTerrain','regionalScenery'];
   function clearGlErrors(){
     if(!gl)return;
     for(let i=0;i<16;i++)if(gl.getError()===gl.NO_ERROR)break;
@@ -5139,11 +5213,75 @@
     }
     return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
   }
+  function buildFujiTerrain(course){
+    const pts=visualPath(course,460),n=pts.length;
+    if(n<100)return null;
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(const p of pts){
+      minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);
+      minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);
+    }
+    const margin=270,steps=88;
+    minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
+    const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps;
+    const half=course.width*.5,grid=[],nearest=[];
+    const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n]}));
+    for(let iz=0;iz<=steps;iz++){
+      const row=[],distanceRow=[],z=minZ+iz*dz;
+      for(let ix=0;ix<=steps;ix++){
+        const x=minX+ix*dx;
+        let bestD2=Infinity,bestSurface=0,bestLateral=0;
+        for(const seg of segments){
+          const vx=seg.b[0]-seg.a[0],vz=seg.b[2]-seg.a[2];
+          const len2=vx*vx+vz*vz||1;
+          const t=Math.max(0,Math.min(1,((x-seg.a[0])*vx+(z-seg.a[2])*vz)/len2));
+          const px=seg.a[0]+vx*t,pz=seg.a[2]+vz*t;
+          const ex=x-px,ez=z-pz,d2=ex*ex+ez*ez;
+          if(d2>900&&d2>bestD2+140)continue;
+          if(d2<bestD2){
+            const len=Math.sqrt(len2),rx=vz/len,rz=-vx/len;
+            bestD2=d2;
+            bestSurface=seg.a[1]+(seg.b[1]-seg.a[1])*t;
+            bestLateral=ex*rx+ez*rz;
+          }
+        }
+        const outside=Math.max(0,Math.abs(bestLateral)-half);
+        const broad=Math.sin(x*.0018+z*.0011)*2.1
+          +Math.sin(z*.0027-x*.0014)*1.15;
+        const drainage=Math.sin(x*.010+z*.006)*.24;
+        row.push([x,bestSurface-(.62+Math.min(8.8,outside*.034))+broad+drainage,z]);
+        distanceRow.push(bestD2);
+      }
+      grid.push(row);nearest.push(distanceRow);
+    }
+    const raw=grid.map(row=>row.map(p=>p[1]));
+    for(let iz=1;iz<steps;iz++)for(let ix=1;ix<steps;ix++){
+      const distance=Math.sqrt(nearest[iz][ix]);
+      const blendT=Math.max(0,Math.min(1,(distance-(half+11))/54));
+      if(blendT<=0)continue;
+      const blend=(blendT*blendT*(3-2*blendT))*.56;
+      let sum=0,weight=0;
+      for(let oz=-1;oz<=1;oz++)for(let ox=-1;ox<=1;ox++){
+        const w=(ox===0?2:1)*(oz===0?2:1);
+        sum+=raw[iz+oz][ix+ox]*w;weight+=w;
+      }
+      grid[iz][ix][1]=raw[iz][ix]*(1-blend)+(sum/weight)*blend;
+    }
+    const data=[];
+    for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
+      const a=grid[z][x],b=grid[z+1][x],c=grid[z+1][x+1],d=grid[z][x+1];
+      const centerX=(a[0]+b[0]+c[0]+d[0])*.25;
+      const centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
+      const roadDistance=Math.sqrt(nearest[z][x]);
+      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,5.4,roadDistance,half));
+    }
+    return uploadStaticCourseMesh(data,'富士のコース周辺地形',true);
+  }
   function buildMotegiTerrain(course){
     const pts=visualPath(course,360),n=pts.length;if(n<100)return null;
     let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
     for(const p of pts){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}
-    const margin=190,steps=64;
+    const margin=215,steps=88;
     minX-=margin;maxX+=margin;minZ-=margin;maxZ+=margin;
     const dx=(maxX-minX)/steps,dz=(maxZ-minZ)/steps,half=course.width*.5,grid=[],nearest=[];
     const segments=pts.map((p,i)=>({a:p,b:pts[(i+1)%n]}));
@@ -5243,12 +5381,14 @@
     });
     if(!currentCourse.runoffAreas)await stage('ランオフと路面外側を生成中…',()=>{currentCourse.runoffAreas=buildRunoffAreas(currentCourse);});
     if(!currentCourse.roadOverlay)await stage('アスファルト路面を構築中…',()=>{currentCourse.roadOverlay=buildRoadOverlay(currentCourse);});
+    if(!currentCourse.pitLaneOverlay)await stage('ピットレーン舗装・区画線を生成中…',()=>{currentCourse.pitLaneOverlay=buildPitLaneOverlay(currentCourse);});
     if(!currentCourse.outerBarrier)await stage('ガードレールと安全設備を配置中…',()=>{currentCourse.outerBarrier=buildOuterBarrier(currentCourse);});
     if(!currentCourse.startGrid)await stage('スタートグリッドを配置中…',()=>{currentCourse.startGrid=buildStartGrid(currentCourse);});
     if(!currentCourse.trackDetails)await stage('縁石・白線・タイヤ痕を生成中…',()=>{currentCourse.trackDetails=buildTrackDetails(currentCourse);});
     if(!currentCourse.brakingBoards)await stage('ブレーキングボードを配置中…',()=>{currentCourse.brakingBoards=buildFujiBrakingBoards(currentCourse);});
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaTerrain)await stage('鈴鹿の地形を生成中…',()=>{currentCourse.suzukaTerrain=buildSuzukaTerrain(currentCourse);});
     if(currentCourse.id==='motegi'&&!currentCourse.motegiTerrain)await stage('もてぎの地形を生成中…',()=>{currentCourse.motegiTerrain=buildMotegiTerrain(currentCourse);});
+    if(currentCourse.id==='fuji'&&!currentCourse.fujiTerrain)await stage('富士の起伏地形を生成中…',()=>{currentCourse.fujiTerrain=buildFujiTerrain(currentCourse);});
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
@@ -6289,7 +6429,7 @@
       raceRenderHealth.trackedDrawCalls++;
     }
     raceRenderPerf.mainMeshMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
-    const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain;
+    const courseTerrain=currentCourse.suzukaTerrain||currentCourse.motegiTerrain||currentCourse.fujiTerrain;
     if(courseTerrain){
       gl.enable(gl.DEPTH_TEST);
       bindInterleaved(courseTerrain.buffer,40,gl.FLOAT,false,24);
@@ -6365,6 +6505,12 @@
       raceRenderHealth.trackedDrawCalls++;
     }else{
       updateRaceRenderHealth('road-buffer-missing','vertices='+raceRenderHealth.roadVertices);
+    }
+    if(currentCourse.pitLaneOverlay){
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+      bindInterleaved(currentCourse.pitLaneOverlay.buffer,40,gl.FLOAT,false,24);
+      gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
+      gl.drawArrays(gl.TRIANGLES,0,currentCourse.pitLaneOverlay.count);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     raceRenderPerf.roadSurfaceMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();

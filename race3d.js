@@ -1239,7 +1239,7 @@
           }
           // Faint scuffs on the kerb crown show repeated tyre contact on corner exits.
           if(i%17===5){
-            const t=.47,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.087;
+            const t=.47,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t;
             const bank=bankA+(bankB-bankA)*t;
             const along=.18+((i*3)%4)*.035;
             const inner=half+.03+((i*7)%3)*.055,outer=inner+.16;

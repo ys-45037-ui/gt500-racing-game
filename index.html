@@ -46,12 +46,12 @@
         <div class="graphics-quality-copy">
           <p class="eyebrow">00 / VEHICLE MODEL SYSTEM</p>
           <h2>2025 GT500 標準車体モデル</h2>
-          <p>Honda CIVIC TYPE R-GT・Toyota GR Supra・Nissan Z NISMOの3車種別3D標準ボディはゲーム本体に内蔵されています。個別にGLBファイルを用意・登録しなくても、そのまま全15台でレースに参加できます。自分のGLBモデルを使いたい場合だけ差し替えできます。</p>
+          <p>Honda CIVIC TYPE R-GT・Toyota GR Supra・Nissan Z NISMOの3D車体は共有サーバーに一度登録すると、全プレイヤーが自動取得して使用できます。初回の共有登録は車種ごとに一度だけ必要です。登録済みの車種は他のプレイヤーがGLBを用意・アップロードする必要はありません。個別のGLB差し替えは端末内だけに保存され、共有標準車体は上書きされません。</p>
         </div>
         <div class="vehicle-model-controls">
-          <p id="vehicle-model-status" aria-live="polite">内蔵標準車体を自動登録しています…</p>
+          <p id="vehicle-model-status" aria-live="polite">共有標準車体を確認しています…</p>
           <details class="vehicle-model-override">
-            <summary>上級者向け：自分のGLBモデルに差し替える</summary>
+            <summary>共有標準車体の初回登録／端末内のGLB差し替え</summary>
             <div class="vehicle-model-override-grid">
               <label>Honda CIVIC TYPE R-GT<input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="honda"></label>
               <label>Toyota GR Supra GT500<input type="file" accept=".glb,model/gltf-binary" data-vehicle-model="toyota"></label>
@@ -128,7 +128,7 @@
     </section>
   </main>
   <footer><span>GT500 CIRCUIT RACER · 2025 GT500 SIMULATOR</span><span>AI RACING · TIME ATTACK · ONLINE</span></footer>
-  <script src="race3d.js?v=full-3d-course-surface-20261206c"></script>
+  <script src="race3d.js?v=shared-vehicle-library-20261206a"></script>
   <script src="gt500_2025_grid.js?v=20261202-selection-fix"></script>
   <script src="telemetry.js"></script>
    <script src="performance.js?v=raf-ui-event-timing-20261206"></script>

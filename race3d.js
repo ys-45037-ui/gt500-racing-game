@@ -165,9 +165,12 @@
           float fastPatch=noise21(asphaltUv*.34)-.5;
           float fastRubber=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
           float fastSeal=noise21(vec2(asphaltUv.x*.22+4.7,asphaltUv.y*.62));
+          // Keep the surface slightly polished where repeated GT-car traffic has
+          // compacted the aggregate, without turning the whole road into wet asphalt.
+          float fastRoadPolish=(1.0-smoothstep(.20,.76,fastRubber))*fastAsphaltMask;
           float fastStoneGlint=smoothstep(.76,.94,fastMicroPores);
           float fastStonePores=1.0-smoothstep(.20,.43,fastMicroPores);
-          fastAlbedo*=1.0+(fastFine*.058+fastBroad*.071+fastAggregate*.038+fastPatch*.045)*fastAsphaltMask;
+          fastAlbedo*=1.0+(fastFine*.067+fastBroad*.078+fastAggregate*.045+fastPatch*.052)*fastAsphaltMask;
           fastAlbedo*=1.0-fastStonePores*.026*fastAsphaltMask;
           fastAlbedo+=vec3(.010,.010,.009)*fastStoneGlint*fastAsphaltMask;
           // Rubbered-in racing lines stay broad and low-contrast rather than looking like painted stripes.
@@ -214,6 +217,7 @@
         // Keep asphalt matte, while painted metal, glass frames and concrete retain
         // a restrained highlight instead of sharing one plastic-looking specular value.
         float fastSurfaceGloss=mix(.16,.032,fastAsphaltMask);
+        fastSurfaceGloss+=fastRoadPolish*.012;
         fastSurfaceGloss=mix(fastSurfaceGloss,.045,greenMask);
         float fastSpec=pow(max(dot(reflect(-fastLight,fastNormal),fastView),0.0),30.0);
         fastColor+=uSunColor*vec3(.085,.10,.115)*fastSpec*fastSurfaceGloss*5.0;
@@ -1182,6 +1186,8 @@
     const red=parseHex('#b52f39'),white=parseHex('#e9e8df'),edgeWhite=parseHex('#f4f3e9');
     const kerbConcrete=parseHex('#858b87'),kerbGroove=parseHex('#555d5a');
     const seamColor=parseHex('#353a3a'),rubberBase=[.218,.229,.233,1];
+    const rubberContact=[.184,.193,.197,1];
+    const repairDark=parseHex('#3e4546'),repairLight=parseHex('#484e4f');
     let travelled=0;
     const point=(p,bank,rx,rz,side,lateral,height)=>[
       p[0]+rx*side*lateral,p[1]+lift+height+bank*side*lateral,p[2]+rz*side*lateral
@@ -1247,6 +1253,24 @@
           pushQuad(data,p0,p1,p2,p3,rubberColor);
         }
       }
+      // Narrow contact-patch traces sit inside the broader polished racing lanes.
+      // Their broken rhythm avoids the appearance of two continuous painted stripes.
+      if(i%2===0 && (Math.floor(travelled/7)+(i%5))%13!==0){
+        const wearPulse=.82+.18*Math.sin(travelled*.29+i*1.31);
+        const wearColor=[
+          rubberContact[0]-rubberStrength*.012,
+          rubberContact[1]-rubberStrength*.013,
+          rubberContact[2]-rubberStrength*.014,1
+        ];
+        for(const lane of [-.78,.78]){
+          const width=(.043+rubberStrength*.012)*wearPulse;
+          pushQuad(data,
+            point(a,bankA,rx,rz,1,lane-width,.060),
+            point(b,bankB,rx,rz,1,lane-width,.060),
+            point(b,bankB,rx,rz,1,lane+width,.060),
+            point(a,bankA,rx,rz,1,lane+width,.060),wearColor);
+        }
+      }
       // Braking and traction scuffs build up before loaded corners and exits.
       if(curvature>.0060&&i%4===0){
         const t=.42,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.062;
@@ -1267,6 +1291,26 @@
         const q2=[a[0]+rx*halfSpan+dx/len*thickness,yA,a[2]+rz*halfSpan+dz/len*thickness];
         const q3=[a[0]-rx*halfSpan+dx/len*thickness,yA,a[2]-rz*halfSpan+dz/len*thickness];
         pushQuad(data,q0,q1,q2,q3,parseHex('#414746'));
+      }
+      // Repaired asphalt panels: shallow, irregularly positioned resurfacing strips
+      // follow the local road direction and banking instead of floating as flat decals.
+      if(i%113===23 && n>8){
+        const endIndex=(i+5)%n,end=pts[endIndex];
+        const patchDx=end[0]-a[0],patchDz=end[2]-a[2];
+        const patchLen=Math.hypot(patchDx,patchDz)||1;
+        const patchRx=patchDz/patchLen,patchRz=-patchDx/patchLen;
+        const patchBankA=bankA,patchBankB=Number(course.roadCross?.[endIndex])||0;
+        const patchWidth=1.05+((i*19)%7)*.17;
+        const laneSeed=((i*13)%17)/16-.5;
+        const patchLimit=Math.max(0,half-patchWidth*.58);
+        const patchLane=Math.max(-patchLimit,Math.min(patchLimit,laneSeed*half*1.45));
+        const patchColor=(Math.floor(i/113)%3===0)?repairLight:repairDark;
+        pushQuad(data,
+          point(a,patchBankA,patchRx,patchRz,1,patchLane-patchWidth*.5,.058),
+          point(end,patchBankB,patchRx,patchRz,1,patchLane-patchWidth*.5,.058),
+          point(end,patchBankB,patchRx,patchRz,1,patchLane+patchWidth*.5,.058),
+          point(a,patchBankA,patchRx,patchRz,1,patchLane+patchWidth*.5,.058),
+          patchColor);
       }
       travelled+=len;
     }

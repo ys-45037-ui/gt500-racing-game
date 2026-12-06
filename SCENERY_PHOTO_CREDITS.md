@@ -29,7 +29,7 @@
   出典: https://commons.wikimedia.org/wiki/File:Suzuka_Circuit_Pit_Building.jpg  
   ライセンス: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
-写真はゲームの3D施設・路面・ガードレールの形状を置き換えず、遠景背景と立体施設の背後の写真景観として使用しています。写真が取得できないときもレース描画・物理演算は停止せず、既存のプロシージャル背景へフォールバックします。
+写真はゲームの3D施設・路面・ガードレールの形状を置き換えず、遠景背景と立体施設の背後の写真景観として使用しています。表示に合わせた切り出し・縮小を行っています。写真テクスチャはアクティブコース分のみGPUメモリに保持し、コース切替時に前のコース分を解放します。写真が取得できないときもレース描画・物理演算は停止せず、既存のプロシージャル背景へフォールバックします。
 
 - **Suzuka Circuit Grandstands Start-Finish Straight.jpg** — BWard 1997。2026年5月24日、スーパーフォーミュラ第5戦時の鈴鹿スタート／フィニッシュストレートと観客席。原画像: https://upload.wikimedia.org/wikipedia/commons/5/57/Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg  
   出典: https://commons.wikimedia.org/wiki/File:Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg  

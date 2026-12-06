@@ -112,13 +112,17 @@ async function handleVehicleModelApi(req,res,url){
       [zlibConstants.BROTLI_PARAM_MODE]:zlibConstants.BROTLI_MODE_GENERIC
     }});
     // First valid upload becomes the shared default; later visitors cannot replace it.
-    let handle;
-    try{handle=await fs.promises.open(filePath,'wx');}
-    catch(error){
-      if(error.code==='EEXIST'){sendJson(res,409,{error:'shared-model-already-installed',maker});return true;}
-      throw error;
+    const tempPath=filePath+'.'+crypto.randomUUID()+'.tmp';
+    try{
+      await fs.promises.writeFile(tempPath,compressed,{flag:'wx'});
+      try{await fs.promises.link(tempPath,filePath);}
+      catch(error){
+        if(error.code==='EEXIST'){sendJson(res,409,{error:'shared-model-already-installed',maker});return true;}
+        throw error;
+      }
+    }finally{
+      try{await fs.promises.unlink(tempPath);}catch{}
     }
-    try{await handle.writeFile(compressed);}finally{await handle.close();}
     sendJson(res,201,{ok:true,maker,storedBytes:compressed.length,sourceBytes:bytes.length,
       vertices:geometry.vertices,triangles:geometry.triangles});
     console.log('Shared GT500 vehicle model installed:',maker,bytes.length,'bytes →',compressed.length,'bytes');

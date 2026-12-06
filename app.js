@@ -75,6 +75,26 @@ try {
 graphicsQualitySelect?.addEventListener('change', () => applyGraphicsQuality(graphicsQualitySelect.value));
 applyGraphicsQuality(graphicsQualitySelect?.value || 'high', false);
 
+const sceneTimeSelect=$('scene-time');
+const SCENE_TIME_KEY='gt500-scene-time';
+const applySceneTime=(value,persist=true)=>{
+  const hour=Number(value);
+  const valid=[8,12,15.2,17.3].includes(hour)?hour:15.2;
+  if(sceneTimeSelect&&sceneTimeSelect.value!==String(valid))sceneTimeSelect.value=String(valid);
+  window.GT500Race3D?.setTimeOfDay?.(valid);
+  const labels={8:'朝 08:00',12:'正午 12:00',15.2:'午後 15:12',17.3:'夕方 17:18'};
+  const note=$('scene-time-note');
+  if(note)note.textContent='現在：'+labels[valid]+'。空・太陽光・車体反射を連動させます。';
+  if(persist){try{localStorage.setItem(SCENE_TIME_KEY,String(valid));}catch(error){console.warn('環境時間を保存できませんでした:',error);}}
+  return valid;
+};
+try{
+  const savedSceneTime=localStorage.getItem(SCENE_TIME_KEY);
+  if(sceneTimeSelect&&savedSceneTime!==null)sceneTimeSelect.value=savedSceneTime;
+}catch(error){console.warn('保存済み環境時間を読み込めませんでした:',error);}
+sceneTimeSelect?.addEventListener('change',()=>applySceneTime(sceneTimeSelect.value));
+applySceneTime(sceneTimeSelect?.value||'15.2',false);
+
 function syncSoundButton(){
   const button=$('sound-toggle'),audio=window.GT500Sound;
   if(!button)return;

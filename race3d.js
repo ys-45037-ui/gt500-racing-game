@@ -4417,6 +4417,12 @@
       getWheelBuffer(car);
     }
     if(driverCar){getCockpitBuffer(driverCar);getSteeringWheelBuffer(driverCar);}
+    // Start SVG livery decode and GPU upload before the race RAF loop begins.
+    // This prevents late IMG.onload callbacks from monopolizing a live race frame.
+    for(const car of cars)ensureLiveryTexture(car);
+    const pendingLiveries=Array.from(liveryTextures.values())
+      .filter(state=>state?.loading&&state?.readyPromise).map(state=>state.readyPromise);
+    if(pendingLiveries.length)await Promise.all(pendingLiveries);
     return true;
   }
   const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
@@ -4587,7 +4593,9 @@
   }
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
-    carBuffers.clear();vehicleLiveryMeshes.clear();liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
+    carBuffers.clear();vehicleLiveryMeshes.clear();liveryTextures.clear();
+    liveryAnisoContext=null;liveryAnisoExtension=null;liveryAnisoMax=1;
+    liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
     wheelBuffers.clear();wheelSpinPhases.clear();
     vehicleShadowBuffer=null;showroomGround=null;showroomPlatform=null;
@@ -5193,6 +5201,12 @@
       Math.min(TEXTURE_ANISOTROPY[graphicsQuality]||8,liveryAnisoMax));
     gl.bindTexture(gl.TEXTURE_2D,previous);
   }
+  function finishLiveryTextureLoad(state,ready){
+    state.loading=false;
+    const resolve=state.resolveReady;
+    state.resolveReady=null;
+    try{resolve?.(!!ready);}catch{}
+  }
   function scheduleLiveryTextureUpload(cacheKey,state,source,bitmap=null){
     if(state.uploadQueued)return;
     state.uploadQueued=true;
@@ -5200,7 +5214,7 @@
       state.uploadQueued=false;
       if(liveryTextures.get(cacheKey)!==state||!gl||gl.isContextLost?.()){
         try{bitmap?.close?.();}catch{}
-        state.loading=false;
+        finishLiveryTextureLoad(state,false);
         if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
         return;
       }
@@ -5236,7 +5250,7 @@
           return;
         }
         state.texture=texture;
-        state.loading=false;
+        finishLiveryTextureLoad(state,true);
       }catch(error){
         if(texture){try{uploadGL.deleteTexture(texture);}catch{}}
         // Older engines may not accept ImageBitmap as a WebGL source. Keep a
@@ -5245,7 +5259,7 @@
           state.directFallbackAttempted=true;
           scheduleLiveryTextureUpload(cacheKey,state,state.image,null);
         }else{
-          state.loading=false;
+          finishLiveryTextureLoad(state,false);
           console.warn('Vehicle livery texture failed:',cacheKey,error);
           if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
         }
@@ -5274,16 +5288,19 @@
     let state=liveryTextures.get(cacheKey);
     if(state?.gl!==gl){
       if(state?.texture){try{state.gl?.deleteTexture(state.texture);}catch{}}
+      if(state)finishLiveryTextureLoad(state,false);
       liveryTextures.delete(cacheKey);state=null;
     }
     if(state?.texture)return state.texture;
     if(!state){
-      state={texture:null,loading:true,uploadQueued:false,image:new Image(),gl};
+      let resolveReady;
+      const readyPromise=new Promise(resolve=>{resolveReady=resolve;});
+      state={texture:null,loading:true,uploadQueued:false,image:new Image(),gl,readyPromise,resolveReady};
       liveryTextures.set(cacheKey,state);
       state.image.onload=()=>{
         if(liveryTextures.get(cacheKey)!==state)return;
         if(!gl||gl.isContextLost?.()||state.gl!==gl){
-          state.loading=false;
+          finishLiveryTextureLoad(state,false);
           liveryTextures.delete(cacheKey);
           return;
         }
@@ -5306,7 +5323,7 @@
         scheduleLiveryTextureUpload(cacheKey,state,image,null);
       };
       state.image.onerror=()=>{
-        state.loading=false;
+        finishLiveryTextureLoad(state,false);
         console.warn('Vehicle livery image could not load:',asset);
         if(liveryTextures.get(cacheKey)===state)liveryTextures.delete(cacheKey);
       };

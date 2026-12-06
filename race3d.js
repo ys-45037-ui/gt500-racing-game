@@ -6,139 +6,6 @@
   const COURSE_LENGTHS = { motegi: 4801.379, suzuka: 5807, fuji: 4563 };
   const cache = new Map();
 
-  // Licensed photographic scenery is streamed from Wikimedia Commons. The 3D
-  // circuit remains authoritative; photos add distant context and facility detail.
-  const SCENERY_PHOTO_ASSETS={
-    'fuji-panorama':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/c/c9/Fuji_Speedway_with_Mount_Fuji.jpg',
-      maxWidth:1800
-    },
-    'fuji-start-line':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/3/3b/Fuji_Speedway_start-finish.jpg',
-      maxWidth:1440
-    },
-    'fuji-pit':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/c/ca/Fisco_pit.jpg',
-      maxWidth:1440
-    },
-    'motegi-corner':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/8/80/Motegi_11st_corner_%282934132715%29.jpg',
-      maxWidth:1280
-    },
-    'motegi-grandstand':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/2/29/Motegi_grandstand_%282934135653%29.jpg',
-      maxWidth:1280
-    },
-    'suzuka-forest':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/b/b8/Suzuka_Seish%C5%8Dnen_No_Mori_K%C5%8Den%2C_HDR%2C_Japan%2C_Jap%C3%A3o%2C_Mie%2C_Mie_Prefecture%2C_panorama%2C_Suzuka%2C_Suzuka_Circuit%2C_%E4%B8%89%E9%87%8D%E7%9C%8C%2C_%E5%9C%92%2C_%E9%88%B4%E9%B9%BF%2C_%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88%2C_%E9%9D%92%E5%B0%91%E5%B9%B4%E3%81%AE%E6%A3%AE%E5%85%AC_-_panoramio.jpg',
-      maxWidth:2048
-    },
-    'suzuka-pit':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/5/59/Suzuka_Circuit_Pit_Building.jpg',
-      maxWidth:1440
-    },
-    'suzuka-grandstands':{
-      url:'https://upload.wikimedia.org/wikipedia/commons/5/57/Suzuka_Circuit_Grandstands_Start-Finish_Straight.jpg',
-      maxWidth:1800
-    }
-  };
-  const COURSE_PHOTO_SCENES={
-    fuji:{
-      panorama:'fuji-panorama',yaw:.08,span:.86,vStart:.08,vSpan:.84,
-      panels:[
-        {asset:'fuji-start-line',distance:55,side:-1,offset:146,width:224,height:54,bottom:3},
-        {asset:'fuji-pit',distance:55,side:1,offset:178,width:216,height:48,bottom:3}
-      ]
-    },
-    motegi:{
-      panorama:'motegi-corner',yaw:.02,span:.92,vStart:.04,vSpan:.90,
-      panels:[{asset:'motegi-grandstand',distance:4660,side:-1,offset:184,width:194,height:42,bottom:3}]
-    },
-    suzuka:{
-      panorama:'suzuka-forest',yaw:-.045,span:.88,vStart:.08,vSpan:.80,
-      panels:[
-        {asset:'suzuka-pit',distance:165,side:1,offset:190,width:226,height:48,bottom:3},
-        {asset:'suzuka-grandstands',distance:5780,side:-1,offset:172,width:214,height:52,bottom:3}
-      ]
-    }
-  };
-  const sceneryPhotoTextures=new Map();
-  function deferSceneryPhotoUpload(callback){
-    const run=()=>{try{callback();}catch(error){console.warn('Scenery photo upload deferred:',error);}};
-    if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(run,{timeout:1800});
-    else setTimeout(run,90);
-  }
-  function requestSceneryPhotoTexture(key){
-    const asset=SCENERY_PHOTO_ASSETS[key];
-    if(!asset||!gl||gl.isContextLost?.())return null;
-    let state=sceneryPhotoTextures.get(key);
-    if(state&&state.gl!==gl){
-      if(state.texture&&state.gl&&!state.gl.isContextLost?.())try{state.gl.deleteTexture(state.texture);}catch{}
-      sceneryPhotoTextures.delete(key);state=null;
-    }
-    if(!state){
-      const context=gl,image=new Image();
-      state={gl:context,image,texture:null,loading:true,failed:false};
-      sceneryPhotoTextures.set(key,state);
-      image.crossOrigin='anonymous';
-      image.decoding='async';
-      image.onload=()=>{
-        if(sceneryPhotoTextures.get(key)!==state)return;
-        let prepared;
-        try{
-          prepared=typeof createImageBitmap==='function'
-            ?createImageBitmap(image,{resizeWidth:asset.maxWidth||1600,resizeQuality:'high'})
-            :Promise.resolve(image);
-        }catch(error){prepared=Promise.reject(error);}
-        Promise.resolve(prepared).then(bitmap=>{
-          deferSceneryPhotoUpload(()=>{
-            if(sceneryPhotoTextures.get(key)!==state||context!==gl||context.isContextLost?.()){
-              if(bitmap!==image)try{bitmap.close?.();}catch{}
-              return;
-            }
-            let texture=null;
-            try{
-              texture=context.createTexture();
-              if(!texture)throw new Error('写真テクスチャ用GPUメモリを確保できません');
-              context.activeTexture(context.TEXTURE0);
-              context.bindTexture(context.TEXTURE_2D,texture);
-              context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,true);
-              context.texImage2D(context.TEXTURE_2D,0,context.RGBA,context.RGBA,context.UNSIGNED_BYTE,bitmap);
-              context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,false);
-              const width=Number(bitmap.width)||Number(image.naturalWidth)||0;
-              const height=Number(bitmap.height)||Number(image.naturalHeight)||0;
-              const isPOT=value=>value>0&&(value&(value-1))===0;
-              const mipmaps=isPOT(width)&&isPOT(height);
-              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_WRAP_S,context.CLAMP_TO_EDGE);
-              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_WRAP_T,context.CLAMP_TO_EDGE);
-              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MAG_FILTER,context.LINEAR);
-              context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MIN_FILTER,mipmaps?context.LINEAR_MIPMAP_LINEAR:context.LINEAR);
-              if(mipmaps)context.generateMipmap(context.TEXTURE_2D);
-              // Match the sharp livery sampling on distant photo facades and slopes.
-              try{applyLiveryTextureAnisotropy(texture);}catch{}
-              state.texture=texture;state.loading=false;
-            }catch(error){
-              if(texture)try{context.deleteTexture(texture);}catch{}
-              state.failed=true;state.loading=false;
-              console.warn('Circuit photo texture unavailable:',key,error);
-            }finally{
-              try{context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL,false);}catch{}
-              if(bitmap!==image)try{bitmap.close?.();}catch{}
-            }
-          });
-        }).catch(error=>{
-          state.failed=true;state.loading=false;
-          console.warn('Circuit photo decode failed:',key,error);
-        });
-      };
-      image.onerror=()=>{
-        state.failed=true;state.loading=false;
-        console.warn('Circuit photo could not be loaded:',key);
-      };
-      image.src=asset.url;
-    }
-    return state.texture;
-  }
   const QUALITY_RENDER_SCALE = { low: 0.58, medium: 0.76, high: 1, ultra: 1.12 };
   let sceneTimeOfDay=15.2;
   const clampSceneHour=value=>Math.max(6.5,Math.min(18,Number.isFinite(Number(value))?Number(value):15.2));
@@ -163,7 +30,7 @@
   let resizeCanvas = null;
   let canvas, gl, program, loc, courseBuffer, vertexCount = 0, currentCourse = null;
   let rendererReady=false;
-  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,photoSceneryMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0,mainMeshMs:0,terrainMs:0,runoffMs:0,motegiSceneryMs:0,roadValidationMs:0,roadSurfaceMs:0,barrierMs:0,startGridMs:0,trackDetailsMs:0,brakingBoardsMs:0,regionalSceneryMs:0,suzukaSceneryMs:0,lastCourseSpike:null};
+  const raceRenderPerf={setupMs:0,healthMs:0,cameraMs:0,glPrepMs:0,courseMs:0,vehicleMs:0,effectsMs:0,sceneryDrawCalls:0,sceneryChunksTested:0,sceneryChunksDrawn:0,mainMeshMs:0,terrainMs:0,runoffMs:0,motegiSceneryMs:0,roadValidationMs:0,roadSurfaceMs:0,barrierMs:0,startGridMs:0,trackDetailsMs:0,brakingBoardsMs:0,regionalSceneryMs:0,suzukaSceneryMs:0,lastCourseSpike:null};
   const raceRenderHealth={
     frame:0,stage:'waiting',reason:'',course:'-',roadVertices:0,roadBuffer:false,roadBufferBytes:0,
     roadDrawn:false,mainVertices:0,vehicleDraws:0,trackedDrawCalls:0,glError:'未計測',
@@ -174,7 +41,7 @@
     raceRenderHealth.reason=reason;
     raceRenderHealth.updatedAt=performance.now();
   }
-  let skyProgram, skyLoc, skyBuffer, sceneryPhotoFallbackTexture=null;
+  let skyProgram, skyLoc, skyBuffer;
   let liveryProgram=null,liveryLoc=null,liveryBuffer=null,activeProjection=null,activeView=null;
   const LIVERY_PANEL_UPLOAD=new Float32Array(30);
   const LIVERY_SIDE_ROWS=17,LIVERY_SIDE_COLS=81;
@@ -197,22 +64,16 @@
     varying vec2 vUv; varying vec3 vViewPosition;
     void main(){
       vUv=aUv;
-      vec4 viewPosition=uView*uModel*vec4(aPosition,1.0);
-      vViewPosition=viewPosition.xyz;
-      gl_Position=uProjection*viewPosition;
+      gl_Position=uProjection*uView*uModel*vec4(aPosition,1.0);
     }
   `;
   const LIVERY_FRAGMENT_SHADER=`
     precision mediump float;
     uniform sampler2D uTexture;
-    uniform float uPhotoFogEnabled; uniform float uPhotoFogStart; uniform float uPhotoFogEnd;
-    uniform vec3 uPhotoFogColor;
-    varying vec2 vUv; varying vec3 vViewPosition;
+    varying vec2 vUv;
     void main(){
       vec4 color=texture2D(uTexture,vUv);
       if(color.a<0.08)discard;
-      float fog=smoothstep(uPhotoFogStart,max(uPhotoFogStart+1.0,uPhotoFogEnd),length(vViewPosition))*uPhotoFogEnabled;
-      color.rgb=mix(color.rgb,uPhotoFogColor,fog);
       gl_FragColor=color;
     }
   `;
@@ -678,13 +539,6 @@
     uniform float uTime;
     uniform float uTrackStyle;
     uniform float uTimeOfDay;
-    uniform sampler2D uPhotoPanorama;
-    uniform float uPhotoPanoramaEnabled;
-    uniform float uPhotoPanoramaYaw;
-    uniform float uPhotoPanoramaSpan;
-    uniform float uPhotoPanoramaVStart;
-    uniform float uPhotoPanoramaVSpan;
-    uniform float uPhotoCameraYaw;
     float hash21(vec2 p){
       p=fract(p*vec2(123.34,456.21));
       p+=vec2(dot(p,p+vec2(45.32)));
@@ -722,19 +576,6 @@
       float cirrusField=noise21(vec2(vUv.x*18.0,vUv.y*3.6+uTime*0.003));
       float cirrus=smoothstep(0.66,0.84,cirrusField)*smoothstep(0.38,0.72,h)*0.095;
       sky=mix(sky,vec3(0.91,0.95,0.98),cirrus);
-      // A licensed real-world panorama replaces the synthetic horizon when ready.
-      // Its horizontal crop follows the camera heading; procedural lighting/clouds
-      // remain on top so the image still responds to the selected time of day.
-      vec2 photoUv=vec2(
-        clamp(0.5+(vUv.x-0.5)*uPhotoPanoramaSpan+uPhotoPanoramaYaw+uPhotoCameraYaw*.36,0.002,0.998),
-        clamp(uPhotoPanoramaVStart+(1.0-vUv.y)*uPhotoPanoramaVSpan,0.002,0.998)
-      );
-      vec3 photoScene=texture2D(uPhotoPanorama,photoUv).rgb;
-      vec3 photoWarmth=mix(vec3(1.045,.91,.80),vec3(1.0,.99,.96),1.0-goldenHour);
-      photoScene=min(vec3(1.0),photoScene*photoWarmth);
-      photoScene=mix(photoScene,horizon,smoothstep(.34,.78,h)*.14);
-      float photoMask=smoothstep(.012,.085,h)*(1.0-smoothstep(.68,.91,h));
-      sky=mix(sky,photoScene,photoMask*uPhotoPanoramaEnabled*.96);
       vec2 sunPosition=vec2(mix(0.12,0.82,dayProgress),0.20+sunElevation*.56);
       float sunDistance=length((vUv-sunPosition)*vec2(1.0,1.38));
       float sunDisc=1.0-smoothstep(0.010,0.026,sunDistance);
@@ -747,7 +588,7 @@
       sky+=mix(vec3(.96,.55,.36),vec3(.95,.83,.70),1.0-goldenHour)*horizonGlow;
       // Keep the hand-built silhouette only as a reliable fallback while a
       // photographic backdrop is unavailable.
-      if(uPhotoPanoramaEnabled<0.5&&uTrackStyle>.5&&uTrackStyle<1.5){
+      if(uTrackStyle>.5&&uTrackStyle<1.5){
         float mtX=(vUv.x-.72)/.235;
         float mtProfile=pow(max(0.0,1.0-abs(mtX)),.78);
         float mtTop=.155+.325*mtProfile;
@@ -758,14 +599,14 @@
         float snowMask=mtMask*smoothstep(snowBase-.008,snowBase+.008,h)
           *(1.0-smoothstep(.78,.98,abs(mtX)));
         sky=mix(sky,vec3(.91,.94,.95),snowMask*.96);
-      }else if(uPhotoPanoramaEnabled<0.5&&uTrackStyle>1.5){
+      }else if(uTrackStyle>1.5){
         float farRidge=.205+.018*sin(vUv.x*10.5+.8)+.012*sin(vUv.x*22.0);
         float farMask=1.0-smoothstep(farRidge-.002,farRidge+.002,h);
         sky=mix(sky,vec3(.27,.38,.35),farMask*.92);
         float nearRidge=.176+.018*sin(vUv.x*15.0+1.4)+.012*sin(vUv.x*31.0+.3);
         float nearMask=1.0-smoothstep(nearRidge-.002,nearRidge+.002,h);
         sky=mix(sky,vec3(.16,.29,.22),nearMask*.96);
-      }else if(uPhotoPanoramaEnabled<0.5){
+      }else{
         float lowTown=.167+.010*sin(vUv.x*9.0)+.006*sin(vUv.x*25.0+.5);
         float townMask=1.0-smoothstep(lowTown-.002,lowTown+.002,h);
         sky=mix(sky,vec3(.34,.43,.46),townMask*.75);
@@ -1007,11 +848,7 @@
       projection:gl.getUniformLocation(liveryProgram,'uProjection'),
       view:gl.getUniformLocation(liveryProgram,'uView'),
       model:gl.getUniformLocation(liveryProgram,'uModel'),
-      texture:gl.getUniformLocation(liveryProgram,'uTexture'),
-      photoFogEnabled:gl.getUniformLocation(liveryProgram,'uPhotoFogEnabled'),
-      photoFogStart:gl.getUniformLocation(liveryProgram,'uPhotoFogStart'),
-      photoFogEnd:gl.getUniformLocation(liveryProgram,'uPhotoFogEnd'),
-      photoFogColor:gl.getUniformLocation(liveryProgram,'uPhotoFogColor')
+      texture:gl.getUniformLocation(liveryProgram,'uTexture')
     };
     liveryBuffer=gl.createBuffer();
     if(!liveryBuffer)throw new Error('カラーリング画像用バッファを確保できません');
@@ -1037,28 +874,10 @@
     gl.linkProgram(skyProgram);
     if(!gl.getProgramParameter(skyProgram,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProgram)||'Sky shader link failed');
     skyLoc={position:gl.getAttribLocation(skyProgram,'aPosition'),time:gl.getUniformLocation(skyProgram,'uTime'),
-      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle'),timeOfDay:gl.getUniformLocation(skyProgram,'uTimeOfDay'),
-      photoPanorama:gl.getUniformLocation(skyProgram,'uPhotoPanorama'),
-      photoPanoramaEnabled:gl.getUniformLocation(skyProgram,'uPhotoPanoramaEnabled'),
-      photoPanoramaYaw:gl.getUniformLocation(skyProgram,'uPhotoPanoramaYaw'),
-      photoPanoramaSpan:gl.getUniformLocation(skyProgram,'uPhotoPanoramaSpan'),
-      photoPanoramaVStart:gl.getUniformLocation(skyProgram,'uPhotoPanoramaVStart'),
-      photoPanoramaVSpan:gl.getUniformLocation(skyProgram,'uPhotoPanoramaVSpan'),
-      photoCameraYaw:gl.getUniformLocation(skyProgram,'uPhotoCameraYaw')};
+      trackStyle:gl.getUniformLocation(skyProgram,'uTrackStyle'),timeOfDay:gl.getUniformLocation(skyProgram,'uTimeOfDay')};
     skyBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-    // Keep the panorama sampler complete even before remote images finish loading.
-    sceneryPhotoFallbackTexture=gl.createTexture();
-    if(sceneryPhotoFallbackTexture){
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sceneryPhotoFallbackTexture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([116,142,161,255]));
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    }
     gl.useProgram(program);
     loc = {
       pos: gl.getAttribLocation(program, 'aPosition'), normal: gl.getAttribLocation(program, 'aNormal'), color: gl.getAttribLocation(program, 'aColor'),
@@ -1148,7 +967,7 @@
   function resetFailedRendererInit(){
     rendererReady=false;loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;vehicleInstancing=null;vehicleInstanceBuffer=null;vehicleLiveryMeshes.clear();liveryBuildTarget=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
-    environmentTextureSharp=null;environmentTextureSoft=null;sceneryPhotoFallbackTexture=null;
+    environmentTextureSharp=null;environmentTextureSoft=null;
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
   }
   const CAMERA_WORLD_UP=[0,1,0];
@@ -1358,86 +1177,98 @@
   function buildTrackDetails(course){
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48,data=[];
-    const red=parseHex('#b62f38'),white=parseHex('#e5e5dc'),line=parseHex('#f0eee2');
-    const kerbRib=parseHex('#858985'),seamColor=parseHex('#373b3b');
+    const red=parseHex('#b52f39'),white=parseHex('#e9e8df'),edgeWhite=parseHex('#f4f3e9');
+    const kerbConcrete=parseHex('#858b87'),kerbGroove=parseHex('#555d5a');
+    const seamColor=parseHex('#353a3a'),rubberBase=[.218,.229,.233,1];
     let travelled=0;
+    const point=(p,bank,rx,rz,side,lateral,height)=>[
+      p[0]+rx*side*lateral,p[1]+lift+height+bank*side*lateral,p[2]+rz*side*lateral
+    ];
+    const strip=(a,b,side,rx,rz,bankA,bankB,inner,outer,height,color)=>{
+      pushQuad(data,
+        point(a,bankA,rx,rz,side,inner,height),
+        point(b,bankB,rx,rz,side,inner,height),
+        point(b,bankB,rx,rz,side,outer,height),
+        point(a,bankA,rx,rz,side,outer,height),color);
+    };
     for(let i=0;i<n;i++){
-      const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n];
+      const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n],next=pts[(i+2)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
+      const prevLen=Math.hypot(a[0]-prev[0],a[2]-prev[2])||1;
       const h1=Math.atan2(a[0]-prev[0],a[2]-prev[2]),h2=Math.atan2(dx,dz);
+      const h3=Math.atan2(next[0]-b[0],next[2]-b[2]);
       const turn=Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));
-      const curvature=turn/Math.max(1,(len+Math.hypot(a[0]-prev[0],a[2]-prev[2]))*.5);
-      const rx=dz/len,rz=-dx/len,color=(Math.floor(travelled/5.5)%2===0)?red:white;
+      const turnNext=Math.abs(Math.atan2(Math.sin(h3-h2),Math.cos(h3-h2)));
+      const curvature=(turn+turnNext)/Math.max(1,(prevLen+len)*.5);
+      const rx=dz/len,rz=-dx/len;
       const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
-      const offset=(p,bank,side,distance,height)=>[
-        p[0]+rx*side*distance,p[1]+lift+height+bank*side*distance,p[2]+rz*side*distance
-      ];
+      const kerbActive=curvature>.0030;
+      const kerbColor=(Math.floor(travelled/4.35)%2===0)?red:white;
       for(const side of [-1,1]){
-        if(curvature>.004){
-          const ia=offset(a,bankA,side,half-.14,.045),ib=offset(b,bankB,side,half-.14,.045);
-          const ca=offset(a,bankA,side,half+.54,.082),cb=offset(b,bankB,side,half+.54,.082);
-          const oa=offset(a,bankA,side,half+.72,.035),ob=offset(b,bankB,side,half+.72,.035);
-          const ba=offset(a,bankA,side,half+.72,.018),bb=offset(b,bankB,side,half+.72,.018);
-          pushQuad(data,ia,ib,cb,ca,color);pushQuad(data,ca,cb,ob,oa,color);
-          pushQuad(data,ba,bb,ob,oa,parseHex('#737a78'));
-          // Fine transverse ribs break up the perfectly smooth kerb top.
-          if(i%2===0){
-            const t=.5,along=len*.026,centerX=a[0]+dx*t,centerZ=a[2]+dz*t;
-            const baseY=a[1]+(b[1]-a[1])*t+lift+.094;
-            const outer=side*(half+.66),inner=side*(half-.18),bank=(bankA+bankB)*.5;
-            const p0=[centerX+rx*outer-dx/len*along,baseY+bank*outer,centerZ+rz*outer-dz/len*along];
-            const p1=[centerX+rx*inner-dx/len*along,baseY+bank*inner,centerZ+rz*inner-dz/len*along];
-            const p2=[centerX+rx*inner+dx/len*along,baseY+bank*inner,centerZ+rz*inner+dz/len*along];
-            const p3=[centerX+rx*outer+dx/len*along,baseY+bank*outer,centerZ+rz*outer+dz/len*along];
-            pushQuad(data,p0,p1,p2,p3,kerbRib);
+        // Continuous regulation-width white edge line with a narrow dark asphalt
+        // joint on its inboard side; both follow banking and elevation exactly.
+        strip(a,b,side,rx,rz,bankA,bankB,half-.31,half-.19,.052,edgeWhite);
+        strip(a,b,side,rx,rz,bankA,bankB,half-.40,half-.34,.050,seamColor);
+        // A light concrete shoulder lip separates the painted boundary from turf.
+        strip(a,b,side,rx,rz,bankA,bankB,half+.79,half+.98,.024,kerbConcrete);
+        if(kerbActive){
+          // Two-piece raised kerb: alternating red/white top and a separate
+          // pale concrete outer band, rather than a single flat coloured strip.
+          strip(a,b,side,rx,rz,bankA,bankB,half-.17,half+.62,.081,kerbColor);
+          strip(a,b,side,rx,rz,bankA,bankB,half+.62,half+.82,.038,kerbConcrete);
+          // Narrow transverse anti-slip grooves are modelled as actual surface strips.
+          if(i%3===0){
+            const t=.5,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t;
+            const bank=(bankA+bankB)*.5,span=.77,along=Math.min(.075,len*.11);
+            const p0=[px+rx*side*(half-.17)-dx/len*along,py+lift+.087+bank*side*(half-.17),pz+rz*side*(half-.17)-dz/len*along];
+            const p1=[px+rx*side*(half+.62)-dx/len*along,py+lift+.087+bank*side*(half+.62),pz+rz*side*(half+.62)-dz/len*along];
+            const p2=[px+rx*side*(half+.62)+dx/len*along,py+lift+.087+bank*side*(half+.62),pz+rz*side*(half+.62)+dz/len*along];
+            const p3=[px+rx*side*(half-.17)+dx/len*along,py+lift+.087+bank*side*(half-.17),pz+rz*side*(half-.17)+dz/len*along];
+            pushQuad(data,p0,p1,p2,p3,kerbGroove);
           }
         }
-        pushQuad(data,offset(a,bankA,side,half-.28,.035),offset(b,bankB,side,half-.28,.035),
-          offset(b,bankB,side,half-.17,.035),offset(a,bankA,side,half-.17,.035),line);
       }
-      // Rubbered-in tyre lanes follow the racing line around the full lap.
-      // Small gaps and curvature-dependent darkening keep them from looking painted on.
-      const rubberStrength=Math.max(0,Math.min(1,(curvature-.0011)/.010));
+      // Two subtly offset slick-rubber bands form the polished racing lanes.
+      const rubberStrength=Math.max(0,Math.min(1,(curvature-.0010)/.010));
       const rubberColor=[
-        .222-rubberStrength*.040,
-        .232-rubberStrength*.043,
-        .238-rubberStrength*.045,1
+        rubberBase[0]-rubberStrength*.045,
+        rubberBase[1]-rubberStrength*.047,
+        rubberBase[2]-rubberStrength*.048,1
       ];
-      if((Math.floor(travelled/23)+(i%2))%13!==0){
-        for(const lane of [-.74,.74]){
-          const width=.105+(rubberStrength*.025);
-          const a0=[a[0]+rx*(lane-width),a[1]+lift+.052+bankA*(lane-width),a[2]+rz*(lane-width)];
-          const a1=[a[0]+rx*(lane+width),a[1]+lift+.052+bankA*(lane+width),a[2]+rz*(lane+width)];
-          const b0=[b[0]+rx*(lane-width),b[1]+lift+.052+bankB*(lane-width),b[2]+rz*(lane-width)];
-          const b1=[b[0]+rx*(lane+width),b[1]+lift+.052+bankB*(lane+width),b[2]+rz*(lane+width)];
-          pushQuad(data,a0,b0,b1,a1,rubberColor);
+      if((Math.floor(travelled/19)+(i%2))%15!==0){
+        for(const lane of [-.78,.78]){
+          const width=.13+rubberStrength*.035;
+          const p0=point(a,bankA,rx,rz,1,lane-width,.057);
+          const p1=point(a,bankA,rx,rz,1,lane+width,.057);
+          const p2=point(b,bankB,rx,rz,1,lane+width,.057);
+          const p3=point(b,bankB,rx,rz,1,lane-width,.057);
+          pushQuad(data,p0,p1,p2,p3,rubberColor);
         }
       }
-      // Darker, wider scuffing accumulates just before high-load braking corners.
-      if(curvature>.0065&&i%4===0){
-        const t=.38,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.057;
-        for(const lane of [-.74,.74]){
-          const w=.18,along=len*.20;
-          const q0=[px+rx*(lane-w)-dx/len*along,py,pz+rz*(lane-w)-dz/len*along];
-          const q1=[px+rx*(lane+w)-dx/len*along,py,pz+rz*(lane+w)-dz/len*along];
-          const q2=[px+rx*(lane+w)+dx/len*along,py,pz+rz*(lane+w)+dz/len*along];
-          const q3=[px+rx*(lane-w)+dx/len*along,py,pz+rz*(lane-w)+dz/len*along];
+      // Braking and traction scuffs build up before loaded corners and exits.
+      if(curvature>.0060&&i%4===0){
+        const t=.42,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t+lift+.062;
+        for(const lane of [-.78,.78]){
+          const width=.205,along=Math.min(len*.24,1.15);
+          const q0=[px+rx*(lane-width)-dx/len*along,py,pz+rz*(lane-width)-dz/len*along];
+          const q1=[px+rx*(lane+width)-dx/len*along,py,pz+rz*(lane+width)-dz/len*along];
+          const q2=[px+rx*(lane+width)+dx/len*along,py,pz+rz*(lane+width)+dz/len*along];
+          const q3=[px+rx*(lane-width)+dx/len*along,py,pz+rz*(lane-width)+dz/len*along];
           pushQuad(data,q0,q1,q2,q3,seamColor);
         }
       }
-      // Fine transverse maintenance joints are sparse and intentionally low contrast.
-      if(i%37===0){
-        const yA=a[1]+lift+.049,yB=b[1]+lift+.049;
-        const halfSpan=half*.94,thickness=.012;
-        const p0=[a[0]-rx*halfSpan-dx/len*thickness,yA,a[2]-rz*halfSpan-dz/len*thickness];
-        const p1=[a[0]+rx*halfSpan-dx/len*thickness,yA,a[2]+rz*halfSpan-dz/len*thickness];
-        const p2=[a[0]+rx*halfSpan+dx/len*thickness,yA,a[2]+rz*halfSpan+dz/len*thickness];
-        const p3=[a[0]-rx*halfSpan+dx/len*thickness,yA,a[2]-rz*halfSpan+dz/len*thickness];
-        pushQuad(data,p0,p1,p2,p3,parseHex('#3f4342'));
+      // Sparse full-width construction joints and asphalt repair seams add scale cues.
+      if(i%41===0){
+        const yA=a[1]+lift+.054,yB=b[1]+lift+.054,halfSpan=half*.94,thickness=.014;
+        const q0=[a[0]-rx*halfSpan-dx/len*thickness,yA,a[2]-rz*halfSpan-dz/len*thickness];
+        const q1=[a[0]+rx*halfSpan-dx/len*thickness,yA,a[2]+rz*halfSpan-dz/len*thickness];
+        const q2=[a[0]+rx*halfSpan+dx/len*thickness,yA,a[2]+rz*halfSpan+dz/len*thickness];
+        const q3=[a[0]-rx*halfSpan+dx/len*thickness,yA,a[2]-rz*halfSpan+dz/len*thickness];
+        pushQuad(data,q0,q1,q2,q3,parseHex('#414746'));
       }
       travelled+=len;
     }
-    return uploadStaticCourseMesh(data,'コース路面ディテール');
+    return uploadStaticCourseMesh(data,'コース路面表示・縁石・摩耗ディテール');
   }
   // Suzuka-specific scenery built from the measured path trace. Distances are approximate
   // placements from the official course diagram, not surveyed object coordinates.
@@ -1876,13 +1707,24 @@
     // Suzuka's surrounding woodland: layered low-poly trees beyond the barriers.
     function tree(p,height,radius,shade){
       const [x,y,z]=p,green=parseHex(shade),brown=parseHex('#4b4032');
-      orientedBox(data,[x,y+height*.17,z],[.42,height*.34,.42],[0,1],'#4b4032');
-      for(let layer=0;layer<3;layer++){
-        const baseY=y+height*(.30+layer*.19),tipY=y+height*(.66+layer*.15),r=radius*(1-layer*.22),rings=7;
-        for(let k=0;k<rings;k++){
-          const a=k*Math.PI*2/rings,b=(k+1)*Math.PI*2/rings;
-          const p1=[x+Math.cos(a)*r,baseY,z+Math.sin(a)*r],p2=[x+Math.cos(b)*r,baseY,z+Math.sin(b)*r],tip=[x,tipY,z];
-          pushTriangle(data,p1,p2,tip,green);
+      orientedBox(data,[x,y+height*.24,z],[.36,height*.48,.36],[0,1],'#4b4032');
+      const tiers=6,sides=10,phase=Math.sin(x*.037+z*.021)*.25;
+      for(let layer=0;layer<tiers;layer++){
+        const t=layer/(tiers-1),baseY=y+height*(.27+t*.095),tipY=baseY+height*(.29-t*.014);
+        const r=radius*(1-t*.14),ring=[];
+        for(let k=0;k<sides;k++){
+          const a=phase+layer*.17+k*Math.PI*2/sides;
+          const jitter=1+Math.sin(x*.09+z*.06+k*2.1+layer)*.10;
+          ring.push([x+Math.cos(a)*r*jitter,baseY,z+Math.sin(a)*r*jitter]);
+        }
+        const tip=[x+Math.cos(phase+.23)*r*.05,tipY,z+Math.sin(phase+.23)*r*.05];
+        for(let k=0;k<sides;k++){
+          const next=(k+1)%sides;
+          const shadeShift=(k+layer+Math.floor(Math.abs(x+z)))%5;
+          const f=.78+shadeShift*.055;
+          const tint=[Math.min(1,green[0]*f),Math.min(1,green[1]*f),Math.min(1,green[2]*f),1];
+          pushTriangle(data,ring[k],ring[next],tip,tint);
+          if(layer===0)pushTriangle(data,[x,baseY-.16,z],ring[next],ring[k],green);
         }
       }
     }
@@ -2025,26 +1867,42 @@
         orientedBox(data,[c[0]+right[0]*side*7,p.y+2.8,c[2]+right[1]*side*7],[standWidth+1,.24,standLength],forward,'#d0d4d0');
       }
     };
-    const forestPalette=['#345a43','#3d6749','#466f4c','#31513d'].map(parseHex);
-    const forestBase=parseHex('#2d4c39');
+    const forestPalette=['#294c37','#31583d','#3c6647','#47734e','#536f48','#355b43'].map(parseHex);
+    const forestBase=parseHex('#243f31');
     const tree=(d,side,h=8,lateral=23)=>{
-      const p=at(d,side,half+lateral),c=p.pos,seed=Math.sin(d*0.017+side*2.1);
-      orientedBox(data,[c[0],p.y+h*.28,c[2]],[.46,h*.56,.46],p.forward,'#514334');
-      // Faceted conifer crowns replace the old stacked cuboids with overlapping tapered foliage.
-      for(let layer=0;layer<3;layer++){
-        const baseY=p.y+h*(.27+layer*.19),tipY=p.y+h*(.66+layer*.13);
-        const radius=h*(.34-layer*.075),cx=c[0]+p.forward[0]*seed*.38,cz=c[2]+p.forward[1]*seed*.38;
-        const sides=8,phase=seed*.42+layer*.17;
+      const p=at(d,side,half+lateral),c=p.pos,seed=Math.sin(d*.017+side*2.1);
+      const trunkHeight=h*.56;
+      orientedBox(data,[c[0],p.y+trunkHeight*.5,c[2]],[.34,trunkHeight,.34],p.forward,'#514334');
+      // Six overlapping, irregular whorls create a full conifer crown rather than
+      // three isolated triangular plates. The wind-facing skirt is slightly asymmetric.
+      for(let layer=0;layer<6;layer++){
+        const t=layer/5,baseY=p.y+h*(.24+t*.105),tipY=baseY+h*(.25-t*.012);
+        const radius=h*(.34-t*.036),cx=c[0]+p.forward[0]*seed*.58,cz=c[2]+p.forward[1]*seed*.58;
+        const sides=10,phase=seed*.34+layer*.19;
+        const ring=[];
         for(let k=0;k<sides;k++){
-          const a=phase+k*Math.PI*2/sides,b=phase+(k+1)*Math.PI*2/sides;
-          const jitter=1.0+Math.sin(d*.11+k*2.7+layer)*.075;
-          const r=radius*jitter;
-          const p1=[cx+Math.cos(a)*r,baseY,cz+Math.sin(a)*r];
-          const p2=[cx+Math.cos(b)*r,baseY,cz+Math.sin(b)*r];
-          const tip=[cx+Math.cos((a+b)*.5)*radius*.045,tipY,cz+Math.sin((a+b)*.5)*radius*.045];
-          const shade=(k+layer+(d|0))%forestPalette.length;
-          pushTriangle(data,p1,p2,tip,forestPalette[shade]);
-          if(layer===0)pushTriangle(data,[cx,baseY-.22,cz],p1,p2,forestBase);
+          const angle=phase+k*Math.PI*2/sides;
+          const jitter=1+Math.sin(d*.071+k*2.17+layer*.91)*.12;
+          ring.push([cx+Math.cos(angle)*radius*jitter,baseY,cz+Math.sin(angle)*radius*jitter]);
+        }
+        const tip=[cx+Math.cos(phase+.31)*radius*.055,tipY,cz+Math.sin(phase+.31)*radius*.055];
+        for(let k=0;k<sides;k++){
+          const next=(k+1)%sides,shade=(k+layer+(d|0))%forestPalette.length;
+          pushTriangle(data,ring[k],ring[next],tip,forestPalette[shade]);
+          if(layer===0)pushTriangle(data,[cx,baseY-.18,cz],ring[next],ring[k],forestBase);
+        }
+      }
+      // Lower, broad branch masses soften the trunk/crown transition and vary the silhouette.
+      for(let cluster=0;cluster<3;cluster++){
+        const angle=seed*2+cluster*Math.PI*2/3,cy=p.y+h*(.38+cluster*.075);
+        const branchCenter=[c[0]+Math.cos(angle)*h*.12,cy,c[2]+Math.sin(angle)*h*.12];
+        const radius=h*.21;
+        for(let k=0;k<6;k++){
+          const a=angle+k*Math.PI/3,b=angle+(k+1)*Math.PI/3;
+          const a0=[branchCenter[0]+Math.cos(a)*radius,cy,branchCenter[2]+Math.sin(a)*radius];
+          const b0=[branchCenter[0]+Math.cos(b)*radius,cy,branchCenter[2]+Math.sin(b)*radius];
+          const tip=[branchCenter[0]+Math.cos((a+b)*.5)*radius*.10,cy+h*.22,branchCenter[2]+Math.sin((a+b)*.5)*radius*.10];
+          pushTriangle(data,a0,b0,tip,forestPalette[(cluster+k+Math.abs(d|0))%forestPalette.length]);
         }
       }
     };
@@ -2077,6 +1935,25 @@
     const pitFacade=(pit,width,length,height,floors,bays)=>{
       const face=[pit.pos[0]-pit.right[0]*(width*.5+.035),pit.y,pit.pos[2]-pit.right[1]*(width*.5+.035)];
       const baySpan=length/bays;
+      // Ground-level pit garages: recessed dark openings, segmented roller shutters,
+      // steel jambs and individual bay fascia give the frontage real depth.
+      for(let bay=0;bay<bays;bay++){
+        const along=(bay-(bays-1)*.5)*baySpan;
+        const door=[face[0]+pit.forward[0]*along,pit.y+1.45,face[2]+pit.forward[1]*along];
+        planeRect(data,door,pit.forward,baySpan*.78,2.25,'#18242b',1);
+        for(const edge of [-1,1]){
+          const jamb=[door[0]+pit.forward[0]*edge*baySpan*.405,door[1],door[2]+pit.forward[1]*edge*baySpan*.405];
+          orientedBox(data,jamb,[.16,2.42,.22],pit.forward,'#aab3b5');
+        }
+        for(let slat=0;slat<7;slat++){
+          const y=pit.y+.54+slat*.255;
+          planeRect(data,[door[0],y,door[2]],pit.forward,baySpan*.72,.035,slat%2?'#59666b':'#738087',1);
+        }
+        const header=[door[0],pit.y+2.72,door[2]];
+        planeRect(data,header,pit.forward,baySpan*.80,.22,'#303f47',1);
+        const bayNumber=String(bay+1).padStart(2,'0');
+        bitmapText(data,[header[0],header[1]-.01,header[2]],pit.forward,bayNumber,.105,'#e8e9e3',1);
+      }
       for(let floor=0;floor<floors;floor++){
         const y=pit.y+2.0+(floor+.5)*(height-2.5)/floors;
         for(let bay=0;bay<bays;bay++){
@@ -2096,6 +1973,16 @@
         planeRect(data,[face[0],y-1.0,face[2]],pit.forward,length,.10,'#d2d7d4',1);
         const balcony=[face[0]-pit.right[0]*.17,y-.80,face[2]-pit.right[1]*.17];
         orientedBox(data,balcony,[.16,.13,length+.8],pit.forward,'#6e7d82');
+      }
+      // Repeating roof-edge parapet, drainage trough and service walkway.
+      orientedBox(data,[pit.pos[0]-pit.right[0]*(width*.5+.52),pit.y+height+.16,
+        pit.pos[2]-pit.right[1]*(width*.5+.52)],[.34,.28,length+1.6],pit.forward,'#a9b2b2');
+      orientedBox(data,[pit.pos[0],pit.y+height+.08,pit.pos[2]],[width+1.2,.16,length+1.4],pit.forward,'#bdc4c2');
+      for(let bay=0;bay<=bays;bay++){
+        const along=(bay-bays*.5)*baySpan;
+        const seam=[pit.pos[0]+pit.forward[0]*along,pit.y+height*.56,
+          pit.pos[2]+pit.forward[1]*along];
+        orientedBox(data,seam,[.10,height*.82,.11],pit.forward,'#77868b');
       }
       // Roof plant, ventilation housings and service walkways break up the long roof silhouette.
       for(let unit=0;unit<7;unit++){
@@ -4788,7 +4675,7 @@
     if(pendingLiveries.length)await Promise.all(pendingLiveries);
     return true;
   }
-  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery','photoScenery'];
+  const COURSE_GPU_FIELDS=['runoffAreas','roadOverlay','outerBarrier','startGrid','trackDetails','brakingBoards','suzukaScenery','suzukaTerrain','motegiTerrain','regionalScenery'];
   function clearGlErrors(){
     if(!gl)return;
     for(let i=0;i<16;i++)if(gl.getError()===gl.NO_ERROR)break;
@@ -4943,17 +4830,6 @@
       course[key]=null;
     }
   }
-  function releaseUnusedSceneryPhotoTextures(nextCourse){
-    const definition=COURSE_PHOTO_SCENES[nextCourse?.id];
-    const keep=new Set(definition?[definition.panorama,...(definition.panels||[]).map(panel=>panel.asset)]:[]);
-    for(const [key,state] of sceneryPhotoTextures){
-      if(keep.has(key))continue;
-      if(state?.texture&&state.gl&&!state.gl.isContextLost?.()){
-        try{state.gl.deleteTexture(state.texture);}catch{}
-      }
-      sceneryPhotoTextures.delete(key);
-    }
-  }
   function switchActiveCourse(nextCourse){
     if(currentCourse&&currentCourse!==nextCourse){
       const previous=currentCourse;
@@ -4964,17 +4840,12 @@
       courseBuffer=null;vertexCount=0;
     }
     currentCourse=nextCourse;
-    // Only keep the active circuit's photo set in GPU memory. A different track
-    // releases the previous course's panorama and facility images immediately.
-    releaseUnusedSceneryPhotoTextures(nextCourse);
   }
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;
     carBuffers.clear();vehicleLiveryMeshes.clear();
     for(const state of liveryTextures.values())finishLiveryTextureLoad(state,false);
     liveryTextures.clear();
-    sceneryPhotoTextures.clear();
-    sceneryPhotoFallbackTexture=null;
     liveryAnisoContext=null;liveryAnisoExtension=null;liveryAnisoMax=1;
     liveryBuildTarget=null;cockpitBuffers.clear();steeringWheelBuffers.clear();
     brakeLightBuffers.clear();headlightGlowBuffers.clear();brakeCaliperBuffers.clear();
@@ -5381,107 +5252,7 @@
     if(currentCourse.id==='suzuka'&&!currentCourse.suzukaScenery)await stage('鈴鹿の観客席・施設を配置中…',()=>{currentCourse.suzukaScenery=buildSuzukaScenery(currentCourse);});
     if((currentCourse.id==='fuji'||currentCourse.id==='motegi')&&!currentCourse.regionalScenery)
       await stage('コース周辺の施設・森林を配置中…',()=>{currentCourse.regionalScenery=buildRegionalScenery(currentCourse);});
-    if(!currentCourse.photoScenery)
-      await stage('実景写真の背景・施設テクスチャを準備中…',()=>{currentCourse.photoScenery=buildPhotoScenery(currentCourse);});
-    queueCoursePhotoTextures(currentCourse);
     await stage('描画リソースを最終確認中…',()=>{cameraSmooth=null;lastCameraMode='';cockpitSteerSmooth=0;});
-  }
-
-  function queueCoursePhotoTextures(course){
-    const definition=COURSE_PHOTO_SCENES[course?.id];
-    if(!definition)return;
-    requestSceneryPhotoTexture(definition.panorama);
-    for(const panel of definition.panels||[])requestSceneryPhotoTexture(panel.asset);
-  }
-  function buildPhotoScenery(course){
-    const definition=COURSE_PHOTO_SCENES[course?.id];
-    if(!definition?.panels?.length||!gl)return null;
-    const path=course.path,n=path.length,distances=new Float64Array(n+1);
-    for(let i=0;i<n;i++){
-      const a=path[i],b=path[(i+1)%n];
-      distances[i+1]=distances[i]+Math.hypot(b[0]-a[0],b[2]-a[2]);
-    }
-    const lap=distances[n],vertices=[],panels=[];
-    const sample=(distance)=>{
-      const d=((distance%lap)+lap)%lap;
-      let lo=0,hi=n;
-      while(lo+1<hi){const mid=(lo+hi)>>1;if(distances[mid]<=d)lo=mid;else hi=mid;}
-      const a=path[lo],b=path[(lo+1)%n],t=(d-distances[lo])/Math.max(.001,distances[lo+1]-distances[lo]);
-      const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=a[2]+(b[2]-a[2])*t;
-      const dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz)||1;
-      return {x,y,z,fx:dx/length,fz:dz/length,rx:dz/length,rz:-dx/length};
-    };
-    for(const spec of definition.panels){
-      const p=sample(spec.distance),side=spec.side>=0?1:-1;
-      const centerX=p.x+p.rx*side*spec.offset,centerZ=p.z+p.rz*side*spec.offset;
-      const width=spec.width,height=spec.height,bottom=p.y+(spec.bottom||0),top=bottom+height;
-      const leftX=centerX-p.fx*width*.5,rightX=centerX+p.fx*width*.5;
-      const leftZ=centerZ-p.fz*width*.5,rightZ=centerZ+p.fz*width*.5;
-      const first=vertices.length/5;
-      // Full-resolution photograph mapped onto a vertical, world-aligned surface.
-      // The existing 3D grandstands, pit geometry, trees and barriers remain in front.
-      vertices.push(
-        leftX,bottom,leftZ,0,0, rightX,bottom,rightZ,1,0, rightX,top,rightZ,1,1,
-        leftX,bottom,leftZ,0,0, rightX,top,rightZ,1,1, leftX,top,leftZ,0,1
-      );
-      panels.push({asset:spec.asset,first,count:6,x:centerX,y:(bottom+top)*.5,z:centerZ,
-        radius:Math.hypot(width*.5,height*.5)+12});
-    }
-    if(!vertices.length)return null;
-    const buffer=gl.createBuffer();
-    if(!buffer)return null;
-    try{
-      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
-      return {buffer,count:vertices.length/5,panels,byteLength:vertices.length*4};
-    }catch(error){
-      try{gl.deleteBuffer(buffer);}catch{}
-      console.warn('Photographic facility meshes unavailable:',error);
-      return null;
-    }
-  }
-  function drawPhotoScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far,fogColor,fogNear){
-    if(!resource?.buffer||!resource.panels?.length||!liveryProgram||!liveryLoc)return;
-    let drawing=false,lastTexture=null;
-    for(const panel of resource.panels){
-      const dx=panel.x-eye[0],dy=panel.y-eye[1],dz=panel.z-eye[2];
-      if(cameraMode!=='overview'){
-        const depth=dx*forwardX+dz*forwardZ;
-        if(depth+panel.radius< -20)continue;
-        if(dx*dx+dy*dy+dz*dz>(far+panel.radius+60)**2)continue;
-        const side=Math.abs(dx*rightX+dz*rightZ);
-        const visibleHalf=Math.max(12,Math.max(0,depth+panel.radius)*halfWidth+8);
-        if(side-panel.radius>visibleHalf)continue;
-      }
-      const texture=requestSceneryPhotoTexture(panel.asset);
-      if(!texture)continue;
-      if(!drawing){
-        gl.useProgram(liveryProgram);
-        gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
-        gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
-        gl.uniformMatrix4fv(liveryLoc.model,false,IDENTITY_MATRIX);
-        gl.uniform1i(liveryLoc.texture,0);
-        gl.uniform1f(liveryLoc.photoFogEnabled,1);
-        gl.uniform1f(liveryLoc.photoFogStart,Math.max(90,fogNear*.72));
-        gl.uniform1f(liveryLoc.photoFogEnd,Math.max(240,far*.78));
-        gl.uniform3f(liveryLoc.photoFogColor,fogColor[0],fogColor[1],fogColor[2]);
-        gl.bindBuffer(gl.ARRAY_BUFFER,resource.buffer);
-        gl.enableVertexAttribArray(liveryLoc.position);
-        gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
-        gl.enableVertexAttribArray(liveryLoc.uv);
-        gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
-        drawing=true;
-      }
-      if(lastTexture!==texture){
-        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);lastTexture=texture;
-      }
-      gl.drawArrays(gl.TRIANGLES,panel.first,panel.count);
-    }
-    if(drawing){
-      gl.uniform1f(liveryLoc.photoFogEnabled,0);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.useProgram(program);
-    }
   }
 
   function drawCourseScenery(resource,cameraMode,eye,forwardX,forwardZ,rightX,rightZ,halfWidth,far){
@@ -6008,7 +5779,6 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.uniform1i(liveryLoc.texture,0);
-    if(liveryLoc.photoFogEnabled!==null)gl.uniform1f(liveryLoc.photoFogEnabled,0);
     gl.disable(gl.BLEND);
     gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
     gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
@@ -6483,17 +6253,6 @@
       gl.uniform1f(skyLoc.time,performance.now()*0.000035);
       gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,currentCourse.id==='fuji'?1.0:currentCourse.id==='motegi'?2.0:0.0);
-      const photoDefinition=COURSE_PHOTO_SCENES[currentCourse.id];
-      const panoramaTexture=photoDefinition?requestSceneryPhotoTexture(photoDefinition.panorama):null;
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,panoramaTexture||sceneryPhotoFallbackTexture);
-      gl.uniform1i(skyLoc.photoPanorama,0);
-      gl.uniform1f(skyLoc.photoPanoramaEnabled,panoramaTexture?1:0);
-      gl.uniform1f(skyLoc.photoPanoramaYaw,photoDefinition?.yaw||0);
-      gl.uniform1f(skyLoc.photoPanoramaSpan,photoDefinition?.span||1);
-      gl.uniform1f(skyLoc.photoPanoramaVStart,photoDefinition?.vStart??.05);
-      gl.uniform1f(skyLoc.photoPanoramaVSpan,photoDefinition?.vSpan??.86);
-      const skyCameraYaw=Math.atan2(cameraSmooth.target[0]-cameraSmooth.eye[0],cameraSmooth.target[2]-cameraSmooth.eye[2])/(Math.PI*2);
-      gl.uniform1f(skyLoc.photoCameraYaw,skyCameraYaw);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
@@ -6647,16 +6406,8 @@
       drawCourseScenery(currentCourse.suzukaScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     raceRenderPerf.suzukaSceneryMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
-    if(currentCourse.photoScenery){
-      let photoFogColor;
-      if(currentCourse.id==='motegi')photoFogColor=[.68+sceneLight.warmth*.055,.78-sceneLight.warmth*.015,.72-sceneLight.warmth*.035];
-      else if(currentCourse.id==='fuji')photoFogColor=[.72+sceneLight.warmth*.05,.81-sceneLight.warmth*.035,.89-sceneLight.warmth*.07];
-      else photoFogColor=[.73+sceneLight.warmth*.045,.81-sceneLight.warmth*.025,.86-sceneLight.warmth*.05];
-      drawPhotoScenery(currentCourse.photoScenery,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar,photoFogColor,fogNear);
-    }
-    raceRenderPerf.photoSceneryMs=performance.now()-courseStageStarted;
     raceRenderPerf.courseMs=performance.now()-courseDrawStarted;
-    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs,photoSceneryMs:raceRenderPerf.photoSceneryMs};}
+    if(raceRenderPerf.courseMs>=20){raceRenderPerf.lastCourseSpike={courseMs:raceRenderPerf.courseMs,mainMeshMs:raceRenderPerf.mainMeshMs,terrainMs:raceRenderPerf.terrainMs,runoffMs:raceRenderPerf.runoffMs,motegiSceneryMs:raceRenderPerf.motegiSceneryMs,roadValidationMs:raceRenderPerf.roadValidationMs,roadSurfaceMs:raceRenderPerf.roadSurfaceMs,barrierMs:raceRenderPerf.barrierMs,startGridMs:raceRenderPerf.startGridMs,trackDetailsMs:raceRenderPerf.trackDetailsMs,brakingBoardsMs:raceRenderPerf.brakingBoardsMs,regionalSceneryMs:raceRenderPerf.regionalSceneryMs,suzukaSceneryMs:raceRenderPerf.suzukaSceneryMs};}
     // AI cars
     const vehicleDrawStarted=performance.now();
     const frameNow=performance.now(),wheelDelta=wheelFrameTime?Math.min(.05,Math.max(0,(frameNow-wheelFrameTime)/1000)):0;
@@ -6830,10 +6581,6 @@
       gl.uniform1f(skyLoc.time,now*0.000035);
       gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,0.0);
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sceneryPhotoFallbackTexture);
-      gl.uniform1i(skyLoc.photoPanorama,0);
-      gl.uniform1f(skyLoc.photoPanoramaEnabled,0);
-      gl.uniform1f(skyLoc.photoCameraYaw,0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);

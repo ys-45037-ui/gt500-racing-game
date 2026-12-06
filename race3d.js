@@ -1318,7 +1318,7 @@
     // The first foothill now begins well beyond run-off, fences and grandstands.
     // Several wider, lower-frequency bands create a layered horizon rather than
     // a steep wall immediately beside the circuit.
-    const rows=[half+230,half+330,half+470,half+640,half+850,half+1100,half+1400];
+    const rows=[half+240,half+350,half+500,half+690,half+920,half+1180,half+1480];
     const palettes=course.id==='motegi'
       ?['#355640','#41634a','#52715a','#637d67','#718579','#7b8983']
       :course.id==='fuji'
@@ -1326,7 +1326,7 @@
         :['#344e46','#435f50','#536d5b','#667b69','#77867d','#7c898d'];
 
     const strips=rows.map(()=>[]);
-    const ridgeBase=course.id==='fuji'?1.12:course.id==='motegi'?.92:1;
+    const ridgeBase=course.id==='fuji'?1.12:(course.id==='motegi'?0.92:1);
     for(const p of samples){
       const broad=Math.sin(p.d*.0019+outerSide*.8)*.5+.5;
       const medium=Math.sin(p.d*.0047+1.4)*.5+Math.sin(p.d*.0031+outerSide*1.7)*.5;
@@ -1366,7 +1366,7 @@
       }
       return best;
     };
-    const safeDistance=half+58,safeDistanceSq=safeDistance*safeDistance;
+    const safeDistance=half+85,safeDistanceSq=safeDistance*safeDistance;
     const vertexDistance=strips.map(strip=>strip.map(p=>distanceToRouteSq(p[0],p[2])));
     for(let band=0;band<rows.length-1;band++){
       for(let i=0;i<samples.length;i++){

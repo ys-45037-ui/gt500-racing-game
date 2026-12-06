@@ -2126,7 +2126,53 @@
       }
       bridge(28,'FUJI SPEEDWAY');
       grandstand(220,-1,1.15);grandstand(410,1,.8);grandstand(760,-1,.65);
-      sign(610,1,'GR CORNER','#c51f2b',14);
+      // Stylized Mt. Fuji silhouette on the main-straight sight line.
+      // Its faceted foothills and snow crown are static scenery, not a sky texture.
+      {
+        const mountainCenter=[
+          pit.road[0]+pit.forward[0]*1320+pit.right[0]*365,
+          pit.y-18,
+          pit.road[2]+pit.forward[1]*1320+pit.right[1]*365
+        ];
+        const rings=[
+          {radius:430,height:-24},
+          {radius:365,height:52},
+          {radius:282,height:160},
+          {radius:198,height:272},
+          {radius:118,height:368}
+        ];
+        const segments=40,mountainPalette=['#40574a','#4c6254','#5c7068','#71817e'];
+        const ringPoints=rings.map((ring,layer)=>Array.from({length:segments},(_,k)=>{
+          const angle=k*Math.PI*2/segments+(k%2)*.018;
+          const irregular=1+Math.sin(k*2.7+layer*1.3)*.035;
+          return [
+            mountainCenter[0]+Math.cos(angle)*ring.radius*irregular,
+            mountainCenter[1]+ring.height,
+            mountainCenter[2]+Math.sin(angle)*ring.radius*irregular
+          ];
+        }));
+        for(let layer=0;layer<rings.length-1;layer++){
+          const ringA=ringPoints[layer],ringB=ringPoints[layer+1];
+          for(let k=0;k<segments;k++){
+            const next=(k+1)%segments;
+            const shade=mountainPalette[(k+layer*3)%mountainPalette.length];
+            pushQuad(data,ringA[k],ringA[next],ringB[next],ringB[k],parseHex(shade));
+          }
+        }
+        const summit=[mountainCenter[0]+18,mountainCenter[1]+470,mountainCenter[2]-12];
+        const summitRing=ringPoints[ringPoints.length-1];
+        for(let k=0;k<segments;k++){
+          const next=(k+1)%segments;
+          pushTriangle(data,summitRing[k],summitRing[next],summit,
+            parseHex(k%4===0?'#e7e9e4':'#d7dedb'));
+        }
+        // Snow patches break the clean cone outline into natural, irregular streaks.
+        for(let k=0;k<segments;k+=3){
+          const next=(k+1)%segments,high=ringPoints[3],cap=ringPoints[4];
+          pushTriangle(data,high[k],cap[next],cap[k],parseHex(k%2?'#dce1dd':'#eef0e9'));
+        }
+      }
+      sign(610,1,'TGR CORNER','#c51f2b',14);
       sign(930,-1,'COCA COLA','#b52227',14);
       sign(1510,1,'100R','#172b35',10);
       sign(2050,-1,'ADVAN','#c91f2b',12);
@@ -2148,7 +2194,7 @@
       sign(2470,1,'300R','#172b35',10);
       sign(2860,1,'DUNLOP','#172b35',13);
       sign(3240,-1,'13TH CORNER','#172b35',14);
-      sign(3460,-1,'GR GT','#172b35',13);
+      sign(3460,-1,'GR GT CORNER','#172b35',15);
       sign(4050,1,'PANASONIC','#172b35',14);
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
       for(let d=860;d<4450;d+=155){
@@ -2321,6 +2367,50 @@
             orientedBox(data,[mx+forward[0]*span*.32,my+1.25,mz+forward[1]*span*.32],[.10,.16,.48],forward,i%8===0?'#b63b3d':'#e0e3df');
             orientedBox(data,[a.x+a.nx*side*.30,my+.58,a.z+a.nz*side*.30],[.13,1.18,.13],forward,'#68777d');
           }
+        }
+      }
+      // Fine catch fencing above the Armco: support posts every ~22 m,
+      // six tension strands and sparse vertical mesh wires. All geometry is
+      // baked once into the barrier buffer to avoid runtime object/update cost.
+      const fenceSamples=[];
+      let fenceTravelled=0,nextFenceAt=0;
+      for(let i=0;i<n;i++){
+        const a=edge[i],b=edge[(i+1)%n];
+        const dx=b.x-a.x,dz=b.z-a.z,span=Math.hypot(dx,dz);
+        if(span<.01)continue;
+        while(nextFenceAt<=fenceTravelled+span&&fenceSamples.length<1800){
+          const t=Math.max(0,Math.min(1,(nextFenceAt-fenceTravelled)/span));
+          const nx=a.nx+(b.nx-a.nx)*t,nz=a.nz+(b.nz-a.nz)*t,nl=Math.hypot(nx,nz)||1;
+          const x=a.x+(b.x-a.x)*t+(nx/nl)*side*1.65;
+          const z=a.z+(b.z-a.z)*t+(nz/nl)*side*1.65;
+          fenceSamples.push({
+            x,y:a.y+(b.y-a.y)*t+1.28,z,
+            forward:[dx/span,dz/span]
+          });
+          nextFenceAt+=22;
+        }
+        fenceTravelled+=span;
+      }
+      for(let panel=0;panel<fenceSamples.length;panel++){
+        const a=fenceSamples[panel],b=fenceSamples[(panel+1)%fenceSamples.length];
+        const dx=b.x-a.x,dz=b.z-a.z,span=Math.hypot(dx,dz);
+        if(span<.5)continue;
+        const forward=[dx/span,dz/span],right=[forward[1],-forward[0]];
+        orientedBox(data,[a.x,a.y+2.12,a.z],[.18,4.28,.18],forward,'#606f76');
+        const wireColor=parseHex('#7d898e'),topWireColor=parseHex('#aab4b5');
+        for(let wire=0;wire<6;wire++){
+          const h=.10+wire*.82,yA=a.y+h,yB=b.y+h,thickness=.024;
+          const c=wire===5?topWireColor:wireColor;
+          pushQuad(data,
+            [a.x,yA,a.z],[b.x,yB,b.z],[b.x,yB+thickness,b.z],[a.x,yA+thickness,a.z],c);
+        }
+        const verticalCount=Math.max(2,Math.floor(span/2.15));
+        for(let wire=1;wire<verticalCount;wire++){
+          const t=wire/verticalCount,x=a.x+dx*t,z=a.z+dz*t,baseY=a.y+(b.y-a.y)*t;
+          const wx=-right[0]*.013,wz=-right[1]*.013;
+          pushQuad(data,
+            [x-wx,baseY+.12,z-wz],[x+wx,baseY+.12,z+wz],
+            [x+wx,baseY+4.23,z+wz],[x-wx,baseY+4.23,z-wz],wireColor);
         }
       }
     }
@@ -5601,7 +5691,19 @@
       const a1=point(a,inner,bankA),b1=point(b,inner,bankB),b2=point(b,outer,bankB),a2=point(a,outer,bankA);
       const variation=Math.sin(i*12.9898+course.id.length*7.17)*.5+.5;
       const color=parseHex(variation>.68?'#918e82':variation>.36?'#817f76':'#73766f');
-      pushQuad(data,a1,b1,b2,a2,color);
+      if(course.id==='fuji'){
+        // Fuji uses visible painted green asphalt beyond many red/white kerbs,
+        // with gravel remaining farther out rather than one uniform gravel apron.
+        const greenOuter=half+2.55,greenA=point(a,greenOuter,bankA),greenB=point(b,greenOuter,bankB);
+        const greenColor=parseHex(variation>.62?'#2d8154':variation>.30?'#347e51':'#28764b');
+        const stripeInner=point(a,greenOuter-.13,bankA),stripeOuter=point(a,greenOuter,bankA);
+        const stripeNextInner=point(b,greenOuter-.13,bankB),stripeNextOuter=greenB;
+        pushQuad(data,a1,b1,greenB,greenA,greenColor);
+        pushQuad(data,stripeInner,stripeNextInner,stripeNextOuter,stripeOuter,parseHex('#e8e9df'));
+        pushQuad(data,greenA,greenB,b2,a2,color);
+      }else{
+        pushQuad(data,a1,b1,b2,a2,color);
+      }
       // Fine gravel islands and a narrow pale boundary lip break up the uniform apron.
       if(i%9===0){
         const t=.35+((i*37)%53)/100;

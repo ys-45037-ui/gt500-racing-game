@@ -6,3 +6,7 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /
+    disk:
+      name: gt500-vehicle-models
+      mountPath: /var/data
+      sizeGB: 1

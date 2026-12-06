@@ -114,6 +114,8 @@
               context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MAG_FILTER,context.LINEAR);
               context.texParameteri(context.TEXTURE_2D,context.TEXTURE_MIN_FILTER,mipmaps?context.LINEAR_MIPMAP_LINEAR:context.LINEAR);
               if(mipmaps)context.generateMipmap(context.TEXTURE_2D);
+              // Match the sharp livery sampling on distant photo facades and slopes.
+              try{applyLiveryTextureAnisotropy(texture);}catch{}
               state.texture=texture;state.loading=false;
             }catch(error){
               if(texture)try{context.deleteTexture(texture);}catch{}
@@ -4907,6 +4909,17 @@
       course[key]=null;
     }
   }
+  function releaseUnusedSceneryPhotoTextures(nextCourse){
+    const definition=COURSE_PHOTO_SCENES[nextCourse?.id];
+    const keep=new Set(definition?[definition.panorama,...(definition.panels||[]).map(panel=>panel.asset)]:[]);
+    for(const [key,state] of sceneryPhotoTextures){
+      if(keep.has(key))continue;
+      if(state?.texture&&state.gl&&!state.gl.isContextLost?.()){
+        try{state.gl.deleteTexture(state.texture);}catch{}
+      }
+      sceneryPhotoTextures.delete(key);
+    }
+  }
   function switchActiveCourse(nextCourse){
     if(currentCourse&&currentCourse!==nextCourse){
       const previous=currentCourse;
@@ -4917,6 +4930,9 @@
       courseBuffer=null;vertexCount=0;
     }
     currentCourse=nextCourse;
+    // Only keep the active circuit's photo set in GPU memory. A different track
+    // releases the previous course's panorama and facility images immediately.
+    releaseUnusedSceneryPhotoTextures(nextCourse);
   }
   function invalidateLostContextResources(){
     for(const course of cache.values())for(const key of COURSE_GPU_FIELDS)course[key]=null;

@@ -626,7 +626,7 @@
     // A lightweight procedural 360-degree lighting probe: sky, sun, treeline,
     // grandstand silhouettes, pit buildings and trackside ground all contribute
     // to reflections without requiring external image downloads or another render pass.
-    const width=768,height=384;
+    const width=512,height=256;
     const progress=Math.max(0,Math.min(1,(clampSceneHour(hour)-6)/12));
     const elevation=Math.max(.16,Math.sin(progress*Math.PI));
     const warmth=1-Math.max(0,Math.min(1,(elevation-.20)/.66));
@@ -856,6 +856,9 @@
       environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft'),
       environmentEnabled:gl.getUniformLocation(program,'uEnvironmentEnabled')
     };
+    const initialLighting=sceneSunLighting(sceneTimeOfDay);
+    gl.uniform3f(loc.light,initialLighting.direction[0],initialLighting.direction[1],initialLighting.direction[2]);
+    gl.uniform3f(loc.sunColor,initialLighting.sunColor[0],initialLighting.sunColor[1],initialLighting.sunColor[2]);
     vehicleInstancing=gl.getExtension('ANGLE_instanced_arrays');
     vehicleInstanceBuffer=vehicleInstancing?gl.createBuffer():null;
     if(vehicleInstanceBuffer){
@@ -6392,6 +6395,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER,skyBuffer);
       gl.enableVertexAttribArray(skyLoc.position);gl.vertexAttribPointer(skyLoc.position,2,gl.FLOAT,false,0,0);
       gl.uniform1f(skyLoc.time,now*0.000035);
+      gl.uniform1f(skyLoc.timeOfDay,sceneTimeOfDay);
       gl.uniform1f(skyLoc.trackStyle,0.0);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
@@ -6416,7 +6420,10 @@
     drawShowroomSky(now);
     gl.useProgram(program);
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(showroomUniforms.view,false,view);
-    gl.uniform3f(loc.light,-.42,.86,.31);gl.uniform3f(loc.fog,.70,.79,.85);
+    const showroomLight=sceneSunLighting(sceneTimeOfDay);
+    gl.uniform3f(loc.light,showroomLight.direction[0],showroomLight.direction[1],showroomLight.direction[2]);
+    gl.uniform3f(loc.sunColor,showroomLight.sunColor[0],showroomLight.sunColor[1],showroomLight.sunColor[2]);
+    gl.uniform3f(loc.fog,.70+showroomLight.warmth*.05,.79-showroomLight.warmth*.02,.85-showroomLight.warmth*.04);
     gl.uniform1f(loc.fogNear,110);gl.uniform1f(loc.fogFar,360);
     buildShowroomStage();
     const identity=IDENTITY_MATRIX;

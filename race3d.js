@@ -3514,7 +3514,7 @@
       const model=importedVehicleModels.get(maker)||importedVehicleMeshes.get(maker);
       const mesh=importedVehicleMeshes.get(maker);
       const uploaded=!!mesh&&(!!mesh.glbVehicle||!!mesh.procedural);
-      return {maker,loaded:!!model,uploaded,shared:sharedVehicleModels.has(maker),builtIn:!!mesh?.procedural,
+      return {maker,loaded:!!model,uploaded,glb:!!mesh?.glbVehicle,shared:sharedVehicleModels.has(maker),builtIn:!!mesh?.procedural,
         fileName:model?.fileName||'',vertexCount:model?.vertexCount||0,triangleCount:model?.triangleCount||0};
     });
   }

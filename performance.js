@@ -14,7 +14,7 @@
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
   let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafStart=0,lastLoafEnd=0;
-  let lastLoafLongTasks='--',lastLoafFirstUI='--';
+  let lastLoafLongTasks='--',lastLoafFirstUI='--',lastLoafGameCallbacks='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -22,6 +22,35 @@
       const overlapsCallback=end>=spikes.callbackStart[index]&&start<=spikes.callbackEnd[index];
       if(overlapsFrame||overlapsCallback)spikes.longTask[index]=Math.max(spikes.longTask[index],duration);
     }
+  }
+  function correlateLoafToAllGameFrames(start,end,renderStart){
+    const workEnd=renderStart>start?renderStart:end;
+    let overlapFrames=0,overlapCallbacks=0,workCallbacks=0;
+    let callbackSum=0,maxCallback=0,maxCallbackDt=0,maxGameRender=0,firstCallback=Infinity,lastCallback=-Infinity;
+    let nearestBefore=Infinity,nearestAfter=Infinity;
+    for(let age=0;age<count;age++){
+      const index=(cursor-1-age+capacity)%capacity;
+      const frameEnd=samples.timestamp[index];
+      const frameStart=frameEnd-Math.max(0,samples.frame[index]);
+      if(frameEnd>=start&&frameStart<=end)overlapFrames++;
+      const cbStart=samples.callbackStart[index],cbEnd=samples.callbackEnd[index];
+      if(!(cbEnd>cbStart))continue;
+      if(cbEnd>=start&&cbStart<=end)overlapCallbacks++;
+      if(cbEnd>=start&&cbStart<=workEnd){
+        workCallbacks++;
+        callbackSum+=samples.callback[index];
+        if(samples.callback[index]>=maxCallback){maxCallback=samples.callback[index];maxCallbackDt=samples.frame[index];maxGameRender=samples.render[index];}
+        firstCallback=Math.min(firstCallback,cbStart);
+        lastCallback=Math.max(lastCallback,cbEnd);
+      }
+      if(cbEnd<=start)nearestBefore=Math.min(nearestBefore,start-cbEnd);
+      if(cbStart>=workEnd)nearestAfter=Math.min(nearestAfter,cbStart-workEnd);
+    }
+    const fmt=value=>Number.isFinite(value)?value.toFixed(1):'--';
+    lastLoafGameCallbacks='frames '+overlapFrames+' callbacks '+overlapCallbacks
+      +' workCallbacks '+workCallbacks+' workCBsum '+fmt(callbackSum)+'ms maxCB '+fmt(maxCallback)+'ms'
+      +' (dt '+fmt(maxCallbackDt)+', gameDraw '+fmt(maxGameRender)+')'
+      +' nearestOutside work before/after '+fmt(nearestBefore)+'/'+fmt(nearestAfter)+'ms';
   }
   function refreshLastLoafLongTaskOverlap(){
     if(!(lastLoafEnd>lastLoafStart))return;
@@ -136,6 +165,7 @@
             :'no UI event / unavailable';
           refreshLastLoafLongTaskOverlap();
           const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
+          correlateLoafToAllGameFrames(start,end,renderStart);
           const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
           const phase=(value)=>Number.isFinite(value)&&value>=0?value.toFixed(1):'--';
           lastLoafPhases='work '+phase(renderStart>0?renderStart-start:NaN)
@@ -160,7 +190,9 @@
   const samples={
     frame:new Float32Array(capacity),callback:new Float32Array(capacity),prep:new Float32Array(capacity),network:new Float32Array(capacity),
     simulation:new Float32Array(capacity),render:new Float32Array(capacity),other:new Float32Array(capacity),steps:new Uint8Array(capacity),
-    timestamp:new Float64Array(capacity),heap:new Float64Array(capacity)
+    timestamp:new Float64Array(capacity),callbackStart:new Float64Array(capacity),callbackEnd:new Float64Array(capacity),
+    appPre:new Float32Array(capacity),appRender:new Float32Array(capacity),cockpit:new Float32Array(capacity),hud:new Float32Array(capacity),minimap:new Float32Array(capacity),
+    heap:new Float64Array(capacity)
   };
   let cursor=0,count=0,enabled=new URLSearchParams(location.search).get('perf')==='1';
   function heapBeforeTask(taskStart){
@@ -334,6 +366,7 @@
       'LoAF scripts '+lastLoafScriptDetail,
       'LoAF tasks '+lastLoafLongTasks,
       'LoAF first UI '+lastLoafFirstUI,
+      'LoAF game timeline '+lastLoafGameCallbacks,
       'LoAF phases '+lastLoafPhases,
       'LoAF linked frame '+worstLoafSpikeLine(),
       'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',
@@ -391,6 +424,9 @@
       const cbStart=Number(callbackStart)||performance.now();
       const rafStamp=Number(rafTimestamp)||cbStart;
       const cbEnd=cbStart+callback;
+      samples.callbackStart[at]=cbStart;samples.callbackEnd[at]=cbEnd;
+      samples.appPre[at]=Math.max(0,Number(appPreMs)||0);samples.appRender[at]=Math.max(0,Number(appRenderMs)||0);
+      samples.cockpit[at]=Math.max(0,Number(cockpitMs)||0);samples.hud[at]=Math.max(0,Number(hudMs)||0);samples.minimap[at]=Math.max(0,Number(minimapMs)||0);
       const rafDispatchLag=Math.max(0,cbStart-rafStamp);
       const frameStart=rafStamp-Math.max(0,Number(frameMs)||0);
       let matchedLongTask=0,matchedLoafDuration=0,matchedLoafBlocking=0,matchedLoafScript='';

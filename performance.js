@@ -14,7 +14,7 @@
   let longTaskTracking=false,lastLongTaskDuration=0,lastLongTaskStart=0,lastLongTaskEnd=0;
   let lastLongTaskDetails='--',lastLongTaskHeap='--';
   let lastLoafDuration=0,lastLoafBlocking=0,lastLoafScript='--',lastLoafPhases='--',lastLoafScriptDetail='--',lastLoafStart=0,lastLoafEnd=0;
-  let lastLoafLongTasks='--',lastLoafFirstUI='--',lastLoafGameCallbacks='--';
+  let lastLoafLongTasks='--',lastLoafFirstUI='--',lastLoafFirstUITime=0,lastLoafGameCallbacks='--',lastLoafEventSummary='--';
   function correlateLongTask(start,end,duration){
     for(let age=0;age<spikeCount;age++){
       const index=(spikeCursor-1-age+spikeCapacity)%spikeCapacity;
@@ -24,9 +24,9 @@
     }
   }
   function correlateLoafToAllGameFrames(start,end,renderStart){
-    const workEnd=renderStart>start?renderStart:end;
-    let overlapFrames=0,overlapCallbacks=0,workCallbacks=0;
-    let callbackSum=0,maxCallback=0,maxCallbackDt=0,maxGameRender=0,firstCallback=Infinity,lastCallback=-Infinity;
+    const preRenderEnd=renderStart>start?renderStart:end;
+    let overlapFrames=0,overlapCallbacks=0,preRenderCallbacks=0;
+    let callbackSum=0,maxCallback=0,maxCallbackDt=0,maxGameRender=0;
     let nearestBefore=Infinity,nearestAfter=Infinity;
     for(let age=0;age<count;age++){
       const index=(cursor-1-age+capacity)%capacity;
@@ -36,21 +36,48 @@
       const cbStart=samples.callbackStart[index],cbEnd=samples.callbackEnd[index];
       if(!(cbEnd>cbStart))continue;
       if(cbEnd>=start&&cbStart<=end)overlapCallbacks++;
-      if(cbEnd>=start&&cbStart<=workEnd){
-        workCallbacks++;
+      if(cbEnd>=start&&cbStart<=preRenderEnd){
+        preRenderCallbacks++;
         callbackSum+=samples.callback[index];
         if(samples.callback[index]>=maxCallback){maxCallback=samples.callback[index];maxCallbackDt=samples.frame[index];maxGameRender=samples.render[index];}
-        firstCallback=Math.min(firstCallback,cbStart);
-        lastCallback=Math.max(lastCallback,cbEnd);
       }
       if(cbEnd<=start)nearestBefore=Math.min(nearestBefore,start-cbEnd);
-      if(cbStart>=workEnd)nearestAfter=Math.min(nearestAfter,cbStart-workEnd);
+      if(cbStart>=preRenderEnd)nearestAfter=Math.min(nearestAfter,cbStart-preRenderEnd);
     }
     const fmt=value=>Number.isFinite(value)?value.toFixed(1):'--';
     lastLoafGameCallbacks='frames '+overlapFrames+' callbacks '+overlapCallbacks
-      +' workCallbacks '+workCallbacks+' workCBsum '+fmt(callbackSum)+'ms maxCB '+fmt(maxCallback)+'ms'
+      +' preRenderCallbacks '+preRenderCallbacks+' preRenderCBsum '+fmt(callbackSum)+'ms maxCB '+fmt(maxCallback)+'ms'
       +' (dt '+fmt(maxCallbackDt)+', gameDraw '+fmt(maxGameRender)+')'
-      +' nearestOutside work before/after '+fmt(nearestBefore)+'/'+fmt(nearestAfter)+'ms';
+      +' nearestOutside pre-render before/after '+fmt(nearestBefore)+'/'+fmt(nearestAfter)+'ms';
+  }
+  const eventCapacity=64;
+  const eventStarts=new Float64Array(eventCapacity),eventDurations=new Float32Array(eventCapacity);
+  const eventProcessingStarts=new Float64Array(eventCapacity),eventProcessingEnds=new Float64Array(eventCapacity);
+  const eventNames=new Array(eventCapacity).fill('');
+  const eventInteractions=new Float64Array(eventCapacity);
+  let eventCursor=0,eventCount=0,eventTracking=false;
+  function refreshLastLoafEventSummary(){
+    if(!(lastLoafEnd>lastLoafStart))return;
+    let inWindow=0,bestIndex=-1,bestDelta=Infinity;
+    for(let age=0;age<eventCount;age++){
+      const index=(eventCursor-1-age+eventCapacity)%eventCapacity;
+      const eventStart=eventStarts[index];
+      if(eventStart>=lastLoafStart-5&&eventStart<=lastLoafEnd+250)inWindow++;
+      if(lastLoafFirstUITime>0){
+        const delta=Math.abs(eventStart-lastLoafFirstUITime);
+        if(delta<bestDelta){bestDelta=delta;bestIndex=index;}
+      }
+    }
+    if(bestIndex>=0&&bestDelta<=5){
+      const delay=Math.max(0,eventProcessingStarts[bestIndex]-eventStarts[bestIndex]);
+      const handler=Math.max(0,eventProcessingEnds[bestIndex]-eventProcessingStarts[bestIndex]);
+      lastLoafEventSummary='firstUI match '+eventNames[bestIndex]+' Δ'+bestDelta.toFixed(1)+'ms'
+        +' inputDelay '+delay.toFixed(1)+'ms handler '+handler.toFixed(1)+'ms total '+eventDurations[bestIndex].toFixed(1)+'ms'
+        +' interaction '+(eventInteractions[bestIndex]||0)+'; windowEntries '+inWindow+' (threshold ≥16ms)';
+    }else{
+      lastLoafEventSummary='firstUI match unavailable; windowEntries '+inWindow
+        +' (threshold ≥16ms; '+(eventTracking?'observing':'unsupported')+')';
+    }
   }
   function refreshLastLoafLongTaskOverlap(){
     if(!(lastLoafEnd>lastLoafStart))return;
@@ -160,21 +187,23 @@
           const script=loafScriptLabel(entry);
           lastLoafDuration=duration;lastLoafBlocking=blocking;lastLoafScript=script;lastLoafScriptDetail=loafScriptDetails(entry);lastLoafStart=start;lastLoafEnd=end;
           const firstUI=Number(entry.firstUIEventTimestamp);
-          lastLoafFirstUI=Number.isFinite(firstUI)&&firstUI>0
-            ?(firstUI-start>=0?'+':'')+(firstUI-start).toFixed(1)+'ms from LoAF start'
+          lastLoafFirstUITime=Number.isFinite(firstUI)&&firstUI>0?firstUI:0;
+          lastLoafFirstUI=lastLoafFirstUITime
+            ?(firstUI-start>=0?'+':'')+(firstUI-start).toFixed(1)+'ms queued from LoAF start'
             :'no UI event / unavailable';
           refreshLastLoafLongTaskOverlap();
+          refreshLastLoafEventSummary();
           const renderStart=Number(entry.renderStart),layoutStart=Number(entry.styleAndLayoutStart);
           correlateLoafToAllGameFrames(start,end,renderStart);
           const paintTime=Number(entry.paintTime),presentationTime=Number(entry.presentationTime);
           const phase=(value)=>Number.isFinite(value)&&value>=0?value.toFixed(1):'--';
-          lastLoafPhases='work '+phase(renderStart>0?renderStart-start:NaN)
+          lastLoafPhases='pre-render elapsed '+phase(renderStart>0?renderStart-start:NaN)
             +' render '+phase(renderStart>0?end-renderStart:NaN)
             +' pre-layout '+phase(renderStart>0&&layoutStart>0?layoutStart-renderStart:NaN)
             +' style/layout '+phase(layoutStart>0?end-layoutStart:NaN)
             +' paint@ '+phase(paintTime>0?paintTime-start:NaN)
-            +' present@ '+phase(presentationTime>0?presentationTime-start:NaN)
-            +' present-delay '+phase(presentationTime>0?presentationTime-end:NaN);
+            +' present@* '+phase(presentationTime>0?presentationTime-start:NaN)
+            +' paint→present* '+phase(presentationTime>0&&paintTime>0?presentationTime-paintTime:NaN);
           const index=loafCursor;
           loafStarts[index]=start;loafEnds[index]=end;loafDurations[index]=duration;loafBlocking[index]=blocking;loafScripts[index]=script;
           loafCursor=(index+1)%loafStarts.length;loafCount=Math.min(loafStarts.length,loafCount+1);
@@ -187,6 +216,28 @@
       loafTracking=true;
     }
   }catch(error){loafTracking=false;}
+  try{
+    if(typeof PerformanceObserver!=='undefined'&&PerformanceObserver.supportedEntryTypes?.includes('event')){
+      const observer=new PerformanceObserver(list=>{
+        for(const entry of list.getEntries()){
+          const index=eventCursor;
+          eventStarts[index]=Number(entry.startTime)||0;
+          eventProcessingStarts[index]=Number(entry.processingStart)||0;
+          eventProcessingEnds[index]=Number(entry.processingEnd)||0;
+          eventDurations[index]=Number(entry.duration)||0;
+          eventNames[index]=String(entry.name||'event');
+          eventInteractions[index]=Number(entry.interactionId)||0;
+          eventCursor=(index+1)%eventCapacity;
+          eventCount=Math.min(eventCapacity,eventCount+1);
+        }
+        refreshLastLoafEventSummary();
+        lastUi=0;
+        updatePanel(performance.now());
+      });
+      observer.observe({type:'event',buffered:true,durationThreshold:16});
+      eventTracking=true;
+    }
+  }catch(error){eventTracking=false;}
   const samples={
     frame:new Float32Array(capacity),callback:new Float32Array(capacity),prep:new Float32Array(capacity),network:new Float32Array(capacity),
     simulation:new Float32Array(capacity),render:new Float32Array(capacity),other:new Float32Array(capacity),steps:new Uint8Array(capacity),
@@ -365,9 +416,11 @@
       'LoAF last '+(lastLoafDuration?lastLoafDuration.toFixed(1)+' / '+lastLoafBlocking.toFixed(1)+'ms · '+Math.max(0,now-lastLoafEnd).toFixed(0)+'ms ago · '+lastLoafScript:'none seen'),
       'LoAF scripts '+lastLoafScriptDetail,
       'LoAF tasks '+lastLoafLongTasks,
-      'LoAF first UI '+lastLoafFirstUI,
+      'LoAF first UI queued '+lastLoafFirstUI,
+      'LoAF EventTiming '+lastLoafEventSummary,
       'LoAF game timeline '+lastLoafGameCallbacks,
       'LoAF phases '+lastLoafPhases,
+      'Present timing * implementation-defined; see paint→present*',
       'LoAF linked frame '+worstLoafSpikeLine(),
       'Heap    '+heapLabel+'  (heap deltas are hints, not direct GC events)',
       'Page    '+document.visibilityState+' / focus '+(document.hasFocus()?'yes':'no'),

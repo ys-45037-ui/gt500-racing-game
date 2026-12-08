@@ -6990,50 +6990,69 @@
     // visual delay bridges ordinary packet spacing and removes visible 20 Hz position snaps.
     const onlineNameTags=[];
     if(peers&&typeof peers.values==='function') for(const peer of peers.values()){
-      if(frameNow-(peer.received||0)>4500 || !Number.isFinite(peer.progress))continue;
-      const car=(window.GT500Cars||[]).find(c=>c.id===peer.carId)||window.GT500Cars?.[0];if(!car)continue;
-      const previous=peer.renderPrev;
-      const previousTime=Number(peer.renderPrevReceived);
-      const currentTime=Number(peer.received)||frameNow;
-      const packetSpan=Math.max(1,currentTime-(Number.isFinite(previousTime)?previousTime:currentTime));
-      const renderTime=frameNow-55;
-      const remoteAlpha=previous
-        ?Math.max(0,Math.min(1,(renderTime-(Number.isFinite(previousTime)?previousTime:currentTime))/packetSpan))
-        :1;
-      const peerProgress=previous&&Number.isFinite(previous.progress)
-        ?mixTrackProgress(previous.progress,peer.progress,remoteAlpha):peer.progress;
-      const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(peer.lane)
-        ?mixScalar(previous.lane,peer.lane,remoteAlpha):(Number(peer.lane)||0);
-      const peerSample=sampleAt(peerProgress,reusableRoadSample(peer,'renderRoadSample'));
-      const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z);
-      const peerX=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.x,peer.x,remoteAlpha):peer.x)
-        :peerSample.pos[0]+peerSample.tangent[1]*peerLane;
-      const peerZ=peerHasPosition
-        ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.z,peer.z,remoteAlpha):peer.z)
-        :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
-      if(!vehicleVisible(peerX,peerZ))continue;
-      const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId),peer.speed||0,wheelDelta);
-      const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
-      const peerY=peerHasPosition
-        ?projectPosition(peerX,peerZ,peerProgress).y+roadLift+.03
-        :peerSample.pos[1]+roadLift+.03;
-      const peerYaw=peerHasPosition&&Number.isFinite(peer.headingWorld)
-        ?(previous&&Number.isFinite(previous.headingWorld)
-          ?mixAngle(previous.headingWorld,peer.headingWorld,remoteAlpha):peer.headingWorld)
-        :peerSample.yaw+(Number(peer.heading)||0);
-      const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
-      const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
-      if(peerDistanceSq<420*420)onlineNameTags.push({
-        x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
-        name:peer.name,carNo:car.no,color:car.color
-      });
-      const peerDetailed=peerDistanceSq<detailRadiusSq;
-      if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
-      else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
-      raceRenderHealth.vehicleDraws++;
-      // Remote brake input is included in the low-rate state packet so rear lamps match the driver's controls.
-      if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      // A malformed or stale remote packet must never abort the local player's render loop.
+      if(!peer||typeof peer!=='object')continue;
+      const peerAge=frameNow-(Number(peer.received)||0);
+      if(!Number.isFinite(peerAge)||peerAge>4500)continue;
+      const rawProgress=Number(peer.progress);
+      const peerHasPosition=Number.isFinite(peer.x)&&Number.isFinite(peer.z)
+        &&Math.abs(peer.x)<20000&&Math.abs(peer.z)<20000;
+      if(!Number.isFinite(rawProgress)&&!peerHasPosition)continue;
+      try{
+        const car=(window.GT500Cars||[]).find(c=>c&&c.id===peer.carId)||window.GT500Cars?.[0];
+        if(!car)continue;
+        const previous=peer.renderPrev&&typeof peer.renderPrev==='object'?peer.renderPrev:null;
+        const previousTime=Number(peer.renderPrevReceived);
+        const currentTime=Number(peer.received)||frameNow;
+        const packetSpan=Math.max(1,currentTime-(Number.isFinite(previousTime)?previousTime:currentTime));
+        const renderTime=frameNow-55;
+        const remoteAlpha=previous
+          ?Math.max(0,Math.min(1,(renderTime-(Number.isFinite(previousTime)?previousTime:currentTime))/packetSpan))
+          :1;
+        const normalizedProgress=Number.isFinite(rawProgress)?((rawProgress%1)+1)%1:0;
+        const peerProgress=previous&&Number.isFinite(previous.progress)&&Number.isFinite(rawProgress)
+          ?((mixTrackProgress(previous.progress,normalizedProgress,remoteAlpha)%1)+1)%1:normalizedProgress;
+        const rawLane=Number(peer.lane);
+        const peerLane=previous&&Number.isFinite(previous.lane)&&Number.isFinite(rawLane)
+          ?mixScalar(previous.lane,rawLane,remoteAlpha):(Number.isFinite(rawLane)?Math.max(-30,Math.min(30,rawLane)):0);
+        const peerSample=sampleAt(peerProgress,reusableRoadSample(peer,'renderRoadSample'));
+        const peerX=peerHasPosition
+          ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.x,peer.x,remoteAlpha):peer.x)
+          :peerSample.pos[0]+peerSample.tangent[1]*peerLane;
+        const peerZ=peerHasPosition
+          ?(previous&&Number.isFinite(previous.x)&&Number.isFinite(previous.z)?mixScalar(previous.z,peer.z,remoteAlpha):peer.z)
+          :peerSample.pos[2]-peerSample.tangent[0]*peerLane;
+        if(!Number.isFinite(peerX)||!Number.isFinite(peerZ)||!vehicleVisible(peerX,peerZ))continue;
+        const rawSpeed=Number(peer.speed),peerSpeed=Number.isFinite(rawSpeed)?Math.max(0,Math.min(150,rawSpeed)):0;
+        const spin=advanceWheelSpin('peer:'+String(peer.id||peer.carId||'remote'),peerSpeed,wheelDelta);
+        const roadLift=currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48;
+        const projectedRoad=peerHasPosition?projectPosition(peerX,peerZ,peerProgress):null;
+        const peerY=projectedRoad&&Number.isFinite(projectedRoad.y)
+          ?projectedRoad.y+roadLift+.03:peerSample.pos[1]+roadLift+.03;
+        const rawHeading=Number(peer.headingWorld);
+        const peerYaw=peerHasPosition&&Number.isFinite(rawHeading)
+          ?(previous&&Number.isFinite(previous.headingWorld)
+            ?mixAngle(previous.headingWorld,rawHeading,remoteAlpha):rawHeading)
+          :peerSample.yaw+(Number.isFinite(Number(peer.heading))?Number(peer.heading):0);
+        if(!Number.isFinite(peerY)||!Number.isFinite(peerYaw))continue;
+        const peerDx=peerX-cameraSmooth.eye[0],peerDy=peerY-cameraSmooth.eye[1],peerDz=peerZ-cameraSmooth.eye[2];
+        const peerDistanceSq=peerDx*peerDx+peerDy*peerDy+peerDz*peerDz;
+        if(!Number.isFinite(peerDistanceSq))continue;
+        if(peerDistanceSq<420*420)onlineNameTags.push({
+          x:peerX,y:peerY+2.15,z:peerZ,distanceSq:peerDistanceSq,
+          name:String(peer.name||'ONLINE DRIVER').slice(0,18),carNo:car.no,color:car.color
+        });
+        const peerDetailed=peerDistanceSq<detailRadiusSq;
+        if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
+        else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
+        raceRenderHealth.vehicleDraws++;
+        if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
+      }catch(peerRenderError){
+        if(!peer._renderErrorReported){
+          peer._renderErrorReported=true;
+          console.warn('Online peer render skipped; local race continues:',peer.id,peerRenderError);
+        }
+      }
     }
     if(cameraMode!=='driver'){
       const roadY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
@@ -7069,7 +7088,8 @@
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
     updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
-    drawOnlineNameTags(onlineNameTags,projection,view);
+    try{drawOnlineNameTags(onlineNameTags,projection,view);}
+    catch(nameTagError){console.warn('Online name-tag overlay skipped:',nameTagError);}
     raceRenderPerf.effectsMs=performance.now()-effectsDrawStarted;
     if((raceRenderHealth.frame%30)===0){
       try{

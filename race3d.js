@@ -57,6 +57,10 @@
   let vehicleInstancing=null,vehicleInstanceBuffer=null;
   const VEHICLE_WHEEL_INSTANCE_DATA=new Float32Array(64);
   let vehicleModelDbPromise=null, vehicleRestorePromise=null, uintElementIndices=null;
+  const vehicleImpostorTextures=new Map(),vehicleImpostorBuildQueue=[];
+  let vehicleImpostorProgram=null,vehicleImpostorLoc=null,vehicleImpostorQuadBuffer=null;
+  let vehicleImpostorCurrentJob=null,vehicleImpostorBuildScheduled=false;
+  let activeRaceCameraMode='follow';
   const SUPRA_LIVERY_NUMBERS=new Set(['1','14','19','37','38','39']);
   const NISSAN_Z_LIVERY_NUMBERS=new Set(['3','12','23','24']);
   const HONDA_CIVIC_LIVERY_NUMBERS=new Set(['8','16','17','64','100']);
@@ -662,6 +666,52 @@
       gl_FragColor=vec4(cloud,alpha);
     }
   `;
+  function initVehicleImpostorRenderer(){
+    try{
+      const vertexSource=`
+        attribute vec2 aPosition;attribute vec2 aUv;
+        uniform mat4 uProjection;uniform mat4 uView;uniform mat4 uModel;
+        uniform vec2 uCardSize;uniform vec4 uUvRect;
+        varying vec2 vUv;
+        void main(){
+          vec3 localPosition=vec3(aPosition*uCardSize,0.0);
+          vUv=mix(uUvRect.xy,uUvRect.zw,aUv);
+          gl_Position=uProjection*uView*uModel*vec4(localPosition,1.0);
+        }`;
+      const fragmentSource=`
+        precision mediump float;
+        uniform sampler2D uSprite;varying vec2 vUv;
+        void main(){vec4 color=texture2D(uSprite,vUv);if(color.a<0.08)discard;gl_FragColor=color;}
+      `;
+      const nextProgram=gl.createProgram();
+      if(!nextProgram)throw new Error('遠距離車両表示シェーダーを確保できません');
+      const vs=compile(gl.VERTEX_SHADER,vertexSource),fs=compile(gl.FRAGMENT_SHADER,fragmentSource);
+      gl.attachShader(nextProgram,vs);gl.attachShader(nextProgram,fs);gl.linkProgram(nextProgram);
+      gl.deleteShader(vs);gl.deleteShader(fs);
+      if(!gl.getProgramParameter(nextProgram,gl.LINK_STATUS))
+        throw new Error(gl.getProgramInfoLog(nextProgram)||'遠距離車両表示シェーダーのリンクに失敗しました');
+      const nextLoc={
+        position:gl.getAttribLocation(nextProgram,'aPosition'),uv:gl.getAttribLocation(nextProgram,'aUv'),
+        projection:gl.getUniformLocation(nextProgram,'uProjection'),view:gl.getUniformLocation(nextProgram,'uView'),
+        model:gl.getUniformLocation(nextProgram,'uModel'),cardSize:gl.getUniformLocation(nextProgram,'uCardSize'),
+        uvRect:gl.getUniformLocation(nextProgram,'uUvRect'),texture:gl.getUniformLocation(nextProgram,'uSprite')
+      };
+      if(nextLoc.position<0||nextLoc.uv<0||!nextLoc.projection||!nextLoc.view||!nextLoc.model
+        ||!nextLoc.cardSize||!nextLoc.uvRect||!nextLoc.texture)
+        throw new Error('遠距離車両表示シェーダーの属性またはuniformが不足しています');
+      const buffer=gl.createBuffer();
+      if(!buffer)throw new Error('遠距離車両表示用板ポリゴンを確保できません');
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([
+        -.5,-.5,0,0, .5,-.5,1,0, .5,.5,1,1,
+        -.5,-.5,0,0, .5,.5,1,1, -.5,.5,0,1
+      ]),gl.STATIC_DRAW);
+      vehicleImpostorProgram=nextProgram;vehicleImpostorLoc=nextLoc;vehicleImpostorQuadBuffer=buffer;
+    }catch(error){
+      console.warn('遠距離車両の板ポリゴン表示は無効です。通常の3D車体を使います:',error);
+      vehicleImpostorProgram=null;vehicleImpostorLoc=null;vehicleImpostorQuadBuffer=null;
+    }
+  }
   function compile(type, source) {
     // Use full fragment precision whenever the active Chrome/WebGL GPU reports support.
     if(type===gl.FRAGMENT_SHADER){
@@ -832,6 +882,8 @@
     // before the main uniform table existed. Rebuild all shader handles together.
     loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
+    vehicleImpostorTextures.clear();vehicleImpostorBuildQueue.length=0;vehicleImpostorCurrentJob=null;
+    vehicleImpostorBuildScheduled=false;vehicleImpostorProgram=null;vehicleImpostorLoc=null;vehicleImpostorQuadBuffer=null;
     canvas = document.getElementById('race-canvas');
     if(!canvas)throw new Error('3D描画Canvasが見つかりません。');
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -906,6 +958,7 @@
       environmentSharp:gl.getUniformLocation(program,'uEnvironmentSharp'),environmentSoft:gl.getUniformLocation(program,'uEnvironmentSoft'),
       environmentEnabled:gl.getUniformLocation(program,'uEnvironmentEnabled')
     };
+    initVehicleImpostorRenderer();
     const initialLighting=sceneSunLighting(sceneTimeOfDay);
     gl.uniform3f(loc.light,initialLighting.direction[0],initialLighting.direction[1],initialLighting.direction[2]);
     gl.uniform3f(loc.sunColor,initialLighting.sunColor[0],initialLighting.sunColor[1],initialLighting.sunColor[2]);
@@ -928,7 +981,8 @@
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(loc.glbPaint,0);gl.uniform1f(loc.glbWheelMask,0);gl.uniform1f(loc.glbHighDetail,1);
     gl.uniform1f(loc.vehicleLiveryEnabled,0);
-    restoreVehicleModels().catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
+    restoreVehicleModels().then(()=>queueVehicleImpostorBuilds())
+      .catch(error=>console.warn('Saved GT500 GLB models could not be restored:',error));
     courseBuffer = gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     gl.clearColor(0.57, 0.70, 0.75, 1);
     const resize = () => {
@@ -976,6 +1030,8 @@
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
     environmentTextureSharp=null;environmentTextureSoft=null;
     gl=null;resizeCanvas=null;vehicleInstancing=null;vehicleInstanceBuffer=null;
+    vehicleImpostorTextures.clear();vehicleImpostorBuildQueue.length=0;vehicleImpostorCurrentJob=null;
+    vehicleImpostorBuildScheduled=false;vehicleImpostorProgram=null;vehicleImpostorLoc=null;vehicleImpostorQuadBuffer=null;
   }
   const CAMERA_WORLD_UP=[0,1,0];
   const RACE_EYE_SCRATCH=[0,0,0],RACE_TARGET_SCRATCH=[0,0,0];
@@ -3677,6 +3733,7 @@
       updatedAt:Date.now(),source:'user'});
     importedVehicleModels.set(key,model);
     if(gl&&!gl.isContextLost?.())uploadImportedVehicleMesh(model);
+    invalidateVehicleImpostorsForMaker(key);
     let sharedInstalled=false,sharedAlreadyExists=false,sharedError='';
     try{
       const response=await fetch('./api/vehicle-models/'+key,{
@@ -5994,6 +6051,216 @@
     }
   }
 
+  const VEHICLE_IMPOSTOR_WIDTH=512,VEHICLE_IMPOSTOR_HEIGHT=128;
+  const VEHICLE_IMPOSTOR_CELL_WIDTH=128,VEHICLE_IMPOSTOR_CELL_HEIGHT=64;
+  const VEHICLE_IMPOSTOR_VIEW_COUNT=8;
+  function vehicleImpostorKey(car){
+    const maker=vehicleMakerKey(car),number=String(car?.no||car?.number||'');
+    return maker&&number?maker+':'+number:'';
+  }
+  function vehicleLiveryTextureKey(car){
+    const maker=vehicleMakerKey(car),number=String(car?.no||'');
+    if(maker==='nissan'&&NISSAN_Z_LIVERY_NUMBERS.has(number))return 'nissan-z-2025-atlas';
+    if(maker==='honda'&&HONDA_CIVIC_LIVERY_NUMBERS.has(number))return 'honda-civic-2025-atlas';
+    if(maker==='toyota'&&SUPRA_LIVERY_NUMBERS.has(number))return 'supra-'+number;
+    return '';
+  }
+  function disposeVehicleImpostorJob(job){
+    if(!job?.resources)return;
+    if(gl&&!gl.isContextLost?.()){
+      try{gl.deleteFramebuffer(job.resources.framebuffer);}catch{}
+      try{gl.deleteRenderbuffer(job.resources.depthBuffer);}catch{}
+      if(job.resources.texture)try{gl.deleteTexture(job.resources.texture);}catch{}
+    }
+    job.resources=null;
+  }
+  function createVehicleImpostorJobResources(job){
+    const oldFramebuffer=gl.getParameter(gl.FRAMEBUFFER_BINDING),oldRenderbuffer=gl.getParameter(gl.RENDERBUFFER_BINDING);
+    const oldViewport=gl.getParameter(gl.VIEWPORT),oldActiveTexture=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);const oldTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    let texture=null,framebuffer=null,depthBuffer=null;
+    try{
+      texture=gl.createTexture();framebuffer=gl.createFramebuffer();depthBuffer=gl.createRenderbuffer();
+      if(!texture||!framebuffer||!depthBuffer)throw new Error('遠距離車両用の描画領域を確保できません');
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,VEHICLE_IMPOSTOR_WIDTH,VEHICLE_IMPOSTOR_HEIGHT,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+      gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer);
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,VEHICLE_IMPOSTOR_WIDTH,VEHICLE_IMPOSTOR_HEIGHT);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
+        throw new Error('遠距離車両用の描画領域を初期化できません');
+      job.resources={texture,framebuffer,depthBuffer};texture=null;framebuffer=null;depthBuffer=null;
+    }finally{
+      if(framebuffer)try{gl.deleteFramebuffer(framebuffer);}catch{}
+      if(depthBuffer)try{gl.deleteRenderbuffer(depthBuffer);}catch{}
+      if(texture)try{gl.deleteTexture(texture);}catch{}
+      gl.bindFramebuffer(gl.FRAMEBUFFER,oldFramebuffer);gl.bindRenderbuffer(gl.RENDERBUFFER,oldRenderbuffer);
+      gl.viewport(oldViewport[0],oldViewport[1],oldViewport[2],oldViewport[3]);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,oldTexture);gl.activeTexture(oldActiveTexture);
+    }
+  }
+  function renderOneVehicleImpostorView(job){
+    if(!gl||gl.isContextLost?.()||!rendererReady||!job?.resources||!vehicleImpostorProgram)return false;
+    const body=getImportedVehicleMesh(job.car);if(!body)return false;
+    const oldFramebuffer=gl.getParameter(gl.FRAMEBUFFER_BINDING),oldRenderbuffer=gl.getParameter(gl.RENDERBUFFER_BINDING);
+    const oldViewport=gl.getParameter(gl.VIEWPORT),oldScissorBox=gl.getParameter(gl.SCISSOR_BOX);
+    const oldActiveTexture=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);const oldTexture0=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM);
+    const oldDepth=gl.isEnabled(gl.DEPTH_TEST),oldBlend=gl.isEnabled(gl.BLEND);
+    const oldCull=gl.isEnabled(gl.CULL_FACE),oldScissor=gl.isEnabled(gl.SCISSOR_TEST);
+    const oldDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK),oldColorMask=gl.getParameter(gl.COLOR_WRITEMASK);
+    const oldClearColor=gl.getParameter(gl.COLOR_CLEAR_VALUE);
+    const oldBlendSrcRgb=gl.getParameter(gl.BLEND_SRC_RGB),oldBlendDstRgb=gl.getParameter(gl.BLEND_DST_RGB);
+    const oldBlendSrcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),oldBlendDstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA);
+    const oldProjection=activeProjection,oldView=activeView;
+    const angle=job.viewIndex*Math.PI*2/VEHICLE_IMPOSTOR_VIEW_COUNT;
+    const camera=[Math.sin(angle)*6.8,1.55,Math.cos(angle)*6.8];
+    const projection=perspective(21*Math.PI/180,2,.1,60),view=lookAt(camera,[0,.8,0],[0,1,0]);
+    const column=job.viewIndex%4,row=Math.floor(job.viewIndex/4);
+    const vx=column*VEHICLE_IMPOSTOR_CELL_WIDTH,vy=row*VEHICLE_IMPOSTOR_CELL_HEIGHT;
+    try{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,job.resources.framebuffer);
+      gl.viewport(vx,vy,VEHICLE_IMPOSTOR_CELL_WIDTH,VEHICLE_IMPOSTOR_CELL_HEIGHT);
+      gl.enable(gl.SCISSOR_TEST);gl.scissor(vx,vy,VEHICLE_IMPOSTOR_CELL_WIDTH,VEHICLE_IMPOSTOR_CELL_HEIGHT);
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.colorMask(true,true,true,true);
+      gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
+      gl.clearColor(0,0,0,0);gl.clearDepth(1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      activeProjection=projection;activeView=view;
+      gl.useProgram(program);gl.uniformMatrix4fv(loc.projection,false,projection);gl.uniformMatrix4fv(loc.view,false,view);
+      gl.uniform1f(loc.vehicleInstanced,0);
+      drawVehicleBody(body,job.car,[0,0,0],0,true);
+      drawImportedVehicleWheels(job.car,[0,0,0],0,0,0,true);
+      return true;
+    }finally{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,oldFramebuffer);gl.bindRenderbuffer(gl.RENDERBUFFER,oldRenderbuffer);
+      gl.viewport(oldViewport[0],oldViewport[1],oldViewport[2],oldViewport[3]);
+      if(oldScissor)gl.enable(gl.SCISSOR_TEST);else gl.disable(gl.SCISSOR_TEST);
+      gl.scissor(oldScissorBox[0],oldScissorBox[1],oldScissorBox[2],oldScissorBox[3]);
+      if(oldDepth)gl.enable(gl.DEPTH_TEST);else gl.disable(gl.DEPTH_TEST);
+      if(oldBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);
+      if(oldCull)gl.enable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE);
+      gl.depthMask(oldDepthMask);gl.colorMask(oldColorMask[0],oldColorMask[1],oldColorMask[2],oldColorMask[3]);
+      gl.clearColor(oldClearColor[0],oldClearColor[1],oldClearColor[2],oldClearColor[3]);
+      gl.blendFuncSeparate(oldBlendSrcRgb,oldBlendDstRgb,oldBlendSrcAlpha,oldBlendDstAlpha);
+      activeProjection=oldProjection;activeView=oldView;
+      gl.useProgram(program);
+      if(oldProjection)gl.uniformMatrix4fv(loc.projection,false,oldProjection);
+      if(oldView)gl.uniformMatrix4fv(loc.view,false,oldView);
+      if(oldProgram!==program)gl.useProgram(oldProgram);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,oldTexture0);gl.activeTexture(oldActiveTexture);
+    }
+  }
+  function completeVehicleImpostorJob(job){
+    if(!job?.resources)return;
+    const oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);const oldTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.bindTexture(gl.TEXTURE_2D,job.resources.texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D,oldTexture);gl.activeTexture(oldActive);
+    vehicleImpostorTextures.set(job.key,{texture:job.resources.texture});
+    gl.deleteFramebuffer(job.resources.framebuffer);gl.deleteRenderbuffer(job.resources.depthBuffer);job.resources=null;
+  }
+  function processVehicleImpostorBuildStep(deadline=null){
+    vehicleImpostorBuildScheduled=false;
+    if(!rendererReady||!gl||gl.isContextLost?.()||!vehicleImpostorProgram)return;
+    const raceScreen=document.getElementById('race-screen');
+    if(raceScreen&&!raceScreen.classList.contains('hidden')){
+      setTimeout(()=>scheduleVehicleImpostorBuildStep(),900);return;
+    }
+    if(deadline&&!deadline.didTimeout&&deadline.timeRemaining()<4){scheduleVehicleImpostorBuildStep();return;}
+    if(!vehicleImpostorCurrentJob)vehicleImpostorCurrentJob=vehicleImpostorBuildQueue.shift()||null;
+    const job=vehicleImpostorCurrentJob;if(!job)return;
+    const textureKey=vehicleLiveryTextureKey(job.car);
+    if(textureKey&&liveryTextures.get(textureKey)?.loading){
+      setTimeout(()=>scheduleVehicleImpostorBuildStep(),250);return;
+    }
+    try{
+      if(!job.resources)createVehicleImpostorJobResources(job);
+      if(!renderOneVehicleImpostorView(job))throw new Error('車両または描画データを取得できません');
+      job.viewIndex++;
+      if(job.viewIndex>=VEHICLE_IMPOSTOR_VIEW_COUNT){
+        completeVehicleImpostorJob(job);vehicleImpostorCurrentJob=null;
+      }
+    }catch(error){
+      console.warn('車両の遠距離板ポリゴンを作成できません。元の3D車体を維持します:',job.key,error);
+      disposeVehicleImpostorJob(job);vehicleImpostorCurrentJob=null;
+    }
+    if(vehicleImpostorCurrentJob||vehicleImpostorBuildQueue.length)scheduleVehicleImpostorBuildStep();
+  }
+  function scheduleVehicleImpostorBuildStep(){
+    if(vehicleImpostorBuildScheduled||!vehicleImpostorProgram||!rendererReady)return;
+    vehicleImpostorBuildScheduled=true;
+    if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(processVehicleImpostorBuildStep,{timeout:1400});
+    else setTimeout(()=>processVehicleImpostorBuildStep(null),500);
+  }
+  function queueVehicleImpostorBuilds(makerFilter=''){
+    if(!rendererReady||!gl||gl.isContextLost?.()||!vehicleImpostorProgram)return;
+    const cars=Array.isArray(window.GT500Cars)?window.GT500Cars:[];
+    for(const car of cars){
+      const maker=vehicleMakerKey(car),key=vehicleImpostorKey(car);
+      if(!maker||!key||(makerFilter&&maker!==makerFilter)||!getImportedVehicleMesh(car))continue;
+      if(vehicleImpostorTextures.has(key)||vehicleImpostorCurrentJob?.key===key||vehicleImpostorBuildQueue.some(job=>job.key===key))continue;
+      ensureLiveryTexture(car);vehicleImpostorBuildQueue.push({car,key,viewIndex:0,resources:null});
+    }
+    if(vehicleImpostorBuildQueue.length)scheduleVehicleImpostorBuildStep();
+  }
+  function invalidateVehicleImpostorsForMaker(maker){
+    if(!maker)return;
+    if(gl&&!gl.isContextLost?.()){
+      for(const [key,value] of vehicleImpostorTextures){
+        if(key.startsWith(maker+':')){try{gl.deleteTexture(value.texture);}catch{}vehicleImpostorTextures.delete(key);}
+      }
+      for(let i=vehicleImpostorBuildQueue.length-1;i>=0;i--){
+        if(vehicleImpostorBuildQueue[i].key.startsWith(maker+':')){
+          disposeVehicleImpostorJob(vehicleImpostorBuildQueue[i]);vehicleImpostorBuildQueue.splice(i,1);
+        }
+      }
+      if(vehicleImpostorCurrentJob?.key.startsWith(maker+':')){
+        disposeVehicleImpostorJob(vehicleImpostorCurrentJob);vehicleImpostorCurrentJob=null;
+      }
+    }
+    queueVehicleImpostorBuilds(maker);
+  }
+  function drawVehicleImpostor(car,position,yaw){
+    if(!vehicleImpostorProgram||!vehicleImpostorLoc||!cameraSmooth?.eye||!activeProjection||!activeView
+      ||activeRaceCameraMode==='overview'||cameraSmooth.eye[1]-position[1]>18)return false;
+    const key=vehicleImpostorKey(car),sprite=vehicleImpostorTextures.get(key);
+    if(!sprite?.texture)return false;
+    const dx=cameraSmooth.eye[0]-position[0],dz=cameraSmooth.eye[2]-position[2];
+    const forward=dx*Math.sin(yaw)+dz*Math.cos(yaw),right=dx*Math.cos(yaw)-dz*Math.sin(yaw);
+    const relativeAngle=(Math.atan2(right,forward)+Math.PI*2)%(Math.PI*2);
+    const viewIndex=Math.round(relativeAngle/(Math.PI*2/VEHICLE_IMPOSTOR_VIEW_COUNT))%VEHICLE_IMPOSTOR_VIEW_COUNT;
+    const column=viewIndex%4,row=Math.floor(viewIndex/4),billboardYaw=Math.atan2(dx,dz);
+    const model=modelMatrix([position[0],position[1]+.82,position[2]],billboardYaw),ui=vehicleImpostorLoc;
+    const oldDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK),oldBlend=gl.isEnabled(gl.BLEND);
+    const oldSrcRgb=gl.getParameter(gl.BLEND_SRC_RGB),oldDstRgb=gl.getParameter(gl.BLEND_DST_RGB);
+    const oldSrcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),oldDstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA);
+    const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM),oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);const oldTexture0=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.useProgram(vehicleImpostorProgram);
+    gl.uniformMatrix4fv(ui.projection,false,activeProjection);gl.uniformMatrix4fv(ui.view,false,activeView);
+    gl.uniformMatrix4fv(ui.model,false,model);gl.uniform2f(ui.cardSize,5,2.5);
+    gl.uniform4f(ui.uvRect,column*.25,row*.5,(column+1)*.25,(row+1)*.5);
+    gl.bindTexture(gl.TEXTURE_2D,sprite.texture);gl.uniform1i(ui.texture,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vehicleImpostorQuadBuffer);
+    gl.enableVertexAttribArray(ui.position);gl.vertexAttribPointer(ui.position,2,gl.FLOAT,false,16,0);
+    gl.enableVertexAttribArray(ui.uv);gl.vertexAttribPointer(ui.uv,2,gl.FLOAT,false,16,8);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+    gl.depthMask(oldDepthMask);if(oldBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);
+    gl.blendFuncSeparate(oldSrcRgb,oldDstRgb,oldSrcAlpha,oldDstAlpha);
+    gl.bindTexture(gl.TEXTURE_2D,oldTexture0);gl.activeTexture(oldActive);
+    gl.useProgram(oldProgram);
+    return true;
+  }
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
     const baseY=y+extraHeight,position=[x,baseY,z];
     if(!detailed&&drawVehicleImpostor(car,position,yaw))return;
@@ -6643,6 +6910,7 @@
     ctx.restore();
   }
   function render(game, peers, cameraMode) {
+    activeRaceCameraMode=cameraMode||'follow';
     const frameUniforms=loc,projectionUniform=frameUniforms?.projection;
     if(!rendererReady||!gl||gl.isContextLost?.()||!program||!frameUniforms
       ||projectionUniform===undefined||frameUniforms.view===undefined||!currentCourse||!game){

@@ -6248,7 +6248,9 @@
     gl.useProgram(vehicleImpostorProgram);
     gl.uniformMatrix4fv(ui.projection,false,activeProjection);gl.uniformMatrix4fv(ui.view,false,activeView);
     gl.uniformMatrix4fv(ui.model,false,model);gl.uniform2f(ui.cardSize,5,2.5);
-    gl.uniform4f(ui.uvRect,column*.25,row*.5,(column+1)*.25,(row+1)*.5);
+    const uvPadX=.5/VEHICLE_IMPOSTOR_WIDTH,uvPadY=.5/VEHICLE_IMPOSTOR_HEIGHT;
+    gl.uniform4f(ui.uvRect,column*.25+uvPadX,row*.5+uvPadY,
+      (column+1)*.25-uvPadX,(row+1)*.5-uvPadY);
     gl.bindTexture(gl.TEXTURE_2D,sprite.texture);gl.uniform1i(ui.texture,0);
     gl.bindBuffer(gl.ARRAY_BUFFER,vehicleImpostorQuadBuffer);
     gl.enableVertexAttribArray(ui.position);gl.vertexAttribPointer(ui.position,2,gl.FLOAT,false,16,0);

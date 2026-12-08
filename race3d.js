@@ -3692,8 +3692,8 @@
     let lodMidIndices=lodCache?.lodMidIndices?.length?new Uint32Array(lodCache.lodMidIndices):null;
     let lodFarIndices=lodCache?.lodFarIndices?.length?new Uint32Array(lodCache.lodFarIndices):null;
     try{
-      if(!lodMidIndices)lodMidIndices=buildVehicleLodIndexArray(interleaved,indices,.008);
-      if(!lodFarIndices)lodFarIndices=buildVehicleLodIndexArray(interleaved,indices,.016);
+      if(!lodMidIndices)lodMidIndices=buildVehicleLodIndexArray(interleaved,indices,.020);
+      if(!lodFarIndices)lodFarIndices=buildVehicleLodIndexArray(interleaved,indices,.032);
     }catch(error){console.warn('Vehicle distance LOD generation skipped; original GLB will be used:',maker,error);}
     const validLod=lod=>lod instanceof Uint32Array&&lod.length>=3&&lod.length%3===0&&lod.length<indices.length*.9;
     if(!validLod(lodMidIndices))lodMidIndices=null;

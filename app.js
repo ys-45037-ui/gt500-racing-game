@@ -369,7 +369,7 @@ async function startRace(fromOnline){
     const raceCanvas=$('race-canvas'),raceSlot=$('race-canvas-slot');
     if(raceCanvas&&raceSlot&&raceCanvas.parentElement!==raceSlot)raceSlot.appendChild(raceCanvas);
     raceCanvas?.classList.remove('hidden');
-    $('race-track-kicker').textContent=(mode==='timeattack'?'TIME ATTACK · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
+    $('race-track-kicker').textContent=(mode==='timeattack'?'タイムアタック · ':'')+selectedTrack.kicker+' · '+selectedTrack.length;
     $('race-track-name').textContent=selectedTrack.name;
     $('race-note').textContent='3Dコース読み込み中…';
     await waitForStartup(window.GT500Race3D.loadCourse(selectedTrack.id,message=>{
@@ -525,7 +525,7 @@ function updateRaceHud(){
   $('position-value').textContent=`${player?.position||1} / ${standings.length}`;
   $('gap-value').textContent=ahead?formatRaceGap((ahead.raceDistance-player.raceDistance)*(window.GT500Race3D?.length||4563),ahead.speed):'LEADER';
   $('best-lap-value').textContent=game.bestLap?formatTime(game.bestLap):'--:--.---';
-  if(previousRacePosition!==null&&player&&player.position<previousRacePosition)notifyRaceEvent(`OVERTAKE  ·  POSITION ${player.position}`,'success');
+  if(previousRacePosition!==null&&player&&player.position<previousRacePosition)notifyRaceEvent(`オーバーテイク  ·  順位 ${player.position}位`,'success');
   if(player)previousRacePosition=player.position;
 }
 function recordPlayerSector(progressBefore,progressAfter){
@@ -536,7 +536,7 @@ function recordPlayerSector(progressBefore,progressAfter){
     game.sectorTimes[game.sectorIndex]=sectorTime;
     const previous=game.bestSectors[game.sectorIndex],isBest=!Number.isFinite(previous)||sectorTime<previous;
     if(isBest)game.bestSectors[game.sectorIndex]=sectorTime;
-    notifyRaceEvent(`SECTOR ${sectorNumber}  ·  ${formatTime(sectorTime)}${isBest?'  ·  PERSONAL BEST':''}`,isBest?'success':'info');
+    notifyRaceEvent(`セクター${sectorNumber}  ·  ${formatTime(sectorTime)}${isBest?'  ·  自己ベスト':''}`,isBest?'success':'info');
     game.sectorIndex++;game.sectorStartElapsed=game.elapsed;
   }
 }
@@ -551,7 +551,7 @@ function completePlayerLap(){
   const isBest=!Number.isFinite(game.bestLap)||lapTime<game.bestLap;
   if(isBest)game.bestLap=lapTime;
   game.lapStartElapsed=game.elapsed;game.sectorStartElapsed=game.elapsed;game.sectorIndex=0;game.sectorTimes=[];
-  notifyRaceEvent(`LAP ${lapNumber}  ·  ${formatTime(lapTime)}${isBest?'  ·  PERSONAL BEST':''}`,isBest?'success':'info');
+  notifyRaceEvent(`周回 ${lapNumber}  ·  ${formatTime(lapTime)}${isBest?'  ·  自己ベスト':''}`,isBest?'success':'info');
 }
 function beginFinishPresentation(entry){
   if(!game?.is3d||!entry||entry.finishPresentation)return;
@@ -608,7 +608,7 @@ function markPlayerFinished(){
   game.player.controls={throttle:0,brake:0,steer:0,handbrake:0};
   beginFinishPresentation(game.player);
   game.finishPhaseStartedAt=performance.now();
-  notifyRaceEvent('CHEQUERED FLAG  ·  RIVALS STILL RACING','success');
+  notifyRaceEvent('チェッカーフラッグ  ·  他のマシンは走行中','success');
   window.GT500Sound?.pause?.();
 }
 function saveCareerResult(results){
@@ -651,9 +651,9 @@ function renderRaceResults(results){
   }
   const player=results.find(entry=>entry.isPlayer),record=game.bestLap?formatTime(game.bestLap):'未計測';
   $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}`;
-  const lapHistory=game.lapTimes?.length?`LAP TIMES  ${game.lapTimes.map(l=>`L${l.lap} ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
+  const lapHistory=game.lapTimes?.length?`ラップタイム  ${game.lapTimes.map(l=>`${l.lap}周目 ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
   const sectorHistory=(game.bestSectors||[]).map((time,index)=>`S${index+1} ${Number.isFinite(time)?formatTime(time):'--:--.---'}`).join('   ·   ');
-  $('results-best-lap').textContent=lapHistory+`   |   BEST SECTORS  ${sectorHistory}`;
+  $('results-best-lap').textContent=lapHistory+`   |   ベストセクター  ${sectorHistory}`;
 }
 function finalizeRace(){
   if(!game||game.finished)return;
@@ -661,8 +661,8 @@ function finalizeRace(){
   game.finished=true;const results=getRaceStandings();game.results=results;saveCareerResult(results);
   window.GT500Sound?.stop?.();syncSoundButton();renderRaceResults(results);
   $('finish-overlay').classList.remove('hidden');
-  $('finish-title').textContent=game.mode==='timeattack'?'TIME ATTACK COMPLETE':results[0]?.isPlayer?'RACE WINNER':'RACE CLASSIFICATION';
-  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.mode==='timeattack'?'TIME ATTACK':game.laps+' LAPS'}  ·  ${results.length} CAR GRID`;
+  $('finish-title').textContent=game.mode==='timeattack'?'タイムアタック完了':results[0]?.isPlayer?'レース優勝':'レース結果';
+  $('finish-subtitle').textContent=`${game.track.name}  ·  ${game.mode==='timeattack'?'タイムアタック':game.laps+'周'}  ·  ${results.length}台出走`;
   $('race-note').textContent='チェッカーフラッグ。走行結果とベストラップを保存しました。';
   if(game.fromOnline)send({type:'race:finish',result:{time:game.player.finishTime||game.elapsed,lap:game.player.lap,position:results.find(x=>x.isPlayer)?.position}});
 }

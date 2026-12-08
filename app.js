@@ -216,8 +216,13 @@ function handleServerMessage(m){
     const state=m.state;
     if(!state||typeof state.id!=='string'||state.id===myPlayerId)return;
     const hasProgress=Number.isFinite(Number(state.progress));
-    const hasWorldPosition=Number.isFinite(Number(state.x))&&Number.isFinite(Number(state.z));
+    const hasWorldPosition=Number.isFinite(Number(state.x))&&Number.isFinite(Number(state.z))
+      &&Math.abs(Number(state.x))<20000&&Math.abs(Number(state.z))<20000;
     if(!hasProgress&&!hasWorldPosition)return;
+    // Reject impossible numeric payloads before they enter the render/interpolation buffer.
+    for(const key of ['progress','x','y','z','speed','lane','heading','headingWorld','brake']){
+      if(state[key]!==undefined&&state[key]!==null&&!Number.isFinite(Number(state[key])))return;
+    }
     const received=performance.now();
     const previous=peerStates.get(state.id);
     // Keep packets even while this client is still loading the 3D course.

@@ -1828,7 +1828,7 @@
     // The first foothill now begins well beyond run-off, fences and grandstands.
     // Several wider, lower-frequency bands create a layered horizon rather than
     // a steep wall immediately beside the circuit.
-    const rows=[half+240,half+350,half+500,half+690,half+920,half+1180,half+1480];
+    const rows=[half+240,half+350,half+500,half+690,half+920,half+1180,half+1480,half+1810,half+2180];
     const palettes=course.id==='motegi'
       ?['#355640','#41634a','#52715a','#637d67','#718579','#7b8983']
       :course.id==='fuji'
@@ -1848,7 +1848,9 @@
         28+broad*13+peak*6,
         (course.id==='fuji'?59:48)*ridgeBase+broad*20+peak*9,
         29+broad*14+medium*5,
-        7+broad*5
+        7+broad*5,
+        3.5+broad*2.6+medium*.8,
+        .8+broad*1.2+medium*.3
       ];
       for(let band=0;band<rows.length;band++){
         const offset=rows[band],lateral=outerSide*offset;
@@ -2312,7 +2314,7 @@
     };
     const grandstand=(d,side,scale=1)=>{
       const isMotegi=course.id==='motegi';
-      const standOffset=half+(isMotegi?165:32);
+      const standOffset=half+(isMotegi?165:36);
       const p=at(d,side,standOffset),c=p.pos;
       // Motegi stands are angled outward so their long ends do not intrude toward the circuit.
       const angle=isMotegi?side*.38:0,co=Math.cos(angle),si=Math.sin(angle);
@@ -2694,7 +2696,7 @@
         }
         // Elevated marshal/camera platform with guard rail.
         if(d%570<285){
-          const platform=[c[0]+p.right[0]*5,p.y,c[2]+p.right[1]*5];
+          const platform=[c[0]+p.right[0]*side*5,p.y,c[2]+p.right[1]*side*5];
           addRaceCameraPlatform(data,platform,p.forward,p.right,side,d);
         }
       }

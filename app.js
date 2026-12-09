@@ -37,6 +37,41 @@ let myPlayerId = null;
 let room = null;
 let isHost = false;
 let peerStates = new Map();
+const MAX_ONLINE_PEERS = 14;
+function onlineNumber(state,key,min,max){
+  const value=state?.[key];
+  if(typeof value!=='number'||!Number.isFinite(value))return undefined;
+  return Math.max(min,Math.min(max,value));
+}
+function sanitizeOnlinePeerState(state){
+  if(!state||typeof state!=='object'||Array.isArray(state)||typeof state.id!=='string')return null;
+  const id=state.id.trim();
+  if(!id||id.length>80)return null;
+  const progressValue=onlineNumber(state,'progress',-2,2);
+  const x=onlineNumber(state,'x',-20000,20000),z=onlineNumber(state,'z',-20000,20000);
+  if(progressValue===undefined&&(x===undefined||z===undefined))return null;
+  const validCar=cars.find(car=>car&&car.id===state.carId);
+  const clean={
+    id,
+    name:String(typeof state.name==='string'?state.name:'ONLINE').replace(/[\\u0000-\\u001f]/g,'').slice(0,18)||'ONLINE',
+    carId:validCar?.id||cars[0]?.id,
+    finished:state.finished===true,
+    received:performance.now()
+  };
+  if(progressValue!==undefined)clean.progress=((progressValue%1)+1)%1;
+  if(x!==undefined&&z!==undefined){clean.x=x;clean.z=z;}
+  for(const [key,min,max] of [
+    ['y',-500,500],['vx',-160,160],['vz',-160,160],['speed',0,160],
+    ['lane',-30,30],['heading',-20,20],['headingWorld',-10000,10000],
+    ['brake',0,1],['throttle',0,1],['steer',-1,1],['finishTime',0,3600000]
+  ]){
+    const value=onlineNumber(state,key,min,max);
+    if(value!==undefined)clean[key]=value;
+  }
+  const lap=onlineNumber(state,'lap',0,1000);
+  if(lap!==undefined)clean.lap=Math.floor(lap);
+  return clean;
+}
 let game = null;
 let startingRace = false;
 let paused = false;
@@ -196,68 +231,115 @@ function playerName(){return $('player-name').value.trim()||'Player';}
 function setConnection(text,live=false){$('connection-label').textContent=text;document.querySelector('.status-dot').classList.toggle('live',live);$('socket-badge').textContent=live?'接続済み':'未接続';$('socket-badge').classList.toggle('connected',live);}
 function lobbyNotice(message){const node=$('lobby-notice');if(node)node.textContent=message||'';}
 function connectSocket(){
-  if(socket&&socket.readyState===WebSocket.OPEN)return;
+  if(socket&&(socket.readyState===WebSocket.OPEN||socket.readyState===WebSocket.CONNECTING))return;
   const protocol=location.protocol==='https:'?'wss:':'ws:';
   const url=(location.protocol==='file:')?'ws://localhost:8080':`${protocol}//${location.host}`;
-  try{socket=new WebSocket(url);}catch(e){setConnection('オンラインサーバーに接続できません');lobbyNotice('サーバーに接続できません。公開済みサーバー、またはローカルでNode.jsサーバーを起動してください。');return;}
-  socket.addEventListener('open',()=>{setConnection('オンラインサーバー接続中',true);lobbyNotice('接続しました。ルームを作成するか、招待コードを入力してください。');});
-  socket.addEventListener('message',event=>{let m;try{m=JSON.parse(event.data)}catch{return;}handleServerMessage(m);});
-  socket.addEventListener('close',()=>{setConnection('オンライン未接続');lobbyNotice('サーバーとの接続が切れました。オンラインルームに再接続してください。');room=null;isHost=false;renderLobby();setMode(mode);});
-  socket.addEventListener('error',()=>{setConnection('接続エラー');lobbyNotice('オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。');});
+  let nextSocket;
+  try{nextSocket=new WebSocket(url);}catch(e){setConnection('オンラインサーバーに接続できません');lobbyNotice('サーバーに接続できません。公開済みサーバー、またはローカルでNode.jsサーバーを起動してください。');return;}
+  socket=nextSocket;
+  nextSocket.addEventListener('open',()=>{
+    if(socket!==nextSocket)return;
+    setConnection('オンラインサーバー接続中',true);
+    lobbyNotice('接続しました。ルームを作成するか、招待コードを入力してください。');
+  });
+  nextSocket.addEventListener('message',event=>{
+    if(socket!==nextSocket||typeof event.data!=='string'||event.data.length>32768)return;
+    try{handleServerMessage(JSON.parse(event.data));}
+    catch(error){console.warn('Online message was ignored safely:',error);}
+  });
+  nextSocket.addEventListener('close',()=>{
+    if(socket!==nextSocket)return;
+    socket=null;room=null;isHost=false;peerStates.clear();
+    setConnection('オンライン未接続');
+    lobbyNotice('サーバーとの接続が切れました。オンラインルームに再接続してください。');
+    renderLobby();setMode(mode);
+  });
+  nextSocket.addEventListener('error',()=>{
+    if(socket!==nextSocket)return;
+    setConnection('接続エラー');
+    lobbyNotice('オンライン接続に失敗しました。サーバーURLと公開状態を確認してください。');
+  });
 }
-function send(payload){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(payload));}
+function send(payload){
+  const activeSocket=socket;
+  if(!activeSocket||activeSocket.readyState!==WebSocket.OPEN)return false;
+  if(payload?.type==='player:state'&&activeSocket.bufferedAmount>65536)return false;
+  if(activeSocket.bufferedAmount>524288){
+    try{activeSocket.close(1013,'Network congestion');}catch{}
+    return false;
+  }
+  try{activeSocket.send(JSON.stringify(payload));return true;}
+  catch(error){console.warn('Online send skipped safely:',error);return false;}
+}
 function handleServerMessage(m){
   if(m.type==='connected'){myPlayerId=m.playerId;return;}
   if(m.type==='error'){lobbyNotice(m.message);return;}
-  if(m.type==='room:created'||m.type==='room:joined'){room=m.room;isHost=!!m.host||room?.hostId===myPlayerId;setMode('online');renderLobby();lobbyNotice(m.type==='room:created'?'ルームを作成しました。招待コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。');return;}
-  if(m.type==='room:update'){room=m.room;isHost=room?.hostId===myPlayerId||room?.players?.some(p=>p.id===myPlayerId&&p.isHost);renderLobby();return;}
-  if(m.type==='room:left'){room=null;isHost=false;renderLobby();lobbyNotice('ルームから退出しました。');setMode(mode);return;}
+  if(m.type==='room:created'||m.type==='room:joined'){
+    room=m.room;peerStates.clear();
+    isHost=!!m.host||room?.hostId===myPlayerId;
+    setMode('online');renderLobby();
+    lobbyNotice(m.type==='room:created'?'ルームを作成しました。招待コードを友達に共有してください。':'ルームに参加しました。ホストの開始を待っています。');
+    return;
+  }
+  if(m.type==='room:update'){
+    room=m.room;
+    isHost=room?.hostId===myPlayerId||room?.players?.some(p=>p.id===myPlayerId&&p.isHost);
+    const allowedIds=new Set((room?.players||[]).map(player=>player?.id).filter(id=>typeof id==='string'));
+    for(const peerId of peerStates.keys())if(!allowedIds.has(peerId))peerStates.delete(peerId);
+    renderLobby();return;
+  }
+  if(m.type==='room:left'){room=null;isHost=false;peerStates.clear();renderLobby();lobbyNotice('ルームから退出しました。');setMode(mode);return;}
   if(m.type==='player:state'){
-    const state=m.state;
-    if(!state||typeof state.id!=='string'||state.id===myPlayerId)return;
-    const hasProgress=Number.isFinite(Number(state.progress));
-    const hasWorldPosition=Number.isFinite(Number(state.x))&&Number.isFinite(Number(state.z))
-      &&Math.abs(Number(state.x))<20000&&Math.abs(Number(state.z))<20000;
-    if(!hasProgress&&!hasWorldPosition)return;
-    // Reject impossible numeric payloads before they enter the render/interpolation buffer.
-    for(const key of ['progress','x','y','z','speed','lane','heading','headingWorld','brake']){
-      if(state[key]!==undefined&&state[key]!==null&&!Number.isFinite(Number(state[key])))return;
-    }
-    const received=performance.now();
-    const previous=peerStates.get(state.id);
-    // Keep packets even while this client is still loading the 3D course.
-    // Interpolate only across closely spaced packets; after a load/resume gap,
-    // snap to the fresh authoritative pose instead of blending from an old race pose.
-    const canInterpolate=previous&&received-(previous.received||0)<500;
+    const clean=sanitizeOnlinePeerState(m.state);
+    if(!clean||clean.id===myPlayerId)return;
+    const roster=room?.players;
+    if(Array.isArray(roster)&&!roster.some(player=>player?.id===clean.id))return;
+    const received=clean.received;
+    const previous=peerStates.get(clean.id);
+    const canInterpolate=!!previous&&received-(previous.received||0)<500;
+    if(clean.progress===undefined)clean.progress=Number.isFinite(previous?.progress)?previous.progress:0;
     const renderPrev=canInterpolate?{
       x:previous.x,z:previous.z,progress:previous.progress,
       headingWorld:previous.headingWorld,heading:previous.heading,lane:previous.lane
     }:null;
-    peerStates.set(state.id,{
-      ...state,received,renderPrev,
-      renderPrevReceived:canInterpolate?previous.received:received
-    });
+    if(!previous&&peerStates.size>=MAX_ONLINE_PEERS){
+      let oldestId=null,oldestTime=Infinity;
+      for(const [peerId,peer] of peerStates){
+        const stamp=Number(peer?.received)||0;
+        if(stamp<oldestTime){oldestTime=stamp;oldestId=peerId;}
+      }
+      if(oldestId!==null)peerStates.delete(oldestId);
+    }
+    peerStates.set(clean.id,{...clean,renderPrev,
+      renderPrevReceived:canInterpolate?previous.received:received});
     return;
   }
-  if(m.type==='player:left'){peerStates.delete(m.playerId);return;}
-  if(m.type==='race:started'){room=m.room;renderLobby();if(!game)startRace(true);return;}
+  if(m.type==='player:left'){if(typeof m.playerId==='string')peerStates.delete(m.playerId);return;}
+  if(m.type==='race:started'){
+    room=m.room;peerStates.clear();renderLobby();
+    if(!game)startRace(true);
+    return;
+  }
   if(m.type==='race:finish'){
     const peerId=m.playerId;
     if(typeof peerId!=='string'||peerId===myPlayerId)return;
+    if(Array.isArray(room?.players)&&!room.players.some(player=>player?.id===peerId))return;
     const previous=peerStates.get(peerId)||{};
     const roomPlayer=room?.players?.find(p=>p.id===peerId);
-    const result=m.result||{};
-    const finishTime=Number(result.time);
-    const finishLap=Number(result.lap);
+    const result=m.result&&typeof m.result==='object'?m.result:{};
+    const finishTime=typeof result.time==='number'&&Number.isFinite(result.time)
+      ?Math.max(0,Math.min(3600000,result.time)):previous.finishTime;
+    const finishLap=typeof result.lap==='number'&&Number.isFinite(result.lap)?Math.floor(result.lap):NaN;
     const received=performance.now();
+    const finishCar=m.player?.carId||roomPlayer?.carId||previous.carId||cars[0]?.id;
     peerStates.set(peerId,{
       ...previous,id:peerId,
-      name:m.player?.name||roomPlayer?.name||previous.name||'ONLINE',
-      carId:m.player?.carId||roomPlayer?.carId||previous.carId||cars[0]?.id,
+      name:String(m.player?.name||roomPlayer?.name||previous.name||'ONLINE').slice(0,18),
+      carId:cars.some(car=>car.id===finishCar)?finishCar:cars[0]?.id,
       progress:Number.isFinite(previous.progress)?previous.progress:0,
-      lap:Number.isFinite(finishLap)?finishLap:Math.max(Number(previous.lap)||1,(game?.laps||5)+1),
+      lap:Number.isFinite(finishLap)?Math.max(0,Math.min(1000,finishLap)):Math.max(Number(previous.lap)||1,(game?.laps||5)+1),
       finished:true,
-      finishTime:Number.isFinite(finishTime)?finishTime:previous.finishTime,
+      finishTime,
       received,renderPrev:null,renderPrevReceived:received
     });
     return;
@@ -496,6 +578,7 @@ function getRaceStandings(){
     progress:ai.progress,speed:ai.speed,finish:!!ai.finish,finishTime:ai.finishTime,raceDistance:raceDistanceUnits(ai)});
   const peerNow=performance.now();
   for(const peer of peerStates.values()){
+    if(!peer||typeof peer!=='object')continue;
     const finished=peer.finished===true||Number(peer.lap)>game.laps;
     // Keep official finishers in the classification after they stop transmitting.
     if(!Number.isFinite(peer.progress)||(!finished&&peerNow-(peer.received||0)>10000))continue;
@@ -885,7 +968,7 @@ function updatePlayer(dt){
     };
     for(const rival of game.ai||[])if(!rival.finish)considerDraft(rival);
     const peerNow=performance.now();
-    for(const peer of peerStates.values())if(peerNow-(peer.received||0)<2500)considerDraft(peer);
+    for(const peer of peerStates.values())if(peer&&typeof peer==='object'&&peerNow-(peer.received||0)<2500)considerDraft(peer);
     p.draftStrength=draftFactor;
     p.drafting=draftFactor>.015;
     // Tire temperature and wear gently alter the available grip: cold/hot or worn
@@ -1217,7 +1300,7 @@ function updateAI(dt){
             checkTraffic(player.progress,player.lane);
           if(peerStates&&typeof peerStates.values==='function'){
             for(const peer of peerStates.values()){
-              if(trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
+              if(!peer||typeof peer!=='object'||trafficNow-(peer.received||0)>2500||!Number.isFinite(peer.progress))continue;
               checkTraffic(peer.progress,peer.lane);
             }
           }
@@ -1527,7 +1610,8 @@ function loop(now){
     const simulationCPU=performance.now()-simulationStarted;
     const otherStarted=performance.now();
     if(game.raceActive&&!game.player.finish)window.GT500Telemetry?.record(game,now);
-    window.GT500Sound?.update?.(game,peerStates);
+    try{window.GT500Sound?.update?.(game,peerStates);}
+    catch(soundError){console.warn('Online/race audio update skipped; simulation continues:',soundError);}
     checkRaceFinishPhase(now);
     let otherCPU=performance.now()-otherStarted;
     const renderStarted=performance.now();

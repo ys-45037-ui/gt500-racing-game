@@ -1988,7 +1988,7 @@
     };
     const grandstand=(distance,side,scale=1)=>{
       const p=at(distance,side,half+17),base=p.pos;
-      const standWidth=30*scale,standLength=98*scale,rows=8;
+      const standWidth=36*scale,standLength=112*scale,rows=10;
       orientedBox(data,[base[0],p.y+1.35,base[2]],[standWidth,2.8,standLength],p.forward,'#515e65');
       for(let row=0;row<rows;row++){
         const lateral=side*(row-(rows-1)*.5)*(standWidth/(rows+1));
@@ -1996,6 +1996,14 @@
         const q=[base[0]+p.right[0]*lateral,rowY,base[2]+p.right[1]*lateral];
         orientedBox(data,q,[standWidth/(rows+1)*.88,.34,standLength*.94],p.forward,
           row%3===0?'#9e3e40':row%2?'#bfc5c1':'#657983');
+        const rowPitch=standWidth/(rows+1);
+        orientedBox(data,[base[0]+p.right[0]*(lateral-side*rowPitch*.43),rowY-.18,
+          base[2]+p.right[1]*(lateral-side*rowPitch*.43)],[.14,.34,standLength*.94],p.forward,'#929c9d');
+        for(const aisle of [-.31,.31]){
+          orientedBox(data,[base[0]+p.forward[0]*standLength*aisle+p.right[0]*lateral,
+            rowY+.08,base[2]+p.forward[1]*standLength*aisle+p.right[1]*lateral],
+            [rowPitch*.78,.16,2.0],p.forward,'#b7bfbd');
+        }
         const seatCount=Math.max(20,Math.floor(standLength/.94));
         for(let seat=0;seat<seatCount;seat++){
           const along=(seat-(seatCount-1)*.5)*.94;
@@ -2010,9 +2018,15 @@
         const q=[base[0]+p.forward[0]*s*standLength*.43,p.y+7.4,base[2]+p.forward[1]*s*standLength*.43];
         orientedBox(data,q,[.7,10,.7],p.forward,'#64747c');
       }
-      const roof=[base[0]+p.right[0]*side*6,p.y+10,base[2]+p.right[1]*side*6];
-      orientedBox(data,roof,[standWidth+3,.8,standLength+6],p.forward,'#454f55');
-      orientedBox(data,[roof[0],roof[1]-.43,roof[2]],[standWidth+2,.12,standLength+5],p.forward,'#303b41');
+      const roof=[base[0]+p.right[0]*side*6,p.y+11.2,base[2]+p.right[1]*side*6];
+      orientedBox(data,roof,[standWidth+7,.9,standLength+8],p.forward,'#454f55');
+      orientedBox(data,[roof[0],roof[1]-.48,roof[2]],[standWidth+5.8,.13,standLength+6.8],p.forward,'#303b41');
+      orientedBox(data,[roof[0],roof[1]+.48,roof[2]],[standWidth+8,.14,standLength+9],p.forward,'#aeb7b3');
+      for(const lateral of [-.44,0,.44]){
+        orientedBox(data,[base[0]+p.right[0]*side*6+p.right[0]*lateral*standWidth,
+          roof[1]-.78,base[2]+p.right[1]*side*6+p.right[1]*lateral*standWidth],
+          [.5,.34,standLength+2],p.forward,'#78868b');
+      }
       orientedBox(data,[roof[0],roof[1]+.5,roof[2]],[standWidth+4,.22,standLength+7],p.forward,'#adb5b4');
       // Exposed canopy trusses and supports keep the roof from reading as a flat slab.
       for(const along of [-.42,-.21,0,.21,.42]){
@@ -2074,6 +2088,7 @@
       const along=(bay-7)*9.2,door=[pitFace[0]+pit.forward[0]*along,pit.y+1.55,pitFace[2]+pit.forward[1]*along];
       planeRect(data,door,pit.forward,8.2,2.25,bay%3===0?'#7e8e91':'#526872',1);
       planeRect(data,[door[0],door[1]+1.12,door[2]],pit.forward,8.2,.16,'#d3d8d4',1);
+      addPitGarageInterior(data,door,pit.forward,pit.right,1,8.1,bay);
     }
     sign(180,1,14,4.2,'PIT');
     const tower=at(165,1,half+43);
@@ -2149,11 +2164,14 @@
       sign(d,d%2?1:-1,2.5,2.6,d%100>65?'50':'100','#f2f1e8','#1a252a');
     }
     // Marshal posts and small service boxes at selected turns.
-    for(const [d,side] of [[640,-1],[1030,1],[1570,-1],[2140,1],[2780,-1],[3220,1],[4050,-1],[4610,1],[5120,-1]]){
-      const p=at(d,side,half+10),q=p.pos;
-      orientedBox(data,[q[0],p.y+2.1,q[2]],[2.2,4.2,2.2],p.forward,'#e2e0d5');
-      orientedBox(data,[q[0],p.y+4.45,q[2]],[2.5,.45,2.5],p.forward,'#c13b36');
-      orientedBox(data,[q[0],p.y+1.0,q[2]],[2.35,.3,2.35],p.forward,'#5a686d');
+    for(let i=0;i<9;i++){
+      const [d,side]=[[640,-1],[1030,1],[1570,-1],[2140,1],[2780,-1],[3220,1],[4050,-1],[4610,1],[5120,-1]][i];
+      const p=at(d,side,half+18);
+      addRaceMarshalStation(data,p.pos,p.forward,p.right,side,i+1);
+    }
+    for(const [d,side] of [[880,-1],[1810,1],[2680,-1],[3820,1],[4810,-1]]){
+      const p=at(d,side,half+20);
+      addRaceCameraPlatform(data,p.pos,p.forward,p.right,side,Math.floor(d));
     }
     // Catch fencing and guardrails through the fast and spectator-heavy sectors.
     for(let d=520;d<5480;d+=38){
@@ -2169,13 +2187,18 @@
     }
     // Suzuka woodland uses rounded, overlapping foliage crowns rather than cone stacks.
     const suzukaForestPalette=['#31583d','#3c6848','#497450','#567a54'];
-    function tree(p,height,radius,shade){
-      appendNaturalTree(data,p,height,radius,[shade,...suzukaForestPalette],p[0]*.13+p[2]*.07,'broadleaf');
+    function tree(p,height,radius,shade,offset=60){
+      if(offset>=72){
+        const [x,y,z]=p;
+        orientedBox(data,[x,y+height*.24,z],[Math.max(.2,radius*.09),height*.48,Math.max(.2,radius*.09)],[0,1],'#514334');
+        appendLowPolyEllipsoid(data,[x,y+height*.68,z],[radius*1.12,height*.31,radius],shade,p[0]*.13+p[2]*.07,7,3);
+        appendLowPolyEllipsoid(data,[x+radius*.34,y+height*.76,z-radius*.12],[radius*.62,height*.22,radius*.64],suzukaForestPalette[1],p[2]*.11,7,3);
+      }else appendNaturalTree(data,p,height,radius,[shade,...suzukaForestPalette],p[0]*.13+p[2]*.07,'broadleaf');
     }
-    for(let k=0;k<112;k++){
-      const d=760+k*42,side=(k%4<2)?-1:1,p=at(d,side,58+(k%5)*13);
+    for(let k=0;k<150;k++){
+      const d=720+k*32,side=(k%4<2)?-1:1,offset=54+(k%6)*12,p=at(d,side,offset);
       const height=8+(k%6)*1.8,radius=2.8+(k%4)*.55;
-      tree(p.pos,height,radius,k%3===0?'#345a43':k%3===1?'#3e684b':'#4b7451');
+      tree(p.pos,height,radius,k%3===0?'#345a43':k%3===1?'#3e684b':'#4b7451',offset);
     }
     // Sponsor boards on the racing-side fence.
     const suzukaBoardSet=[
@@ -2187,7 +2210,7 @@
     ];
     for(const [distance,side,label,bg,fg] of suzukaBoardSet){
       const p=at(distance,side,half+8.9);
-      addRaceSponsorBoard(data,p.pos,p.forward,side,label,bg,fg,12.5);
+      addRaceSponsorBoard(data,p.pos,p.forward,side,label,bg,fg,29.0);
     }
     // Service transporters and hospitality marquees behind the main pit complex.
     for(const [distance,brand,bg,accent] of [
@@ -2224,10 +2247,9 @@
     // Suzuka circuit perimeter lighting and multi-level debris fencing.
     for(let d=120;d<lap;d+=310){
       for(const side of [-1,1]){
-        const p=at(d,side,half+16),c=p.pos;
-        orientedBox(data,[c[0],p.y+6.0,c[2]],[.32,12,.32],p.forward,'#68767b');
-        orientedBox(data,[c[0]+p.right[0]*.9,p.y+11.4,c[2]+p.right[1]*.9],[2.0,.18,.22],p.forward,'#7d898d');
-        for(let k=0;k<4;k++)orientedBox(data,[c[0]+p.right[0]*(.25+k*.48),p.y+11.25,c[2]+p.right[1]*(.25+k*.48)],[.28,.11,.22],p.forward,'#e9e7da');
+        const p=at(d,side,half+21),c=p.pos;
+        addRaceLightTower(data,c,p.forward,p.right,side,15,d);
+        
         for(let rail=0;rail<4;rail++)orientedBox(data,[c[0]+p.right[0]*side*2.5,p.y+.95+rail*.66,c[2]+p.right[1]*side*2.5],[.09,.07,19],p.forward,'#aeb7b7');
         for(let post=-9;post<=9;post+=3){
           const q=[c[0]+p.forward[0]*post+p.right[0]*side*2.5,p.y+1.05,c[2]+p.forward[1]*post+p.right[1]*side*2.5];
@@ -2296,9 +2318,9 @@
       const angle=isMotegi?side*.38:0,co=Math.cos(angle),si=Math.sin(angle);
       const forward=[p.forward[0]*co+p.right[0]*si,p.forward[1]*co+p.right[1]*si];
       const right=[p.right[0]*co-p.forward[0]*si,p.right[1]*co-p.forward[1]*si];
-      const standWidth=(isMotegi?17:30)*scale,standLength=(isMotegi?52:78)*scale;
-      orientedBox(data,[c[0],p.y+1.2,c[2]],[standWidth,2.4,standLength],forward,'#56636a');
-      const rows=isMotegi?7:9;
+      const standWidth=(isMotegi?20:36)*scale,standLength=(isMotegi?62:92)*scale;
+      orientedBox(data,[c[0],p.y+1.35,c[2]],[standWidth,2.7,standLength],forward,'#56636a');
+      const rows=isMotegi?8:10;
       const rowPitch=standWidth/(rows+1);
       for(let row=0;row<rows;row++){
         const lateral=side*(row-(rows-1)*.5)*rowPitch;
@@ -2306,6 +2328,14 @@
         const q=[c[0]+right[0]*lateral,rowY,c[2]+right[1]*lateral];
         orientedBox(data,q,[rowPitch*.88,.34,standLength*.94],forward,
           row%3===0?'#a83b3e':row%2?'#c5c9c4':'#687a83');
+        const riser=[c[0]+right[0]*(lateral-side*rowPitch*.43),rowY-.18,
+          c[2]+right[1]*(lateral-side*rowPitch*.43)];
+        orientedBox(data,riser,[.14,.34,standLength*.94],forward,'#929c9d');
+        for(const aisle of [-.31,.31]){
+          const stair=[c[0]+forward[0]*standLength*aisle+right[0]*lateral,
+            rowY+.08,c[2]+forward[1]*standLength*aisle+right[1]*lateral];
+          orientedBox(data,stair,[rowPitch*.78,.16,2.0],forward,'#b7bfbd');
+        }
         const seatCount=Math.max(18,Math.floor(standLength/.94));
         for(let seat=0;seat<seatCount;seat++){
           const along=(seat-(seatCount-1)*.5)*.94;
@@ -2316,11 +2346,16 @@
           spectatorFigure(data,seatPos,forward,right,side,seat+row*seatCount+Math.floor(d*3));
         }
       }
-      const roofHeight=isMotegi?5.6:7.3;
+      const roofHeight=isMotegi?6.8:8.8;
       const roofCenter=[c[0]+right[0]*side*5,p.y+roofHeight,c[2]+right[1]*side*5];
-      orientedBox(data,roofCenter,[standWidth+4,.55,standLength+4],forward,'#414e55');
-      orientedBox(data,[roofCenter[0],roofCenter[1]-.31,roofCenter[2]],[standWidth+3.4,.12,standLength+3.4],forward,'#303c42');
-      orientedBox(data,[roofCenter[0],roofCenter[1]+.31,roofCenter[2]],[standWidth+4.6,.12,standLength+4.6],forward,'#aeb7b3');
+      orientedBox(data,roofCenter,[standWidth+7,.62,standLength+7],forward,'#414e55');
+      orientedBox(data,[roofCenter[0],roofCenter[1]-.36,roofCenter[2]],[standWidth+5.8,.13,standLength+5.8],forward,'#303c42');
+      orientedBox(data,[roofCenter[0],roofCenter[1]+.35,roofCenter[2]],[standWidth+7.8,.14,standLength+7.8],forward,'#aeb7b3');
+      for(const lateral of [-.44,0,.44]){
+        const girder=[c[0]+right[0]*side*5+right[0]*lateral*standWidth,
+          roofCenter[1]-.68,c[2]+right[1]*side*5+right[1]*lateral*standWidth];
+        orientedBox(data,girder,[.48,.28,standLength+2],forward,'#78868b');
+      }
       // Steel roof purlins and cross-bracing give the canopy a visible structural depth.
       for(const along of [-.42,-.14,.14,.42]){
         const beam=[c[0]+forward[0]*standLength*along+right[0]*side*5,
@@ -2356,8 +2391,15 @@
     const tree=(d,side,h=8,lateral=23)=>{
       const p=at(d,side,half+lateral),seed=d*.017+side*2.1;
       const radius=h*(course.id==='motegi'?.43:.34);
-      appendNaturalTree(data,p.pos,h,radius,forestPalette,seed,
-        course.id==='motegi'?'broadleaf':'conifer');
+      if(lateral>=70){
+        const [x,y,z]=p.pos;
+        orientedBox(data,[x,y+h*.23,z],[Math.max(.22,radius*.09),h*.46,Math.max(.22,radius*.09)],p.forward,'#514334');
+        appendLowPolyEllipsoid(data,[x,y+h*.68,z],[radius*1.14,h*.31,radius],forestPalette[Math.abs(Math.floor(seed))%forestPalette.length],seed,7,3);
+        appendLowPolyEllipsoid(data,[x+radius*.34,y+h*.76,z-radius*.12],[radius*.62,h*.22,radius*.64],forestPalette[Math.abs(Math.floor(seed+2))%forestPalette.length],seed+4,7,3);
+      }else{
+        appendNaturalTree(data,p.pos,h,radius,forestPalette,seed,
+          course.id==='motegi'?'broadleaf':'conifer');
+      }
     };
     // A short run of race-day sponsor boards brings the spectator-side fence to life.
     const sponsorRows=course.id==='fuji'
@@ -2373,7 +2415,7 @@
         [4716,1,'DUNLOP','#f1d82a','#171c20'],[4752,1,'AISIN','#1f3545','#ffffff']];
     for(const [distance,side,label,bg,fg] of sponsorRows){
       const p=at(distance,side,half+8.9);
-      addRaceSponsorBoard(data,p.pos,p.forward,side,label,bg,fg,12.0);
+      addRaceSponsorBoard(data,p.pos,p.forward,side,label,bg,fg,27.5);
     }
     const controlTower=(distance,side,offset,height=20)=>{
       const p=at(distance,side,offset),base=p.pos,width=11,length=14;
@@ -2422,6 +2464,7 @@
         planeRect(data,header,pit.forward,baySpan*.80,.22,'#303f47',1);
         const bayNumber=String(bay+1).padStart(2,'0');
         bitmapText(data,[header[0],header[1]-.01,header[2]],pit.forward,bayNumber,.105,'#e8e9e3',1);
+        addPitGarageInterior(data,door,pit.forward,pit.right,1,baySpan*.78,bay);
       }
       for(let floor=0;floor<floors;floor++){
         const y=pit.y+2.0+(floor+.5)*(height-2.5)/floors;
@@ -2566,16 +2609,16 @@
       sign(3460,-1,'GR GT CORNER','#172b35',15);
       sign(4050,1,'PANASONIC','#172b35',14);
       for(const d of [570,620,2580,2630,3880,3930])sign(d,d%2?1:-1,d%100<50?'100':'50','#f0f0e7',3.2);
-      for(let d=860;d<4450;d+=155){
+      for(let d=860;d<4450;d+=120){
         const side=d%2?1:-1;
         tree(d,side,7+(d%3),27);
-        if(d%310<155)tree(d+27,side,6.5+(d%4),45);
+        if(d%240<120)tree(d+24,side,6.5+(d%4),45);
       }
       // A second, more distant tree line breaks the flat horizon without another render pass.
-      for(let d=820;d<4450;d+=118){
+      for(let d=820;d<4450;d+=84){
         const side=(Math.floor(d/118)%2===0)?1:-1;
         tree(d,side,8.2+(d%3)*.55,76);
-        if(d%236<118)tree(d+38,side,7.0+(d%4)*.35,112);
+        if(d%168<84)tree(d+30,side,7.0+(d%4)*.35,112);
       }
     }else{
       // Motegi's official start/finish is on the pit straight just before distance zero.
@@ -2618,16 +2661,16 @@
         for(const marker of [150,100,50])if(distance>marker+12)sign(distance-marker,side,String(marker),'#f0f0e7',3.2);
       }
       grandstand(4660,-1,1.05);grandstand(160,1,.72);grandstand(1030,-1,.62);grandstand(2850,1,.7);
-      for(let d=680;d<4550;d+=235){
+      for(let d=680;d<4550;d+=190){
         const side=d%2?1:-1;
         tree(d,side,7+(d%4),26);
-        if(d%470<235)tree(d+31,side,6.2+(d%3),47);
+        if(d%380<190)tree(d+26,side,6.2+(d%3),47);
       }
       // Motegi's wooded resort setting: staggered forest rows on both sides of the circuit.
-      for(let d=520;d<4560;d+=145){
+      for(let d=520;d<4560;d+=108){
         for(const side of [-1,1]){
           tree(d,side,8.0+(d%4)*.55,36);
-          if(Math.floor(d/145)%2===0)tree(d+38,side,7.1+(d%3)*.4,78);
+          if(Math.floor(d/108)%2===0)tree(d+29,side,7.1+(d%3)*.4,78);
         }
       }
     }
@@ -2635,9 +2678,12 @@
     for(let d=135;d<lap;d+=285){
       for(const side of [-1,1]){
         const p=at(d,side,half+18),c=p.pos;
-        orientedBox(data,[c[0],p.y+5.7,c[2]],[.34,11.4,.34],p.forward,'#647178');
-        orientedBox(data,[c[0]+p.right[0]*.72,p.y+10.9,c[2]+p.right[1]*.72],[1.65,.16,.18],p.forward,'#78858a');
-        for(let lamp=0;lamp<3;lamp++)orientedBox(data,[c[0]+p.right[0]*(.25+lamp*.48),p.y+10.78,c[2]+p.right[1]*(.25+lamp*.48)],[.25,.10,.20],p.forward,'#e8e5d7');
+        if(d%570<285)addRaceLightTower(data,c,p.forward,p.right,side,16,d);
+        else{
+          orientedBox(data,[c[0],p.y+5.7,c[2]],[.34,11.4,.34],p.forward,'#647178');
+          orientedBox(data,[c[0]+p.right[0]*.72,p.y+10.9,c[2]+p.right[1]*.72],[1.65,.16,.18],p.forward,'#78858a');
+          for(let lamp=0;lamp<3;lamp++)orientedBox(data,[c[0]+p.right[0]*(.25+lamp*.48),p.y+10.78,c[2]+p.right[1]*(.25+lamp*.48)],[.25,.10,.20],p.forward,'#e8e5d7');
+        }
         // Three rails and regularly spaced posts form a readable safety fence silhouette.
         for(let rail=0;rail<3;rail++){
           orientedBox(data,[c[0]+p.right[0]*side*2.2,p.y+1.05+rail*.72,c[2]+p.right[1]*side*2.2],[.10,.075,17],p.forward,'#aab3b4');
@@ -2648,11 +2694,18 @@
         }
         // Elevated marshal/camera platform with guard rail.
         if(d%570<285){
-          orientedBox(data,[c[0]+p.right[0]*5,p.y+3.4,c[2]+p.right[1]*5],[4.2,.28,5.2],p.forward,'#59676d');
-          for(const edge of [-1,1])orientedBox(data,[c[0]+p.right[0]*(5+edge*1.9),p.y+4.15,c[2]+p.right[1]*(5+edge*1.9)],[.10,1.2,5.0],p.forward,'#c2c9c7');
+          const platform=[c[0]+p.right[0]*5,p.y,c[2]+p.right[1]*5];
+          addRaceCameraPlatform(data,platform,p.forward,p.right,side,d);
         }
       }
     }
+    const marshalDistances=course.id==='fuji'
+      ?[280,910,1460,2120,2860,3650,4250]
+      :[330,1080,1720,2420,3210,4070,4510];
+    marshalDistances.forEach((distance,index)=>{
+      const side=index%2===0?1:-1,p=at(distance,side,half+23);
+      addRaceMarshalStation(data,p.pos,p.forward,p.right,side,index+1);
+    });
     appendDistantRidges(data,course);
     return uploadStaticCourseMesh(data,'富士・もてぎ景観・遠景地形',true);
   }
@@ -6401,6 +6454,10 @@
         const p2=[center[0]+rx*size,center[1],center[2]+rz*size];
         const p3=[center[0]+rx*size*1.6,center[1],center[2]+rz*size*1.6];
         pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
+      }
+      if(i%20===0&&curvature>.0030){
+        const tireBase=point(a,half+6.35,bankA);
+        appendRaceTireStack(data,tireBase,[dx/len,dz/len],i);
       }
     }
     return uploadStaticCourseMesh(data,'路面オーバーレイ',true,384);

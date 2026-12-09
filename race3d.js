@@ -3173,10 +3173,10 @@
         gradient.addColorStop(0,'#102f3a');gradient.addColorStop(.48,'#071a22');gradient.addColorStop(1,'#03090e');
         ctx.clearRect(0,0,w,h);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
         ctx.strokeStyle='rgba(147,193,199,.72)';ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,h-2);
-        ctx.fillStyle='#9fc5c8';ctx.fillRect(12,14,616,1);
-        ctx.font='bold 15px Arial,sans-serif';ctx.fillStyle='#d6e9e8';ctx.fillText('GT500  /  RACE SYSTEM',14,12);
+        ctx.fillStyle='#9fc5c8';ctx.fillRect(12,20,616,1);
+        ctx.font='bold 15px Arial,sans-serif';ctx.fillStyle='#d6e9e8';ctx.fillText('GT500  /  RACE SYSTEM',14,17);
         ctx.font='bold 10px Arial,sans-serif';ctx.fillStyle='#8daeb3';ctx.textAlign='right';
-        ctx.fillText('LAP '+String(lap).padStart(2,'0'),620,12);ctx.textAlign='left';
+        ctx.fillText('LAP '+String(lap).padStart(2,'0'),620,17);ctx.textAlign='left';
         ctx.fillStyle='#061119';ctx.fillRect(12,22,75,67);
         ctx.strokeStyle='#40616b';ctx.lineWidth=1;ctx.strokeRect(12,22,75,67);
         ctx.font='bold 47px Arial,sans-serif';ctx.fillStyle='#e8f3ee';ctx.textAlign='center';

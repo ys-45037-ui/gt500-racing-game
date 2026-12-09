@@ -216,7 +216,8 @@
     }
     if (peers && typeof peers.values === 'function') {
       for (const peer of peers.values()) {
-        if (performance.now() - (peer.received || 0) > 3500) continue;
+        if (!peer || typeof peer !== 'object'
+          || performance.now() - (Number(peer.received) || 0) > 3500) continue;
         consider(peer, peer.progress, peer.x, peer.z, peer.speed);
       }
     }

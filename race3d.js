@@ -1295,6 +1295,18 @@
           // pale concrete outer band, rather than a single flat coloured strip.
           strip(a,b,side,rx,rz,bankA,bankB,half-.17,half+.62,.081,kerbColor);
           strip(a,b,side,rx,rz,bankA,bankB,half+.62,half+.82,.038,kerbConcrete);
+          // Exposed riser faces reveal the raised kerb profile instead of a flat coloured decal.
+          const curbFace=(lateral,baseHeight,topHeight,color)=>{
+            const lowA=point(a,bankA,rx,rz,side,lateral,baseHeight);
+            const lowB=point(b,bankB,rx,rz,side,lateral,baseHeight);
+            const highA=point(a,bankA,rx,rz,side,lateral,topHeight);
+            const highB=point(b,bankB,rx,rz,side,lateral,topHeight);
+            pushQuad(data,lowA,lowB,highB,highA,color);
+          };
+          curbFace(half-.17,.024,.081,parseHex('#6d3839'));
+          curbFace(half+.62,.026,.081,parseHex('#69716d'));
+          // Thin inboard highlight and outer concrete joint catch directional light.
+          strip(a,b,side,rx,rz,bankA,bankB,half-.20,half-.16,.086,edgeWhite);
           // Narrow transverse anti-slip grooves are modelled as actual surface strips.
           if(i%3===0){
             const t=.5,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t;

@@ -3767,6 +3767,9 @@
         const manifestResponse=await fetch('./api/vehicle-models',{credentials:'same-origin',cache:'no-store'});
         if(manifestResponse.ok){
           const manifest=await manifestResponse.json();
+          // Refresh, rather than only add, so a free-server restart that cleared
+          // /tmp also clears stale "shared" flags from this still-open browser tab.
+          sharedVehicleModels.clear();
           for(const entry of manifest.models||[])if(VEHICLE_MODEL_MAKERS.includes(entry.maker)&&entry.available)sharedVehicleModels.add(entry.maker);
         }
       }catch(error){console.warn('Shared GT500 vehicle library is not reachable:',error);}

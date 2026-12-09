@@ -7238,6 +7238,9 @@
     gl.uniformMatrix4fv(projectionUniform,false,projection);gl.uniformMatrix4fv(frameUniforms.view,false,view);
     updateRaceRenderHealth('scene');
     const sceneLight=sceneSunLighting(sceneTimeOfDay),sunDirection=sceneLight.direction;
+    // Reuse the existing vehicle-specific lamp geometry at low sun angles only.
+    // A range gate keeps extra blended draw calls out of distant full-field views.
+    const headlightsActive=sceneLight.elevation<.36;
     gl.uniform3f(loc.light,sunDirection[0],sunDirection[1],sunDirection[2]);
     gl.uniform3f(loc.sunColor,sceneLight.sunColor[0],sceneLight.sunColor[1],sceneLight.sunColor[2]);
     if(currentCourse.id==='motegi')gl.uniform3f(loc.fog,.68+sceneLight.warmth*.055,.78-sceneLight.warmth*.015,.72-sceneLight.warmth*.035);
@@ -7436,6 +7439,7 @@
       const detailed=aiDistanceSq<detailRadiusSq;
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
       raceRenderHealth.vehicleDraws++;
+      if(headlightsActive&&aiDistanceSq<300*300)drawHeadlightGlow(a.car,[aiX,aiRoadY,aiZ],renderedYaw);
       if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
@@ -7498,6 +7502,7 @@
         if(peerHasPosition)drawVehicleWorld(car,peerX,peerY,peerZ,peerYaw,0,spin,0,peerDetailed);
         else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,peerDetailed);
         raceRenderHealth.vehicleDraws++;
+        if(headlightsActive&&peerDistanceSq<300*300)drawHeadlightGlow(car,[peerX,peerY,peerZ],peerYaw);
         if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
       }catch(peerRenderError){
         if(!peer._renderErrorReported){
@@ -7514,7 +7519,13 @@
       if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
       else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
       raceRenderHealth.vehicleDraws++;
-      if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,Number.isFinite(playerX)?playerX:here.pos[0],roadY,Number.isFinite(playerZ)?playerZ:here.pos[2],playerYaw);
+      const playerWorldX=Number.isFinite(playerX)?playerX:here.pos[0],playerWorldZ=Number.isFinite(playerZ)?playerZ:here.pos[2];
+      if(headlightsActive){
+        const playerDx=playerWorldX-cameraSmooth.eye[0],playerDy=roadY-cameraSmooth.eye[1],playerDz=playerWorldZ-cameraSmooth.eye[2];
+        if(playerDx*playerDx+playerDy*playerDy+playerDz*playerDz<300*300)
+          drawHeadlightGlow(p.car,[playerWorldX,roadY,playerWorldZ],playerYaw);
+      }
+      if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,playerWorldX,roadY,playerWorldZ,playerYaw);
     }
     else if(p.car){
       // Reconstruct the cockpit origin from the same helmet-eye offsets used by the

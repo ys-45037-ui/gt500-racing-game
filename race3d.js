@@ -386,12 +386,23 @@
         asphaltMicroPores=noise21(microUv*46.0);
         asphaltMicroGlint=smoothstep(.77,.95,asphaltMicroPores);
       }
-      albedo*=1.0+(fineGrain*0.058+broadGrain*0.073+aggregateGrain*.038+patchGrain*.045)*asphaltMask;
-      albedo*=1.0-(1.0-smoothstep(.20,.44,asphaltMicroPores))*.026*asphaltMask;
-      albedo+=vec3(.010,.010,.009)*asphaltMicroGlint*asphaltMask;
+      // Stronger but still fine-scale aggregate variation breaks the plastic-looking flat road.
+      // The world-space basis keeps the pattern stable as the camera moves.
+      float asphaltStreak=0.0,asphaltSpeckle=0.0;
+      if(asphaltMask>0.001){
+        vec2 streakUv=vec2(vWorldPosition.x*.22-vWorldPosition.z*.98,
+          vWorldPosition.x*.98+vWorldPosition.z*.22);
+        asphaltStreak=noise21(vec2(streakUv.x*.16,streakUv.y*1.9))-.5;
+        asphaltSpeckle=noise21(streakUv*67.0);
+      }
+      albedo*=1.0+(fineGrain*.075+broadGrain*.094+aggregateGrain*.062
+        +patchGrain*.064+asphaltStreak*.072)*asphaltMask;
+      albedo*=1.0-(1.0-smoothstep(.18,.48,asphaltMicroPores))*.034*asphaltMask;
+      albedo+=vec3(.012,.013,.013)*asphaltMicroGlint*asphaltMask;
+      albedo+=vec3(.026,.028,.027)*smoothstep(.79,.97,asphaltSpeckle)*asphaltMask;
       // The darkest lanes are polished by repeated tyre traffic, not painted stripes.
       float rubberWear=smoothstep(0.16,0.78,rubberPolish);
-      albedo*=1.0-rubberWear*0.052*asphaltMask;
+      albedo*=1.0-rubberWear*0.064*asphaltMask;
       // Green turf and foliage receive broad, fine and mottled color variation.
       float greenDominance=paintColor.g-max(paintColor.r,paintColor.b);
       float foliageMask=smoothstep(0.035,0.15,greenDominance)
@@ -417,6 +428,7 @@
       roughness=mix(roughness,0.105,importedGlassMask*0.96);
       roughness=mix(roughness,0.48,aeroCarbonMask*0.82);
       roughness=mix(roughness,0.91,rubberMask);
+      roughness=mix(roughness,0.82,asphaltMask);
       roughness=mix(roughness,0.34,metalSurface*0.70);
       roughness=mix(roughness,0.93,foliageMask*0.88);
       // Subtle directional carbon weave on low-gloss composite trim and aero surfaces.
@@ -2770,7 +2782,7 @@
     return normalized;
   }
   function getCockpitBuffer(car){
-    const key='gt500-driver-cockpit-v5-panoramic-windscreen|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
+    const key='gt500-driver-cockpit-v6-race-instrumentation|'+String(car.id)+'|'+String(car.color)+'|'+String(car.accent);
     if(cockpitBuffers.has(key))return cockpitBuffers.get(key);
     const d=[],dark='#10171e',carbon='#202b34',soft='#303a42',screen='#050b10';
     const metal='#aebbc1',accent=car.accent||'#d6dce0';
@@ -2800,6 +2812,17 @@
     boxData(d,[0,1.052,.493],[.82,.205,.018],screen);
     boxData(d,[0,1.052,.481],[.72,.157,.012],'#102b36');
     boxData(d,[0,1.052,.472],[.62,.112,.008],'#16414d');
+    // Layered anti-glare lens, bright active data field and a fine aluminium inner bezel.
+    boxData(d,[0,1.052,.463],[.655,.137,.008],'#07151c');
+    boxData(d,[0,1.052,.458],[.625,.111,.006],'#0b2631');
+    boxData(d,[0,1.052,.454],[.605,.094,.004],'#102f3a');
+    boxData(d,[-.184,1.052,.451],[.205,.082,.003],'#071b24');
+    boxData(d,[.184,1.052,.451],[.205,.082,.003],'#0a202a');
+    // Small high-contrast telemetry labels and a large central gear readout.
+    bitmapText(d,[-.205,1.069,.447],[1,0],'GT500',.019,'#e7f2f1',1);
+    bitmapText(d,[-.205,1.027,.447],[1,0],'RACE',.014,'#74c5c8',1);
+    bitmapText(d,[.184,1.047,.446],[1,0],'4',.030,'#e9f5f2',1);
+    bitmapText(d,[.184,1.015,.446],[1,0],'GEAR',.011,'#8eaeb5',1);
     // Recessed digital display bezel, shift-light strip and warning indicators.
     boxData(d,[0,1.164,.475],[.56,.022,.012],carbon);
     for(let i=0;i<11;i++){
@@ -2808,6 +2831,20 @@
     }
     boxData(d,[-.29,1.045,.466],[.045,.075,.008],'#b7c6ca');
     boxData(d,[.29,1.045,.466],[.045,.075,.008],'#b7c6ca');
+    // Individually recessed demist outlets and their satin-metal control lips.
+    for(const side of [-1,1]){
+      boxData(d,[side*.53,.947,.386],[.37,.055,.095],dark);
+      for(let vent=0;vent<5;vent++){
+        boxData(d,[side*(.40+vent*.066),.947,.333],[.014,.028,.012],'#89979b');
+      }
+      boxData(d,[side*.53,.982,.331],[.39,.012,.025],metal);
+    }
+    // Machined rotary controls and guarded switches add physical depth around the cluster.
+    for(const side of [-1,1]){
+      cylinderZ(d,side*.43,.995,.438,.032,.025,'#10171c');
+      cylinderZ(d,side*.43,.995,.421,.018,.012,side<0?'#d7a84f':'#c64a45');
+      boxData(d,[side*.43,.942,.425],[.11,.022,.025],'#bbc6c6');
+    }
     for(const side of [-1,1]){
       // Driver-selectable rotary dials and guarded toggles.
       boxData(d,[side*.67,.84,.515],[.26,.13,.045],dark);
@@ -2821,6 +2858,23 @@
     for(let row=0;row<2;row++)for(let col=0;col<6;col++){
       const colors=['#d44e45','#d4a64c','#6a9eab','#c5d1d2'];
       boxData(d,[-.36+col*.144,.735-row*.047,.315],[.088,.026,.035],colors[(row*3+col)%colors.length]);
+    }
+    // A shaped steering-column shroud, ignition barrel and paired stalk controls.
+    boxData(d,[0,.735,.695],[.31,.20,.31],dark);
+    boxData(d,[0,.642,.83],[.19,.075,.12],carbon);
+    cylinderZ(d,0,.704,.904,.045,.025,'#707f83');
+    cylinderZ(d,0,.704,.921,.026,.015,'#c5cdca');
+    for(const side of [-1,1]){
+      beam([side*.20,.70,.73],[side*.31,.88,.48],.018,.022,'#a7b3b8');
+      boxData(d,[side*.31,.88,.48],[.10,.035,.07],side<0?'#d5a64b':'#c34a45');
+    }
+    // Footwell heel plate, drilled pedal faces and raised anti-slip ribs.
+    boxData(d,[0,.175,.49],[.78,.055,.56],'#252f36');
+    for(let pedal=0;pedal<3;pedal++){
+      const x=(pedal-1)*.235,w=pedal===1?.19:.15;
+      boxData(d,[x,.245,.635],[w,.255,.075],pedal===1?'#8f9ca0':'#66747a');
+      boxData(d,[x,.383,.636],[w*.78,.026,.084],'#b1bbbd');
+      for(let rib=0;rib<4;rib++)boxData(d,[x-w*.34+rib*w*.22,.25,.678],[.018,.17,.012],'#303a40');
     }
     // Compact centre tunnel, selector, handbrake and physical switch bank.
     boxData(d,[0,.405,-.02],[.42,.39,1.02],carbon);
@@ -2869,21 +2923,30 @@
     const result={buffer,count:arr.length/10};cockpitBuffers.set(key,result);return result;
   }
   function getSteeringWheelBuffer(car){
-    const key='gt500-flat-bottom-wheel-v2|'+String(car.id)+'|'+String(car.accent||'#d6dce0');
+    const key='gt500-flat-bottom-wheel-v3-rounded-grip|'+String(car.id)+'|'+String(car.accent||'#d6dce0');
     if(steeringWheelBuffers.has(key))return steeringWheelBuffers.get(key);
     const d=[],dark='#10161c',carbon='#252f37',metal='#abb7bd',accent=car.accent||'#d6dce0';
-    // Hollow, thick racing-wheel rim: the centre stays open like a real GT wheel.
-    // A deliberately wider-than-tall GT wheel reads naturally in the driver's view.
-    const segments=40,outerX=.365,outerY=.272,innerX=.303,innerY=.210,zFront=.046,zBack=-.046;
+    // Rounded, padded steering-wheel rim with a real tube cross-section instead of a flat band.
+    // The lower arc is flattened to the characteristic GT multifunction-wheel silhouette.
+    const segments=48,profile=10,outerX=.365,outerY=.272;
+    const rimPoint=(a,b)=>{
+      const cy=Math.max(-.205,Math.sin(a)*outerY);
+      const radial=Math.cos(b)*.038,depth=Math.sin(b)*.046;
+      return [Math.cos(a)*outerX+Math.cos(a)*radial,cy+Math.sin(a)*radial,depth];
+    };
     for(let i=0;i<segments;i++){
       const a=i*Math.PI*2/segments,b=(i+1)*Math.PI*2/segments;
-      const point=(radiusX,radiusY,angle,z)=>[Math.cos(angle)*radiusX,Math.sin(angle)*radiusY,z];
-      const oa=point(outerX,outerY,a,zFront),ob=point(outerX,outerY,b,zFront),ia=point(innerX,innerY,a,zFront),ib=point(innerX,innerY,b,zFront);
-      const oab=point(outerX,outerY,a,zBack),obb=point(outerX,outerY,b,zBack),iab=point(innerX,innerY,a,zBack),ibb=point(innerX,innerY,b,zBack);
-      pushQuad(d,oa,ob,ib,ia,carbon);
-      pushQuad(d,obb,oab,iab,ibb,dark);
-      pushQuad(d,oa,oab,obb,ob,dark);
-      pushQuad(d,iab,ia,ib,ibb,'#303a42');
+      for(let j=0;j<profile;j++){
+        const u=j*Math.PI*2/profile,v=(j+1)*Math.PI*2/profile;
+        const grip=Math.abs(Math.cos((a+b)*.5))>.72;
+        pushQuad(d,rimPoint(a,u),rimPoint(b,u),rimPoint(b,v),rimPoint(a,v),grip?'#10171d':carbon);
+      }
+    }
+    // Front stitching marks and tactile grip rings make the rim read as a padded part.
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI*2/24,cy=Math.max(-.205,Math.sin(a)*outerY);
+      const x=Math.cos(a)*outerX,y=cy;
+      boxData(d,[x*.91,y*.91,.039],[.014,.006,.006],i%3===0?'#929da1':'#3a454b');
     }
     // Flat-bottom hub, broad three-spoke structure and an engraved centre cap.
     boxData(d,[0,-.142,0],[.078,.245,.075],dark);

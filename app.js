@@ -482,7 +482,7 @@ async function startRace(fromOnline){
     }
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
-    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,contactIncidents:0,trackLimitIncidents:0,incidents:0,trackLimitTimer:0,trackLimitActive:false,lastContactIncidentAt:0,finish:false};
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,lateralG:0,contactIncidents:0,trackLimitIncidents:0,incidents:0,trackLimitTimer:0,trackLimitActive:false,lastContactIncidentAt:0,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
       finishPhaseStartedAt:null,finishOrderCounter:0};

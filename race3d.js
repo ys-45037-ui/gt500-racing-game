@@ -7194,7 +7194,8 @@
     for(const car of game.ai||[])if(!car.finish||!car.hidden)activeAICars++;
     let activePeers=0;
     if(peers&&typeof peers.values==='function')for(const peer of peers.values()){
-      if(frameNow-(peer.received||0)<=4500&&Number.isFinite(peer.progress))activePeers++;
+      if(peer&&typeof peer==='object'&&frameNow-(Number(peer.received)||0)<=4500
+        &&Number.isFinite(peer.progress))activePeers++;
     }
     const fieldSize=1+activeAICars+activePeers;
     const crowdDetailScale=fieldSize>=13?.70:fieldSize>=10?.80:fieldSize>=7?.90:1;

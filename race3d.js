@@ -601,20 +601,9 @@
       float horizonDelta=(h-0.16)*8.0;
       float horizonGlow=exp(-horizonDelta*horizonDelta)*0.075;
       sky+=mix(vec3(.96,.55,.36),vec3(.95,.83,.70),1.0-goldenHour)*horizonGlow;
-      // Keep the hand-built silhouette only as a reliable fallback while a
-      // photographic backdrop is unavailable.
-      if(uTrackStyle>.5&&uTrackStyle<1.5){
-        float mtX=(vUv.x-.72)/.235;
-        float mtProfile=pow(max(0.0,1.0-abs(mtX)),.78);
-        float mtTop=.155+.325*mtProfile;
-        float mtMask=(1.0-smoothstep(mtTop-.002,mtTop+.002,h))*step(.001,mtProfile);
-        vec3 mtColor=mix(vec3(.27,.35,.43),vec3(.105,.17,.25),clamp(mtProfile*.72,0.0,1.0));
-        sky=mix(sky,mtColor,mtMask);
-        float snowBase=.155+.225*mtProfile;
-        float snowMask=mtMask*smoothstep(snowBase-.008,snowBase+.008,h)
-          *(1.0-smoothstep(.78,.98,abs(mtX)));
-        sky=mix(sky,vec3(.91,.94,.95),snowMask*.96);
-      }else if(uTrackStyle>1.5){
+      // Fuji's mountain is real scene geometry now; keep only a soft atmospheric
+      // horizon here so the old flat, triangular sky silhouette cannot double-render.
+      if(uTrackStyle>1.5){
         float farRidge=.205+.018*sin(vUv.x*10.5+.8)+.012*sin(vUv.x*22.0);
         float farMask=1.0-smoothstep(farRidge-.002,farRidge+.002,h);
         sky=mix(sky,vec3(.27,.38,.35),farMask*.92);

@@ -5558,6 +5558,7 @@
     if(cache.has(id)){
       const cached=cache.get(id);
       switchActiveCourse(cached);
+      if(!cached.aiCurveProfile)cached.aiCurveProfile=buildAICurveProfile();
       try{await uploadCourse(report);return currentCourse;}
       catch(error){
         disposeCourseGpuResources(cached);
@@ -5593,6 +5594,7 @@
       spatialIndex:buildCourseSpatialIndex(path)
     };
     switchActiveCourse(c);
+    c.aiCurveProfile=buildAICurveProfile();
     try{
       await uploadCourse(report);
       cache.set(id,c);
@@ -6069,6 +6071,50 @@
     const pts=currentCourse.path,n=pts.length;
     const p=((progress%1)+1)%1*n,i=Math.floor(p),a=pts[i],b=pts[(i+1)%n];
     return Math.atan2(b[0]-a[0],b[2]-a[2]);
+  }
+  // Precompute the same 180 m look-ahead profile used by the AI fallback.
+  // This moves thousands of repeated path samples out of the 120 Hz race loop.
+  function buildAICurveProfile(){
+    if(!currentCourse?.path?.length)return null;
+    const n=currentCourse.path.length,length=Math.max(1,Number(currentCourse.length)||4563);
+    const scratch=Array.from({length:11},()=>({pos:[0,0,0],tangent:[0,0]}));
+    const curvatureProfile=new Float32Array(n),cornerSpeedProfile=new Float32Array(n),brakeSpeedProfile=new Float32Array(n);
+    for(let i=0;i<n;i++){
+      const startProgress=i/n;
+      for(let step=0;step<=10;step++)
+        sampleAt(startProgress+step*18/length,scratch[step]);
+      let localCurvature=.00018,brakeSafeSpeed=91;
+      for(let step=0;step<10;step++){
+        const before=scratch[step],after=scratch[step+1];
+        const headingDelta=Math.atan2(
+          Math.sin(after.yaw-before.yaw),Math.cos(after.yaw-before.yaw)
+        );
+        const segmentDistance=Math.max(8,Math.hypot(
+          after.pos[0]-before.pos[0],after.pos[2]-before.pos[2]
+        ));
+        const curvature=Math.abs(headingDelta)/segmentDistance;
+        if(step<2)localCurvature=Math.max(localCurvature,curvature);
+        const cornerSpeed=Math.sqrt((2.20*9.81)/Math.max(.00018,curvature))*.96;
+        const brakingDistance=Math.max(0,step*18-6);
+        const approachSpeed=Math.sqrt(cornerSpeed*cornerSpeed+2*19.5*brakingDistance);
+        brakeSafeSpeed=Math.min(brakeSafeSpeed,approachSpeed);
+      }
+      curvatureProfile[i]=localCurvature;
+      cornerSpeedProfile[i]=Math.sqrt((2.20*9.81)/Math.max(.00018,localCurvature))*.96;
+      brakeSpeedProfile[i]=brakeSafeSpeed;
+    }
+    return {length:n,curvature:curvatureProfile,cornerSpeed:cornerSpeedProfile,brakeSpeed:brakeSpeedProfile};
+  }
+  function sampleAICurve(progress,out=null){
+    const profile=currentCourse?.aiCurveProfile;
+    if(!profile||!profile.length)return null;
+    const scaled=((progress%1)+1)%1*profile.length,index=Math.floor(scaled);
+    const next=(index+1)%profile.length,t=scaled-index;
+    const result=out&&typeof out==='object'?out:{};
+    result.curvature=profile.curvature[index]+(profile.curvature[next]-profile.curvature[index])*t;
+    result.cornerSpeed=profile.cornerSpeed[index]+(profile.cornerSpeed[next]-profile.cornerSpeed[index])*t;
+    result.brakeSpeed=profile.brakeSpeed[index]+(profile.brakeSpeed[next]-profile.brakeSpeed[index])*t;
+    return result;
   }
   function offsetPosition(progress,lane=0) {
     const s=sampleAt(progress,offsetRoadSample), right=[s.tangent[1],-s.tangent[0]];
@@ -7691,7 +7737,7 @@
     if(showroomRaf)cancelAnimationFrame(showroomRaf);
     showroomRaf=0;showroomDragging=false;
   }
-  window.GT500Race3D={loadCourse,sampleAt,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,setTimeOfDay(hour=15.2){
+  window.GT500Race3D={loadCourse,sampleAt,sampleAICurve,projectPosition,render,prepareCars,exportCarGLB,setQuality,setAdaptiveScale,setTimeOfDay(hour=15.2){
     sceneTimeOfDay=clampSceneHour(hour);
     if(gl&&!gl.isContextLost?.()&&rendererReady){
       const textures=buildRacingEnvironmentTextures(sceneTimeOfDay);

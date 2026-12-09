@@ -3164,10 +3164,13 @@
       if(now-resource.lastUpdate>=80){
         const {ctx,canvas}=resource,w=canvas.width,h=canvas.height;
         const speed=Math.max(0,Number(player?.speed)||0),kmh=Math.round(speed*3.6);
-        const gear=Math.max(1,Math.min(6,Math.floor(kmh/55)+1));
-        const rpm=Math.max(0,Math.min(1,(kmh-(gear-1)*55)/55));
         const throttle=Math.max(0,Math.min(1,Number(player?.controls?.throttle)||0));
         const brake=Math.max(0,Math.min(1,Number(player?.controls?.brake)||0));
+        const upshift=[78,132,185,236,284],lower=[0,68,120,172,222,270],upper=[82,138,191,242,291,340];
+        let gear=1;
+        while(gear<6&&kmh>upshift[gear-1])gear++;
+        const rpmRatio=Math.max(0,Math.min(1,(kmh-lower[gear-1])/Math.max(1,upper[gear-1]-lower[gear-1])));
+        const rpm=Math.max(0,Math.min(1,(2750+rpmRatio*5700+throttle*(1-rpmRatio)*850-2400)/6350));
         const lap=Math.max(1,Math.floor(Number(player?.lap)||1));
         const gradient=ctx.createLinearGradient(0,0,0,h);
         gradient.addColorStop(0,'#102f3a');gradient.addColorStop(.48,'#071a22');gradient.addColorStop(1,'#03090e');

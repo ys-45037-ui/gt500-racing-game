@@ -3,7 +3,7 @@
   'use strict';
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   let context = null, master = null, compressor = null, engineBus = null, opponentBus = null;
-  let muted = true, paused = false, lastUpdate = 0, previousGear = 1, suspendToken = 0;
+  let muted = true, paused = false, lastUpdate = 0, previousGear = 1, previousThrottle = 0, lastOverrunAt = 0, suspendToken = 0;
   const nodes = {};
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
   const smooth = (param, value, time = .055) => {
@@ -111,22 +111,42 @@
     const rpm = 2750 + ratio * 5700 + throttle * (1 - ratio) * 850;
     return { gear, rpm: clamp(rpm, 2400, 8750), ratio };
   }
-  function shiftTransient() {
+  function shiftTransient(upshift = true, rpm = 6500) {
     const now = context.currentTime;
     const osc = context.createOscillator();
     const gain = context.createGain();
     const filter = context.createBiquadFilter();
+    const startHz = clamp(rpm / 38, 115, 245);
+    const endHz = upshift ? startHz * .48 : startHz * 1.42;
+    const duration = upshift ? .105 : .085;
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(145, now);
-    osc.frequency.exponentialRampToValueAtTime(64, now + .105);
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(55,endHz), now + duration);
     filter.type = 'lowpass';
-    filter.frequency.value = 520;
+    filter.frequency.value = upshift ? 620 : 880;
     gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(.027, now + .009);
-    gain.gain.exponentialRampToValueAtTime(.0001, now + .13);
+    gain.gain.exponentialRampToValueAtTime(upshift ? .024 : .019, now + .008);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + duration + .025);
     osc.connect(filter).connect(gain).connect(engineBus);
     osc.start(now);
-    osc.stop(now + .15);
+    osc.stop(now + duration + .04);
+  }
+  function exhaustOverrunTransient(rpm) {
+    if (!context || context.state !== 'running' || !nodes.exhaust?.source?.buffer) return;
+    const now = context.currentTime;
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = nodes.exhaust.source.buffer;
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(clamp(rpm*.19,720,1650),now);
+    filter.Q.value = 1.35;
+    gain.gain.setValueAtTime(.0001,now);
+    gain.gain.exponentialRampToValueAtTime(.010,now+.006);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+.052);
+    source.connect(filter).connect(gain).connect(engineBus);
+    source.start(now);
+    source.stop(now+.06);
   }
   function scheduleSuspend() {
     const token = ++suspendToken;
@@ -184,6 +204,8 @@
       smooth(master.gain, 0, .09);
       lastUpdate = 0;
       previousGear = 1;
+      previousThrottle = 0;
+      lastOverrunAt = 0;
       scheduleSuspend();
     }
   }
@@ -241,8 +263,17 @@
     const lateral = (Number(p.vx) || 0) * Math.cos(yaw) - (Number(p.vz) || 0) * Math.sin(yaw);
     const slip = clamp(Math.abs(Math.atan2(lateral, Math.max(1, Math.abs(forward)))), 0, 1.25);
     const { gear, rpm, ratio } = gearAndRpm(speedKmh, throttle);
-    if (gear !== previousGear && speedKmh > 24 && !game.finished) shiftTransient();
+    if (gear !== previousGear && speedKmh > 24 && !game.finished) {
+      shiftTransient(gear > previousGear, rpm);
+    }
+    // A brief exhaust burble on a high-rpm throttle lift adds engine-braking character.
+    if(previousThrottle-throttle>.34&&speedKmh>75&&rpm>5100
+      &&stamp-lastOverrunAt>360&&!game.finished){
+      exhaustOverrunTransient(rpm);
+      lastOverrunAt=stamp;
+    }
     previousGear = gear;
+    previousThrottle = throttle;
 
     const firingHz = rpm / 30;
     smooth(nodes.primary.osc.frequency, firingHz);

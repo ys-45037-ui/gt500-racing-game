@@ -1464,6 +1464,70 @@
     const faces=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]];
     for(const face of faces)pushTriangle(data,p[face[0]],p[face[1]],p[face[2]],col);
   }
+  function appendLowPolyEllipsoid(data,center,radii,color,seed=0,sides=8,bands=4){
+    const [cx,cy,cz]=center,[rx,ry,rz]=radii,base=Array.isArray(color)?color:parseHex(color);
+    const rings=[];
+    for(let band=1;band<bands;band++){
+      const phi=-Math.PI*.5+Math.PI*band/bands,ring=[];
+      for(let side=0;side<sides;side++){
+        const angle=side*Math.PI*2/sides;
+        const irregular=1+Math.sin(seed*.71+side*2.13+band*1.37)*.035
+          +Math.sin(seed*.19+side*.73-band*2.41)*.018;
+        ring.push([
+          cx+Math.cos(phi)*Math.cos(angle)*rx*irregular,
+          cy+Math.sin(phi)*ry+Math.sin(seed+side*1.7+band)*ry*.012,
+          cz+Math.cos(phi)*Math.sin(angle)*rz*irregular
+        ]);
+      }
+      rings.push(ring);
+    }
+    const shade=(index)=>{
+      const factor=.84+((Math.sin(seed*1.31+index*2.17)*.5+.5)*.25);
+      return [Math.min(1,base[0]*factor),Math.min(1,base[1]*factor),
+        Math.min(1,base[2]*factor),1];
+    };
+    const south=[cx,cy-ry,cz],north=[cx,cy+ry,cz];
+    if(!rings.length)return;
+    for(let side=0;side<sides;side++){
+      const next=(side+1)%sides;
+      pushTriangle(data,south,rings[0][side],rings[0][next],shade(side));
+      for(let band=0;band<rings.length-1;band++){
+        pushQuad(data,rings[band][side],rings[band+1][side],
+          rings[band+1][next],rings[band][next],shade(side+band*3));
+      }
+      pushTriangle(data,north,rings[rings.length-1][next],rings[rings.length-1][side],
+        shade(side+bands*3));
+    }
+  }
+  function appendNaturalTree(data,center,height,radius,palette,seed=0,style='broadleaf'){
+    const [x,y,z]=center,h=Math.max(3,height),r=Math.max(1,radius);
+    const colors=Array.isArray(palette)
+      ?palette.map(value=>Array.isArray(value)?value:parseHex(value))
+      :[parseHex(palette||'#3d6848')];
+    const color=index=>colors[Math.abs(index)%colors.length];
+    const forward=[0,1];
+    const trunkHeight=h*(style==='conifer'?.58:.48);
+    orientedBox(data,[x,y+trunkHeight*.5,z],[Math.max(.18,r*.075),trunkHeight,
+      Math.max(.18,r*.075)],forward,'#514334');
+    if(style==='conifer'){
+      for(let layer=0;layer<4;layer++){
+        const t=layer/3,centerY=y+h*(.46+t*.115),spread=r*(1-t*.19);
+        appendLowPolyEllipsoid(data,[x+Math.sin(seed+layer)*r*.045,centerY,z],
+          [spread,h*(.245-t*.025),spread*.91],color(layer+Math.floor(seed)),seed+layer*3,8,4);
+      }
+    }else{
+      // Several interlocking rounded crowns replace the repeated triangular tree plates.
+      const driftX=Math.sin(seed*.17)*r*.10,driftZ=Math.cos(seed*.13)*r*.10;
+      appendLowPolyEllipsoid(data,[x+driftX,y+h*.70,z+driftZ],
+        [r*1.10,h*.28,r*.98],color(0),seed+1,9,4);
+      appendLowPolyEllipsoid(data,[x-r*.43+driftX,y+h*.66,z+r*.10+driftZ],
+        [r*.76,h*.235,r*.72],color(1),seed+5,8,4);
+      appendLowPolyEllipsoid(data,[x+r*.42+driftX,y+h*.68,z-r*.14+driftZ],
+        [r*.78,h*.245,r*.74],color(2),seed+9,8,4);
+      appendLowPolyEllipsoid(data,[x+driftX*.4,y+h*.86,z+driftZ*.4],
+        [r*.64,h*.22,r*.61],color(3),seed+13,8,4);
+    }
+  }
   function spectatorFigure(data,seatPos,trackForward,trackRight,side,seed){
     const towardTrack=[-side*trackRight[0],-side*trackRight[1]];
     const outfit=['#293f56','#a63d3f','#d3d5cc','#4b6554','#d1a24e','#526b83','#6a5550','#bac6c5'];
@@ -1477,8 +1541,9 @@
     ];
     // Compact seated silhouettes: torso, head, legs and arms, all facing the circuit.
     orientedBox(data,at(0,.37,.02),[.40,.39,.29],towardTrack,shirt);
-    orientedBox(data,at(0,.67,.06),[.205,.22,.20],towardTrack,face);
-    orientedBox(data,at(0,.80,.055),[.215,.055,.21],towardTrack,seed%4===0?'#343236':'#20262b');
+    appendLowPolyEllipsoid(data,at(0,.67,.06),[.105,.112,.102],face,seed+17,6,3);
+    appendLowPolyEllipsoid(data,at(0,.775,.055),[.112,.043,.108],
+      seed%4===0?'#343236':'#20262b',seed+23,6,2);
     orientedBox(data,at(-.075,.13,-.025),[.16,.23,.20],towardTrack,'#26323b');
     orientedBox(data,at(.075,.13,-.025),[.16,.23,.20],towardTrack,'#26323b');
     for(const arm of [-1,1]){
@@ -1895,32 +1960,13 @@
         }
       }
     }
-    // Suzuka's surrounding woodland: layered low-poly trees beyond the barriers.
+    // Suzuka woodland uses rounded, overlapping foliage crowns rather than cone stacks.
+    const suzukaForestPalette=['#31583d','#3c6848','#497450','#567a54'];
     function tree(p,height,radius,shade){
-      const [x,y,z]=p,green=parseHex(shade),brown=parseHex('#4b4032');
-      orientedBox(data,[x,y+height*.24,z],[.36,height*.48,.36],[0,1],'#4b4032');
-      const tiers=6,sides=10,phase=Math.sin(x*.037+z*.021)*.25;
-      for(let layer=0;layer<tiers;layer++){
-        const t=layer/(tiers-1),baseY=y+height*(.27+t*.095),tipY=baseY+height*(.29-t*.014);
-        const r=radius*(1-t*.14),ring=[];
-        for(let k=0;k<sides;k++){
-          const a=phase+layer*.17+k*Math.PI*2/sides;
-          const jitter=1+Math.sin(x*.09+z*.06+k*2.1+layer)*.10;
-          ring.push([x+Math.cos(a)*r*jitter,baseY,z+Math.sin(a)*r*jitter]);
-        }
-        const tip=[x+Math.cos(phase+.23)*r*.05,tipY,z+Math.sin(phase+.23)*r*.05];
-        for(let k=0;k<sides;k++){
-          const next=(k+1)%sides;
-          const shadeShift=(k+layer+Math.floor(Math.abs(x+z)))%5;
-          const f=.78+shadeShift*.055;
-          const tint=[Math.min(1,green[0]*f),Math.min(1,green[1]*f),Math.min(1,green[2]*f),1];
-          pushTriangle(data,ring[k],ring[next],tip,tint);
-          if(layer===0)pushTriangle(data,[x,baseY-.16,z],ring[next],ring[k],green);
-        }
-      }
+      appendNaturalTree(data,p,height,radius,[shade,...suzukaForestPalette],p[0]*.13+p[2]*.07,'broadleaf');
     }
-    for(let k=0;k<76;k++){
-      const d=760+k*61,side=(k%4<2)?-1:1,p=at(d,side,58+(k%5)*13);
+    for(let k=0;k<112;k++){
+      const d=760+k*42,side=(k%4<2)?-1:1,p=at(d,side,58+(k%5)*13);
       const height=8+(k%6)*1.8,radius=2.8+(k%4)*.55;
       tree(p.pos,height,radius,k%3===0?'#345a43':k%3===1?'#3e684b':'#4b7451');
     }
@@ -2077,44 +2123,12 @@
         orientedBox(data,[c[0]+right[0]*side*7,p.y+2.8,c[2]+right[1]*side*7],[standWidth+1,.24,standLength],forward,'#d0d4d0');
       }
     };
-    const forestPalette=['#294c37','#31583d','#3c6647','#47734e','#536f48','#355b43'].map(parseHex);
-    const forestBase=parseHex('#243f31');
+    const forestPalette=['#294c37','#31583d','#3c6647','#47734e','#536f48','#355b43'];
     const tree=(d,side,h=8,lateral=23)=>{
-      const p=at(d,side,half+lateral),c=p.pos,seed=Math.sin(d*.017+side*2.1);
-      const trunkHeight=h*.56;
-      orientedBox(data,[c[0],p.y+trunkHeight*.5,c[2]],[.34,trunkHeight,.34],p.forward,'#514334');
-      // Six overlapping, irregular whorls create a full conifer crown rather than
-      // three isolated triangular plates. The wind-facing skirt is slightly asymmetric.
-      for(let layer=0;layer<6;layer++){
-        const t=layer/5,baseY=p.y+h*(.24+t*.105),tipY=baseY+h*(.25-t*.012);
-        const radius=h*(.34-t*.036),cx=c[0]+p.forward[0]*seed*.58,cz=c[2]+p.forward[1]*seed*.58;
-        const sides=10,phase=seed*.34+layer*.19;
-        const ring=[];
-        for(let k=0;k<sides;k++){
-          const angle=phase+k*Math.PI*2/sides;
-          const jitter=1+Math.sin(d*.071+k*2.17+layer*.91)*.12;
-          ring.push([cx+Math.cos(angle)*radius*jitter,baseY,cz+Math.sin(angle)*radius*jitter]);
-        }
-        const tip=[cx+Math.cos(phase+.31)*radius*.055,tipY,cz+Math.sin(phase+.31)*radius*.055];
-        for(let k=0;k<sides;k++){
-          const next=(k+1)%sides,shade=(k+layer+(d|0))%forestPalette.length;
-          pushTriangle(data,ring[k],ring[next],tip,forestPalette[shade]);
-          if(layer===0)pushTriangle(data,[cx,baseY-.18,cz],ring[next],ring[k],forestBase);
-        }
-      }
-      // Lower, broad branch masses soften the trunk/crown transition and vary the silhouette.
-      for(let cluster=0;cluster<3;cluster++){
-        const angle=seed*2+cluster*Math.PI*2/3,cy=p.y+h*(.38+cluster*.075);
-        const branchCenter=[c[0]+Math.cos(angle)*h*.12,cy,c[2]+Math.sin(angle)*h*.12];
-        const radius=h*.21;
-        for(let k=0;k<6;k++){
-          const a=angle+k*Math.PI/3,b=angle+(k+1)*Math.PI/3;
-          const a0=[branchCenter[0]+Math.cos(a)*radius,cy,branchCenter[2]+Math.sin(a)*radius];
-          const b0=[branchCenter[0]+Math.cos(b)*radius,cy,branchCenter[2]+Math.sin(b)*radius];
-          const tip=[branchCenter[0]+Math.cos((a+b)*.5)*radius*.10,cy+h*.22,branchCenter[2]+Math.sin((a+b)*.5)*radius*.10];
-          pushTriangle(data,a0,b0,tip,forestPalette[(cluster+k+Math.abs(d|0))%forestPalette.length]);
-        }
-      }
+      const p=at(d,side,half+lateral),seed=d*.017+side*2.1;
+      const radius=h*(course.id==='motegi'?.43:.34);
+      appendNaturalTree(data,p.pos,h,radius,forestPalette,seed,
+        course.id==='motegi'?'broadleaf':'conifer');
     };
     const controlTower=(distance,side,offset,height=20)=>{
       const p=at(distance,side,offset),base=p.pos,width=11,length=14;
@@ -2217,8 +2231,7 @@
       }
       bridge(28,'FUJI SPEEDWAY');
       grandstand(220,-1,1.15);grandstand(410,1,.8);grandstand(760,-1,.65);
-      // Stylized Mt. Fuji silhouette on the main-straight sight line.
-      // Its faceted foothills and snow crown are static scenery, not a sky texture.
+      // Mt. Fuji distant landmark: many uneven contour bands soften the old cone silhouette.
       {
         const mountainCenter=[
           pit.road[0]+pit.forward[0]*1320+pit.right[0]*365,
@@ -2226,19 +2239,20 @@
           pit.road[2]+pit.forward[1]*1320+pit.right[1]*365
         ];
         const rings=[
-          {radius:430,height:-24},
-          {radius:365,height:52},
-          {radius:282,height:160},
-          {radius:198,height:272},
-          {radius:118,height:368}
+          {radius:470,height:-28},{radius:438,height:8},{radius:397,height:48},
+          {radius:350,height:94},{radius:302,height:145},{radius:254,height:202},
+          {radius:207,height:260},{radius:160,height:318},{radius:112,height:368},
+          {radius:66,height:408},{radius:28,height:435}
         ];
-        const segments=40,mountainPalette=['#40574a','#4c6254','#5c7068','#71817e'];
+        const segments=88,mountainPalette=['#354d43','#3d5748','#4b6252','#596e5f','#697a70','#7b8985'];
         const ringPoints=rings.map((ring,layer)=>Array.from({length:segments},(_,k)=>{
-          const angle=k*Math.PI*2/segments+(k%2)*.018;
-          const irregular=1+Math.sin(k*2.7+layer*1.3)*.035;
+          const angle=k*Math.PI*2/segments;
+          const irregular=1+Math.sin(k*2.7+layer*1.3)*.022
+            +Math.sin(k*.71+layer*.89)*.014+Math.sin(k*.19-layer*1.7)*.009;
+          const shoulder=Math.sin(k*.23+layer*.61)*1.05;
           return [
             mountainCenter[0]+Math.cos(angle)*ring.radius*irregular,
-            mountainCenter[1]+ring.height,
+            mountainCenter[1]+ring.height+shoulder,
             mountainCenter[2]+Math.sin(angle)*ring.radius*irregular
           ];
         }));
@@ -2246,21 +2260,29 @@
           const ringA=ringPoints[layer],ringB=ringPoints[layer+1];
           for(let k=0;k<segments;k++){
             const next=(k+1)%segments;
-            const shade=mountainPalette[(k+layer*3)%mountainPalette.length];
-            pushQuad(data,ringA[k],ringA[next],ringB[next],ringB[k],parseHex(shade));
+            const snowBand=layer>=7&&Math.sin(k*.31+layer*1.7)>.05;
+            const exposedRock=Math.sin(k*.13+layer*.87)>.72&&layer>4;
+            const color=snowBand?'#d8deda':exposedRock?'#77817c':
+              mountainPalette[(k+layer*3)%mountainPalette.length];
+            pushQuad(data,ringA[k],ringB[k],ringB[next],ringA[next],parseHex(color));
           }
         }
-        const summit=[mountainCenter[0]+18,mountainCenter[1]+470,mountainCenter[2]-12];
+        const summit=[mountainCenter[0]+12,mountainCenter[1]+454,mountainCenter[2]-9];
         const summitRing=ringPoints[ringPoints.length-1];
         for(let k=0;k<segments;k++){
           const next=(k+1)%segments;
-          pushTriangle(data,summitRing[k],summitRing[next],summit,
-            parseHex(k%4===0?'#e7e9e4':'#d7dedb'));
+          pushTriangle(data,summit,summitRing[k],summitRing[next],
+            parseHex(k%7===0?'#edf0eb':'#d7dedb'));
         }
-        // Snow patches break the clean cone outline into natural, irregular streaks.
-        for(let k=0;k<segments;k+=3){
-          const next=(k+1)%segments,high=ringPoints[3],cap=ringPoints[4];
-          pushTriangle(data,high[k],cap[next],cap[k],parseHex(k%2?'#dce1dd':'#eef0e9'));
+        // Broken snow fingers descend between dark volcanic rock ribs.
+        for(let streak=0;streak<15;streak++){
+          const start=(streak*7)%segments,span=2+(streak%4);
+          for(let k=0;k<span;k++){
+            const index=(start+k)%segments,next=(index+1)%segments;
+            const upper=ringPoints[7],lower=ringPoints[9];
+            if((streak+k)%3===0)continue;
+            pushTriangle(data,upper[index],lower[next],lower[index],parseHex('#e0e5e1'));
+          }
         }
       }
       sign(610,1,'TGR CORNER','#c51f2b',14);
@@ -5801,6 +5823,29 @@
       }
     }
   }
+  function appendRefinedTerrainQuad(data,a,b,c,d,roadDistance,half,cellX,cellZ,seed){
+    // Split each coarse height-field cell into four static patches. The route/height
+    // samples are reused, so refinement adds no extra closest-track queries.
+    const point=(u,v)=>{
+      const top=[a[0]+(d[0]-a[0])*u,a[1]+(d[1]-a[1])*u,a[2]+(d[2]-a[2])*u];
+      const bottom=[b[0]+(c[0]-b[0])*u,b[1]+(c[1]-b[1])*u,b[2]+(c[2]-b[2])*u];
+      const x=top[0]+(bottom[0]-top[0])*v;
+      const z=top[2]+(bottom[2]-top[2])*v;
+      const fade=Math.max(0,Math.min(1,(roadDistance-(half+12))/38));
+      const relief=(Math.sin(x*.17+z*.13+seed)*.105
+        +Math.sin(z*.39-x*.31+seed*.7)*.042)*fade;
+      return [x,top[1]+(bottom[1]-top[1])*v+relief,z];
+    };
+    for(let row=0;row<2;row++)for(let column=0;column<2;column++){
+      const u0=column*.5,u1=(column+1)*.5,v0=row*.5,v1=(row+1)*.5;
+      const p0=point(u0,v0),p1=point(u0,v1),p2=point(u1,v1),p3=point(u1,v0);
+      const centerX=(p0[0]+p1[0]+p2[0]+p3[0])*.25;
+      const centerZ=(p0[2]+p1[2]+p2[2]+p3[2])*.25;
+      pushQuad(data,p0,p1,p2,p3,naturalTerrainColor(centerX,centerZ,seed,roadDistance,half));
+      appendTerrainGrass(data,p0,p1,p2,p3,roadDistance,half,
+        cellX*2+column,cellZ*2+row,seed);
+    }
+  }
   function buildSuzukaTerrain(course){
     // Broad backdrop terrain can use a lighter centreline sample. The actual road
     // mesh and physics continue to use every original path point.
@@ -5867,7 +5912,10 @@
           bestLateral+=(lowLateral-bestLateral)*blend;
         }
         const outside=Math.max(0,Math.abs(bestLateral)-half);
-        row.push([x,bestSurface-(.82+Math.min(5.0,outside*.032)),z]);
+        const reliefFade=Math.max(0,Math.min(1,(Math.sqrt(bestD2)-(half+72))/118));
+        const relief=reliefFade*(Math.sin(x*.0041+z*.0023)*1.25
+          +Math.sin(z*.010-x*.007)*.38+Math.sin(x*.024+z*.019)*.13);
+        row.push([x,bestSurface-(.82+Math.min(5.0,outside*.032))+relief,z]);
         distanceRow.push(bestD2);
         surfaceRow.push(bestSurface);
       }
@@ -5901,10 +5949,8 @@
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],cc=grid[z+1][x+1],d=grid[z][x+1];
-      const centerX=(a[0]+b[0]+cc[0]+d[0])*.25,centerZ=(a[2]+b[2]+cc[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearestGrid[z][x]);
-      pushQuad(data,a,b,cc,d,naturalTerrainColor(centerX,centerZ,1.7,roadDistance,half));
-      appendTerrainGrass(data,a,b,cc,d,roadDistance,half,x,z,1.7);
+      appendRefinedTerrainQuad(data,a,b,cc,d,roadDistance,half,x,z,1.7);
     }
     return uploadStaticCourseMesh(data,'鈴鹿の地形',true);
   }
@@ -5979,11 +6025,8 @@
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],c=grid[z+1][x+1],d=grid[z][x+1];
-      const centerX=(a[0]+b[0]+c[0]+d[0])*.25;
-      const centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearest[z][x]);
-      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,5.4,roadDistance,half));
-      appendTerrainGrass(data,a,b,c,d,roadDistance,half,x,z,5.4);
+      appendRefinedTerrainQuad(data,a,b,c,d,roadDistance,half,x,z,5.4);
     }
     return uploadStaticCourseMesh(data,'富士のコース周辺地形',true);
   }
@@ -6014,7 +6057,9 @@
         const roadDistance=Math.sqrt(bestD2),outside=Math.max(0,roadDistance-half);
         const fadeT=Math.max(0,Math.min(1,(roadDistance-(half+22))/74));
         const hillFade=fadeT*fadeT*(3-2*fadeT);
-        const gentleRoll=(Math.sin(x*.0021+z*.0012)*.30+Math.sin(z*.0031-x*.0017)*.18)*hillFade;
+        const gentleRoll=(Math.sin(x*.0021+z*.0012)*.92
+          +Math.sin(z*.0031-x*.0017)*.46
+          +Math.sin(x*.0087+z*.0061)*.16)*hillFade;
         row.push([x,bestSurface-(1.08+Math.min(7.8,outside*.038))+gentleRoll,z]);
         distanceRow.push(bestD2);
         surfaceRow.push(bestSurface);
@@ -6045,10 +6090,8 @@
     const data=[];
     for(let z=0;z<steps;z++)for(let x=0;x<steps;x++){
       const a=grid[z][x],b=grid[z+1][x],c=grid[z+1][x+1],d=grid[z][x+1];
-      const centerX=(a[0]+b[0]+c[0]+d[0])*.25,centerZ=(a[2]+b[2]+c[2]+d[2])*.25;
       const roadDistance=Math.sqrt(nearest[z][x]);
-      pushQuad(data,a,b,c,d,naturalTerrainColor(centerX,centerZ,3.1,roadDistance,half));
-      appendTerrainGrass(data,a,b,c,d,roadDistance,half,x,z,3.1);
+      appendRefinedTerrainQuad(data,a,b,c,d,roadDistance,half,x,z,3.1);
     }
     return uploadStaticCourseMesh(data,'もてぎの地形',true);
   }

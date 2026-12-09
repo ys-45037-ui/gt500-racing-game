@@ -2271,7 +2271,7 @@
         const summitRing=ringPoints[ringPoints.length-1];
         for(let k=0;k<segments;k++){
           const next=(k+1)%segments;
-          pushTriangle(data,summit,summitRing[k],summitRing[next],
+          pushTriangle(data,summit,summitRing[next],summitRing[k],
             parseHex(k%7===0?'#edf0eb':'#d7dedb'));
         }
         // Broken snow fingers descend between dark volcanic rock ribs.
@@ -2281,7 +2281,7 @@
             const index=(start+k)%segments,next=(index+1)%segments;
             const upper=ringPoints[7],lower=ringPoints[9];
             if((streak+k)%3===0)continue;
-            pushTriangle(data,upper[index],lower[next],lower[index],parseHex('#e0e5e1'));
+            pushTriangle(data,upper[index],lower[index],lower[next],parseHex('#e0e5e1'));
           }
         }
       }

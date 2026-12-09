@@ -185,6 +185,9 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
 const safeSend = (ws, payload) => {
   if (ws.readyState !== WebSocket.OPEN) return false;
+  // Drop superseded pose updates when one receiver is falling behind. Room and
+  // race-control messages are still delivered; the next pose packet is fresher.
+  if (payload?.type === 'player:state' && Number(ws.socket?.writableLength) > 65536) return false;
   try { ws.send(JSON.stringify(payload)); return true; }
   catch (error) {
     console.warn('WebSocket send skipped for a closed/slow peer:', error?.message || error);

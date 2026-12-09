@@ -183,7 +183,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
-const safeSend = (ws, payload) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload)); };
+const safeSend = (ws, payload) => {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  try { ws.send(JSON.stringify(payload)); return true; }
+  catch (error) {
+    console.warn('WebSocket send skipped for a closed/slow peer:', error?.message || error);
+    try { ws.close(1011, 'Send failed'); } catch {}
+    return false;
+  }
+};
 const publicRoom = (room) => ({
   code: room.code,
   hostId: room.hostId,
@@ -222,6 +230,7 @@ const makeRoomCode = () => {
 wss.on('connection', (ws) => {
   ws.playerId = crypto.randomUUID();
   ws.roomCode = null;
+  ws.lastStateMessageAt = 0;
   safeSend(ws, { type: 'connected', playerId: ws.playerId });
 
   ws.on('message', (raw) => {
@@ -323,17 +332,33 @@ wss.on('connection', (ws) => {
       return;
     }
     if (msg.type === 'player:state') {
-      const state = msg.state || {};
-      // Preserve the full world pose sent by clients so remote cars are not
-      // snapped back to the centerline when lateral motion or heading changes.
-      const numberFields = ['x', 'y', 'z', 'vx', 'vz', 'angle', 'speed', 'lap', 'progress', 'lane', 'heading', 'headingWorld', 'finishTime'];
+      const now = Date.now();
+      // The game sends at 20 Hz. Ignore bursts/retries instead of letting one
+      // browser flood every other participant or grow their message queues.
+      if (now - (ws.lastStateMessageAt || 0) < 30) return;
+      ws.lastStateMessageAt = now;
+      const state = msg.state;
+      if (!state || typeof state !== 'object' || Array.isArray(state)) return;
+      // Accept only finite numeric pose fields with field-specific physical limits.
+      // This keeps malformed or extreme network values out of physics and rendering.
+      const limits = {
+        x: [-20000, 20000], y: [-500, 500], z: [-20000, 20000],
+        vx: [-160, 160], vz: [-160, 160], angle: [-20, 20],
+        speed: [0, 160], lap: [0, 1000], progress: [-2, 2],
+        lane: [-30, 30], heading: [-20, 20], headingWorld: [-10000, 10000],
+        finishTime: [0, 3600000], brake: [0, 1], throttle: [0, 1], steer: [-1, 1]
+      };
       const clean = {};
-      for (const key of numberFields) {
-        const value = Number(state[key]);
-        if (Number.isFinite(value)) clean[key] = Math.max(-100000, Math.min(100000, value));
+      for (const [key, [min, max]] of Object.entries(limits)) {
+        const value = state[key];
+        if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+        clean[key] = Math.max(min, Math.min(max, value));
       }
+      if (!Number.isFinite(clean.progress)
+        && !(Number.isFinite(clean.x) && Number.isFinite(clean.z))) return;
+      if (Number.isFinite(clean.lap)) clean.lap = Math.floor(clean.lap);
       clean.finished = state.finished === true;
-      clean.timestamp = Date.now();
+      clean.timestamp = now;
       clean.id = ws.playerId;
       clean.name = player.name;
       clean.carId = player.carId;

@@ -1681,6 +1681,120 @@
     }
     bitmapText(data,point(-side*(w*.5-.05),0,base+1.96),forward,brand,.17,'#f5f3e9',side);
   }
+
+  function appendRaceTireTorus(data,center,majorRadius=.31,tubeRadius=.115,seed=0){
+    const color=parseHex(seed%5===0?'#242a2d':'#151a1d');
+    const segments=10,ringSegments=4;
+    const point=(u,v)=>{
+      const ring=majorRadius+tubeRadius*Math.cos(v);
+      return [center[0]+Math.cos(u)*ring,center[1]+Math.sin(v)*tubeRadius,
+        center[2]+Math.sin(u)*ring];
+    };
+    for(let i=0;i<segments;i++)for(let j=0;j<ringSegments;j++){
+      const u0=i*Math.PI*2/segments,u1=(i+1)*Math.PI*2/segments;
+      const v0=j*Math.PI*2/ringSegments,v1=(j+1)*Math.PI*2/ringSegments;
+      pushQuad(data,point(u0,v0),point(u1,v0),point(u1,v1),point(u0,v1),color);
+    }
+  }
+  function appendRaceTireStack(data,base,forward,seed=0){
+    for(let column=0;column<3;column++)for(let row=0;row<3;row++){
+      const along=(column-1)*.76;
+      appendRaceTireTorus(data,[base[0]+forward[0]*along,base[1]+.145+row*.235,
+        base[2]+forward[1]*along],.315,.112,seed+column*7+row);
+    }
+    const right=[forward[1],-forward[0]];
+    for(const side of [-1,1]){
+      orientedBox(data,[base[0]+right[0]*side*.39,base[1]+.48,
+        base[2]+right[1]*side*.39],[.085,.82,2.42],forward,
+        side>0?'#d9d9cf':'#b63a38');
+    }
+  }
+  function addPitGarageInterior(data,door,forward,right,side,bayWidth,seed=0){
+    const baseY=door[1]-1.45;
+    const point=(along,depth,height)=>[
+      door[0]+forward[0]*along-right[0]*side*depth,baseY+height,
+      door[2]+forward[1]*along-right[1]*side*depth
+    ];
+    orientedBox(data,point(0,.075,2.12),[bayWidth*.57,.065,.12],forward,'#f4edcf');
+    orientedBox(data,point(0,.10,2.22),[bayWidth*.62,.055,.16],forward,'#b9c5c6');
+    if(seed%2===0){
+      appendRaceTireStack(data,point(-bayWidth*.27,.22,.12),forward,seed);
+      orientedBox(data,point(bayWidth*.23,.20,.52),[.88,1.04,.48],forward,'#c2c9c5');
+      orientedBox(data,point(bayWidth*.23,.20,1.08),[.93,.10,.52],forward,'#4a5960');
+      orientedBox(data,point(bayWidth*.23,.205,.93),[.76,.045,.54],forward,'#e2b34e');
+    }else{
+      orientedBox(data,point(-bayWidth*.20,.24,.56),[.92,1.08,.48],forward,'#bdc5c4');
+      orientedBox(data,point(-bayWidth*.20,.245,1.15),[.98,.10,.54],forward,'#c84a3e');
+      orientedBox(data,point(bayWidth*.20,.38,.39),[1.05,.13,.48],forward,'#65747a');
+      orientedBox(data,point(bayWidth*.20,.38,.72),[.78,.52,.35],forward,'#d1d5d0');
+      orientedBox(data,point(bayWidth*.20,.38,1.02),[.09,.62,.09],forward,'#68777d');
+      appendLowPolyEllipsoid(data,point(bayWidth*.36,.29,.22),[.16,.28,.16],'#9babb0',seed+11,7,3);
+    }
+    orientedBox(data,point(0,.54,.16),[.55,.17,.42],forward,'#343d43');
+    orientedBox(data,point(0,.57,.27),[.10,.56,.08],forward,'#d6b24d');
+  }
+  function addRaceLightTower(data,center,forward,right,side,height=16,seed=0){
+    const topY=center[1]+height;
+    orientedBox(data,[center[0],center[1]+height*.48,center[2]],[.42,height*.96,.42],forward,'#65747b');
+    for(const lateral of [-.48,.48])for(const along of [-.38,.38]){
+      orientedBox(data,[center[0]+right[0]*lateral+forward[0]*along,center[1]+height*.49,
+        center[2]+right[1]*lateral+forward[1]*along],[.12,height*.98,.12],forward,'#77858a');
+    }
+    for(const y of [.24,.48,.72,.94])
+      orientedBox(data,[center[0],center[1]+height*y,center[2]],[1.12,.12,1.02],forward,'#7f8b8d');
+    orientedBox(data,[center[0],topY-.18,center[2]],[4.6,.28,1.55],forward,'#4b5b62');
+    for(let lamp=0;lamp<8;lamp++){
+      const x=(lamp-3.5)*.49;
+      orientedBox(data,[center[0]+right[0]*x-side*right[0]*.04,topY-.28,
+        center[2]+right[1]*x-side*right[1]*.04],[.38,.34,.16],forward,
+        lamp%3===0?'#f5f0d9':'#e5e8df');
+    }
+    orientedBox(data,[center[0]+right[0]*side*.74,center[1]+1.12,center[2]+right[1]*side*.74],
+      [.52,1.25,.52],forward,'#48565d');
+    orientedBox(data,[center[0],center[1]+.18,center[2]],[1.6,.35,1.6],forward,'#535f64');
+  }
+  function addRaceCameraPlatform(data,center,forward,right,side,seed=0){
+    orientedBox(data,[center[0],center[1]+2.5,center[2]],[.42,5.0,.42],forward,'#637178');
+    orientedBox(data,[center[0]+right[0]*side*.9,center[1]+2.5,center[2]+right[1]*side*.9],
+      [.30,5.0,.30],forward,'#637178');
+    orientedBox(data,[center[0]+right[0]*side*.45,center[1]+5.05,center[2]+right[1]*side*.45],
+      [3.9,.30,3.4],forward,'#65747a');
+    for(const lateral of [-1.82,1.82]){
+      orientedBox(data,[center[0]+right[0]*lateral,center[1]+5.62,center[2]+right[1]*lateral],
+        [.10,1.05,3.3],forward,'#a9b3b3');
+    }
+    for(const along of [-1.55,1.55]){
+      orientedBox(data,[center[0]+forward[0]*along,center[1]+5.62,center[2]+forward[1]*along],
+        [3.7,1.05,.10],forward,'#a9b3b3');
+    }
+    const camera=[center[0]-right[0]*side*.55,center[1]+6.15,center[2]-right[1]*side*.55];
+    orientedBox(data,camera,[.95,.52,.68],forward,'#232c32');
+    orientedBox(data,[camera[0]+forward[0]*.42,camera[1],camera[2]+forward[1]*.42],
+      [.32,.34,.30],forward,'#637e87');
+    appendLowPolyEllipsoid(data,[camera[0]+forward[0]*.58,camera[1],camera[2]+forward[1]*.58],
+      [.15,.15,.15],'#11191d',seed,7,3);
+    orientedBox(data,[center[0],center[1]+.28,center[2]],[1.8,.55,1.8],forward,'#59676d');
+  }
+  function addRaceMarshalStation(data,center,forward,right,side,number='01'){
+    const baseY=center[1];
+    orientedBox(data,[center[0],baseY+.24,center[2]],[3.9,.48,3.2],forward,'#59666c');
+    orientedBox(data,[center[0],baseY+1.48,center[2]],[3.05,2.25,2.35],forward,'#d7d9d3');
+    const face=[center[0]-right[0]*side*1.19,baseY+1.67,center[2]-right[1]*side*1.19];
+    planeRect(data,face,forward,2.32,.88,'#3b5c68',side);
+    planeRect(data,[face[0],face[1]+.43,face[2]],forward,2.18,.10,'#a9c1c6',side);
+    orientedBox(data,[center[0]-right[0]*side*.12,baseY+2.68,center[2]-right[1]*side*.12],
+      [3.55,.22,2.75],forward,'#4c5a60');
+    const signCenter=[center[0]-right[0]*side*1.34,baseY+2.63,center[2]-right[1]*side*1.34];
+    planeRect(data,signCenter,forward,1.25,.34,'#e4c64b',side);
+    bitmapText(data,signCenter,forward,'MP'+String(number).padStart(2,'0'),.075,'#19252b',side);
+    for(const flag of [-1,1]){
+      orientedBox(data,[center[0]+forward[0]*flag*1.36,baseY+1.25,center[2]+forward[1]*flag*1.36],
+        [.13,.88,.13],forward,'#5a6265');
+      planeRect(data,[center[0]+forward[0]*flag*1.36,baseY+1.78,center[2]+forward[1]*flag*1.36],
+        forward,.34,.25,flag>0?'#d8c84b':'#c5403a',side);
+    }
+    orientedBox(data,[center[0],baseY+.52,center[2]+forward[1]*.8],[.38,.92,.38],forward,'#879397');
+  }
   function appendDistantRidges(data,course){
     // Build a distant landscape only on the true outside of the closed circuit.
     // Offsetting both sides of a tight hairpin folds the inner ridge back over

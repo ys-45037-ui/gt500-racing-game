@@ -3142,6 +3142,9 @@
       if(texture)gl.deleteTexture(texture);if(buffer)gl.deleteBuffer(buffer);
       return null;
     }
+    const initialActiveTexture=gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);
+    const initialTextureBinding=gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -3150,6 +3153,8 @@
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.bindTexture(gl.TEXTURE_2D,initialTextureBinding);
+    gl.activeTexture(initialActiveTexture);
     // The digital panel is a real perspective surface fixed to the dashboard.
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([
@@ -3210,10 +3215,12 @@
         resource.lastUpdate=now;
         const uploadActiveTexture=gl.getParameter(gl.ACTIVE_TEXTURE);
         gl.activeTexture(gl.TEXTURE0);
+        const uploadPreviousTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
         gl.bindTexture(gl.TEXTURE_2D,resource.texture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        gl.bindTexture(gl.TEXTURE_2D,uploadPreviousTexture);
         gl.activeTexture(uploadActiveTexture);
       }
       const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM),oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);

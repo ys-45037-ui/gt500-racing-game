@@ -3945,42 +3945,6 @@
   // Native game data provides a three-shape GT500 baseline even on a first visit
   // where no optional user GLB has been imported. Team-specific paint and sponsor
   // artwork are still applied from the same per-entry vehicle data.
-  function drawGeneratedVehicleBody(car,position,yaw,highDetail=true){
-    const mesh=getCarBuffer(car),transform=modelMatrix(position,yaw);
-    const useNearPBR=!!highDetail;
-    gl.useProgram(program);
-    gl.uniform1f(loc.glbPaint,0);
-    gl.uniform1f(loc.glbWheelMask,0);
-    gl.uniform1f(loc.glbHighDetail,useNearPBR?1:0);
-    gl.uniform1f(loc.vehicleGeneratedPBR,useNearPBR?1:0);
-    gl.uniform1f(loc.vehicleLiveryEnabled,0);
-    if(mesh.shellBuffer&&mesh.shellCount){
-      bindInterleaved(mesh.shellBuffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,transform);
-      gl.drawArrays(gl.TRIANGLES,0,mesh.shellCount);
-    }
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,transform);
-    gl.drawArrays(gl.TRIANGLES,0,mesh.count);
-    // Move to the lightweight path for the separate decal and glass passes.
-    gl.uniform1f(loc.vehicleGeneratedPBR,0);
-    gl.uniform1f(loc.glbHighDetail,1);
-    if(highDetail)drawCarLiveryDecals(car,position,yaw);
-    if(highDetail&&mesh.glassBuffer&&mesh.glassCount){
-      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      bindInterleaved(mesh.glassBuffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,transform);
-      gl.drawArrays(gl.TRIANGLES,0,mesh.glassCount);
-      gl.depthMask(true);gl.disable(gl.BLEND);
-    }
-    gl.uniform1f(loc.glbPaint,0);
-    gl.uniform1f(loc.glbWheelMask,0);
-    gl.uniform1f(loc.glbHighDetail,1);
-    gl.uniform1f(loc.vehicleGeneratedPBR,0);
-    gl.uniform1f(loc.vehicleLiveryEnabled,0);
-    gl.useProgram(program);
-  }
   function drawVehicleBody(mesh,car,position,yaw,highDetail=true){
     if(!mesh?.glbVehicle||!mesh.buffer||!mesh.indexBuffer)
       throw new Error('GLB標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));

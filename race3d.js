@@ -2708,7 +2708,7 @@
         marshalTravelled+=span;
       }
     }
-    return uploadStaticCourseMesh(data,'コース外側バリア');
+    return uploadStaticCourseMesh(data,'コース外側バリア',true,384);
   }
   function buildStartGrid(course){
     const pts=course.path,p0=pts[0],p1=pts[1],dx=p1[0]-p0[0],dz=p1[2]-p0[2],len=Math.hypot(dx,dz)||1;
@@ -2814,7 +2814,7 @@
         strip(frontA,frontB,side,outer-.74,outer-.62,.105,dark);
       }
     }
-    return uploadStaticCourseMesh(data,'ピットレーン舗装・区画線');
+    return uploadStaticCourseMesh(data,'ピットレーン舗装・区画線',true,384);
   }
   function vehicleSideText(data,side,centerY,centerZ,label,scale,color,maxWidth=1.0,surfaceX=.948){
     let chars=String(label||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'');
@@ -5583,7 +5583,7 @@
   }
   // Transfer scenery vertices with a small reusable staging array.
   // Avoid duplicating a complete JS number array into a second full-size Float32Array.
-  function uploadStaticCourseMesh(data,label,spatialChunks=false){
+  function uploadStaticCourseMesh(data,label,spatialChunks=false,verticesPerChunk=6144){
     if(!data||!data.length)return null;
     if(data.length%10!==0)throw new Error(label+': 頂点データの形式が不正です');
     const count=data.length/10,byteLength=data.length*Float32Array.BYTES_PER_ELEMENT;
@@ -5592,9 +5592,9 @@
     let chunks=null;
     if(spatialChunks){
       chunks=[];
-      const verticesPerChunk=6144;
-      for(let first=0;first<count;first+=verticesPerChunk){
-        const end=Math.min(count,first+verticesPerChunk);
+      const chunkVertexLimit=Math.max(6,Math.floor((Number(verticesPerChunk)||6144)/6)*6);
+      for(let first=0;first<count;first+=chunkVertexLimit){
+        const end=Math.min(count,first+chunkVertexLimit);
         let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
         for(let vertex=first;vertex<end;vertex++){
           const offset=vertex*10,x=data[offset],y=data[offset+1],z=data[offset+2];
@@ -5912,7 +5912,7 @@
       const a=edges[i],b=edges[(i+1)%n];
       pushQuad(data,a.left,b.left,b.right,a.right,color);
     }
-    return uploadStaticCourseMesh(data,'路面メッシュ');
+    return uploadStaticCourseMesh(data,'路面メッシュ',true,384);
   }
 
   function naturalTerrainColor(x,z,seed=0,roadDistance=Infinity,trackHalfWidth=7){
@@ -6289,7 +6289,7 @@
         pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
       }
     }
-    return uploadStaticCourseMesh(data,'路面オーバーレイ');
+    return uploadStaticCourseMesh(data,'路面オーバーレイ',true,384);
   }
   const yieldCourseFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   async function uploadCourse(onProgress=null){
@@ -6327,8 +6327,9 @@
     if(!chunks){
       gl.drawArrays(gl.TRIANGLES,0,resource.count);
       raceRenderPerf.sceneryDrawCalls++;raceRenderPerf.sceneryChunksDrawn++;
-      return;
+      return 1;
     }
+    let drawn=0;
     for(const chunk of chunks){
       raceRenderPerf.sceneryChunksTested++;
       if(cameraMode!=='overview'){
@@ -6342,8 +6343,9 @@
         if(side-chunk.radius>visibleHalf)continue;
       }
       gl.drawArrays(gl.TRIANGLES,chunk.first,chunk.count);
-      raceRenderPerf.sceneryDrawCalls++;raceRenderPerf.sceneryChunksDrawn++;
+      raceRenderPerf.sceneryDrawCalls++;raceRenderPerf.sceneryChunksDrawn++;drawn++;
     }
+    return drawn;
   }
   function reusableRoadSample(owner,key){
     let sample=owner?.[key];
@@ -6747,11 +6749,6 @@
     const viewIndex=Math.round(relativeAngle/(Math.PI*2/VEHICLE_IMPOSTOR_VIEW_COUNT))%VEHICLE_IMPOSTOR_VIEW_COUNT;
     const column=viewIndex%4,row=Math.floor(viewIndex/4),billboardYaw=Math.atan2(dx,dz);
     const model=modelMatrix([position[0],position[1]+.82,position[2]],billboardYaw),ui=vehicleImpostorLoc;
-    const oldDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK),oldBlend=gl.isEnabled(gl.BLEND);
-    const oldSrcRgb=gl.getParameter(gl.BLEND_SRC_RGB),oldDstRgb=gl.getParameter(gl.BLEND_DST_RGB);
-    const oldSrcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),oldDstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA);
-    const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM),oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
-    gl.activeTexture(gl.TEXTURE0);const oldTexture0=gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.useProgram(vehicleImpostorProgram);
     gl.uniformMatrix4fv(ui.projection,false,activeProjection);gl.uniformMatrix4fv(ui.view,false,activeView);
     gl.uniformMatrix4fv(ui.model,false,model);gl.uniform2f(ui.cardSize,5,2.5);
@@ -6764,10 +6761,11 @@
     gl.enableVertexAttribArray(ui.uv);gl.vertexAttribPointer(ui.uv,2,gl.FLOAT,false,16,8);
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true);
     gl.drawArrays(gl.TRIANGLES,0,6);
-    gl.depthMask(oldDepthMask);if(oldBlend)gl.enable(gl.BLEND);else gl.disable(gl.BLEND);
-    gl.blendFuncSeparate(oldSrcRgb,oldDstRgb,oldSrcAlpha,oldDstAlpha);
-    gl.bindTexture(gl.TEXTURE_2D,oldTexture0);gl.activeTexture(oldActive);
-    gl.useProgram(oldProgram);
+    // Restore the main race renderer's known baseline; no synchronous GPU readback.
+    gl.depthMask(true);gl.disable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(program);
     return true;
   }
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true,lateralG=0,longitudinalAccel=0,bodyLod=false) {
@@ -7441,7 +7439,7 @@
     raceRenderHealth.mainVertices=Number(vertexCount)||0;
     raceRenderHealth.vehicleDraws=0;
     raceRenderHealth.trackedDrawCalls=0;
-    raceRenderHealth.glError='未計測';
+    raceRenderHealth.glError='描画中の同期照会なし';
     raceRenderHealth.recoveryAttempted=!!currentCourse._roadRecoveryAttempted;
     updateRaceRenderHealth('camera');
     raceRenderPerf.healthMs=performance.now()-renderSetupStarted;
@@ -7608,7 +7606,7 @@
     raceRenderPerf.setupMs=performance.now()-renderSetupStarted;
     const courseDrawStarted=performance.now();
     let courseStageStarted=performance.now();
-    if(courseBuffer&&vertexCount>0&&gl.isBuffer(courseBuffer)){
+    if(courseBuffer&&vertexCount>0){
       bindInterleaved(courseBuffer,28,gl.UNSIGNED_BYTE,true,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       gl.drawArrays(gl.TRIANGLES,0,vertexCount);
@@ -7626,7 +7624,7 @@
     if(currentCourse.runoffAreas){
       bindInterleaved(currentCourse.runoffAreas.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.runoffAreas.count);
+      drawCourseScenery(currentCourse.runoffAreas,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     raceRenderPerf.runoffMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     // Keep Motegi pit-side scenery underneath the asphalt overlay so no building face can cover the racing surface.
@@ -7686,7 +7684,7 @@
       gl.uniformMatrix4fv(frameUniforms.view,false,view);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
       bindInterleaved(roadOverlay.buffer,40,gl.FLOAT,false,24);
-      gl.drawArrays(gl.TRIANGLES,0,roadOverlay.count);
+      drawCourseScenery(roadOverlay,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
       raceRenderHealth.roadDrawn=true;
       raceRenderHealth.trackedDrawCalls++;
     }else{
@@ -7696,14 +7694,14 @@
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
       bindInterleaved(currentCourse.pitLaneOverlay.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.pitLaneOverlay.count);
+      drawCourseScenery(currentCourse.pitLaneOverlay,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     // Motegi's outside barrier is supported below ground level so it no longer appears to float.
     raceRenderPerf.roadSurfaceMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.outerBarrier){
       gl.enable(gl.DEPTH_TEST);bindInterleaved(currentCourse.outerBarrier.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,IDENTITY_MATRIX);
-      gl.drawArrays(gl.TRIANGLES,0,currentCourse.outerBarrier.count);
+      drawCourseScenery(currentCourse.outerBarrier,cameraMode,cameraSmooth.eye,camForwardX,camForwardZ,camRightX,camRightZ,cameraHalfWidth,fogFar);
     }
     raceRenderPerf.barrierMs=performance.now()-courseStageStarted;courseStageStarted=performance.now();
     if(currentCourse.startGrid){
@@ -7918,12 +7916,6 @@
     try{drawOnlineNameTags(onlineNameTags,projection,view);}
     catch(nameTagError){console.warn('Online name-tag overlay skipped:',nameTagError);}
     raceRenderPerf.effectsMs=performance.now()-effectsDrawStarted;
-    if((raceRenderHealth.frame%30)===0){
-      try{
-        const error=gl.getError();
-        raceRenderHealth.glError=error===gl.NO_ERROR?'なし':glErrorLabel(error);
-      }catch(error){raceRenderHealth.glError='取得失敗';}
-    }
     if(raceRenderHealth.roadDrawn)updateRaceRenderHealth('render-complete');
     window.GT500Performance?.setRenderStats?.(
       raceRenderHealth.vehicleDraws,1+(game.ai?.length||0),raceRenderHealth.trackedDrawCalls,0

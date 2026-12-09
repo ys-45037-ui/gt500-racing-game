@@ -53,7 +53,7 @@ function sanitizeOnlinePeerState(state){
   const validCar=cars.find(car=>car&&car.id===state.carId);
   const clean={
     id,
-    name:String(typeof state.name==='string'?state.name:'ONLINE').replace(/[\\u0000-\\u001f]/g,'').slice(0,18)||'ONLINE',
+    name:String(typeof state.name==='string'?state.name:'ONLINE').replace(/[\\x00-\\x1f]/g,'').slice(0,18)||'ONLINE',
     carId:validCar?.id||cars[0]?.id,
     finished:state.finished===true,
     received:performance.now()
@@ -1621,11 +1621,15 @@ function loop(now){
     if(game.fromOnline&&now-lastBroadcast>50){
       lastBroadcast=now;const p=game.player;
       send({type:'player:state',state:{
-        x:p.x||0,y:Number.isFinite(p.roadY)?p.roadY:(p.y||0),z:p.z||0,
-        vx:Number(p.vx)||0,vz:Number(p.vz)||0,
-        angle:p.angle||0,speed:p.speed,lap:p.lap,progress:p.progress,
-        lane:p.lane||0,heading:p.heading||0,headingWorld:p.headingWorld||0,
-        brake:Number(p.controls?.brake)||0,
+        x:Number.isFinite(p.x)?p.x:0,y:Number.isFinite(p.roadY)?p.roadY:(Number.isFinite(p.y)?p.y:0),
+        z:Number.isFinite(p.z)?p.z:0,
+        vx:Number.isFinite(p.vx)?p.vx:0,vz:Number.isFinite(p.vz)?p.vz:0,
+        angle:Number.isFinite(p.angle)?p.angle:0,speed:Number.isFinite(p.speed)?p.speed:0,
+        lap:Number.isFinite(p.lap)?p.lap:1,progress:Number.isFinite(p.progress)?p.progress:0,
+        lane:Number.isFinite(p.lane)?p.lane:0,heading:Number.isFinite(p.heading)?p.heading:0,
+        headingWorld:Number.isFinite(p.headingWorld)?p.headingWorld:0,
+        brake:Number(p.controls?.brake)||0,throttle:Number(p.controls?.throttle)||0,
+        steer:Number(p.controls?.steer)||0,
         finished:!!p.finish,finishTime:Number.isFinite(p.finishTime)?p.finishTime:null
       }});
     }

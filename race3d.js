@@ -1091,6 +1091,21 @@
     m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
     return m;
   }
+  const vehicleBodyMatrixScratch=new Float32Array(16);
+  function vehicleBodyMatrix(p,yaw,lateralG=0,longitudinalAccel=0){
+    // GT500 slick-tyre chassis movement: subtle body roll under lateral load and
+    // nose lift/dive under acceleration/braking. Wheels remain independently grounded.
+    const pitch=Math.max(-.032,Math.min(.032,-(Number(longitudinalAccel)||0)*.00145));
+    const roll=Math.max(-.038,Math.min(.038,(Number(lateralG)||0)*.011));
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),
+      cr=Math.cos(roll),sr=Math.sin(roll),m=vehicleBodyMatrixScratch;
+    // R = yaw * roll * pitch, applied around the chassis centre.
+    m[0]=cy*cr;m[1]=sr;m[2]=-sy*cr;m[3]=0;
+    m[4]=-cy*sr*cp+sy*sp;m[5]=cr*cp;m[6]=sy*sr*cp+cy*sp;m[7]=0;
+    m[8]=cy*sr*sp+sy*cp;m[9]=-cr*sp;m[10]=-sy*sr*sp+cy*cp;m[11]=0;
+    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    return m;
+  }
   function bindInterleaved(buffer, stride, colorType, normalized, colorOffset) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.enableVertexAttribArray(loc.pos); gl.vertexAttribPointer(loc.pos,3,gl.FLOAT,false,stride,0);
@@ -3800,6 +3815,72 @@
       tx.onabort=()=>reject(tx.error||new Error('車体モデル保存が中断されました'));
     }));
   }
+  function buildVehicleDistanceLod(interleaved,indices){
+    const sourceVertexCount=Math.floor(interleaved.length/10);
+    if(sourceVertexCount<6000||indices.length<9000||sourceVertexCount>250000)return null;
+    let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+    for(let i=0;i<interleaved.length;i+=10){
+      const x=interleaved[i],y=interleaved[i+1],z=interleaved[i+2];
+      minX=Math.min(minX,x);minY=Math.min(minY,y);minZ=Math.min(minZ,z);
+      maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);maxZ=Math.max(maxZ,z);
+    }
+    const span=Math.max(maxX-minX,maxY-minY,maxZ-minZ);
+    if(!Number.isFinite(span)||span<.1)return null;
+    let best=null,bestError=Infinity;
+    // The coarse mesh is built only when a GLB is imported or restored, never in the render loop.
+    // Position cells merge sub-centimetre details; normal/material buckets preserve hard edges and glass.
+    for(const factor of [.0030,.0042,.0056]){
+      const cell=Math.max(.004,span*factor),inverse=1/cell;
+      const remap=new Uint32Array(sourceVertexCount),counts=new Uint32Array(sourceVertexCount);
+      const sums=new Float32Array(sourceVertexCount*10),buckets=new Map();
+      let uniqueCount=0;
+      for(let vertex=0;vertex<sourceVertexCount;vertex++){
+        const src=vertex*10,nx=Math.round(interleaved[src+3]*3),ny=Math.round(interleaved[src+4]*3),
+          nz=Math.round(interleaved[src+5]*3),material=Math.round(interleaved[src+9]*4);
+        const key=Math.round(interleaved[src]*inverse)+','+Math.round(interleaved[src+1]*inverse)+','
+          +Math.round(interleaved[src+2]*inverse)+','+nx+','+ny+','+nz+','+material;
+        let target=buckets.get(key);
+        if(target===undefined){target=uniqueCount++;buckets.set(key,target);}
+        remap[vertex]=target;counts[target]++;
+        const dst=target*10;
+        for(let channel=0;channel<10;channel++)sums[dst+channel]+=interleaved[src+channel];
+      }
+      if(uniqueCount>=sourceVertexCount*.96)continue;
+      const compactVertices=new Float32Array(uniqueCount*10);
+      for(let vertex=0;vertex<uniqueCount;vertex++){
+        const dst=vertex*10,count=Math.max(1,counts[vertex]);
+        for(let channel=0;channel<10;channel++)compactVertices[dst+channel]=sums[dst+channel]/count;
+        const nx=compactVertices[dst+3],ny=compactVertices[dst+4],nz=compactVertices[dst+5];
+        const normalLength=Math.hypot(nx,ny,nz)||1;
+        compactVertices[dst+3]=nx/normalLength;
+        compactVertices[dst+4]=ny/normalLength;
+        compactVertices[dst+5]=nz/normalLength;
+      }
+      const compactIndices=new Uint32Array(indices.length);
+      let indexCount=0;
+      for(let i=0;i<indices.length;i+=3){
+        const a=remap[indices[i]],b=remap[indices[i+1]],c=remap[indices[i+2]];
+        if(a===b||b===c||c===a)continue;
+        compactIndices[indexCount++]=a;
+        compactIndices[indexCount++]=b;
+        compactIndices[indexCount++]=c;
+      }
+      const ratio=indexCount/indices.length;
+      if(ratio<.70)break;
+      if(ratio<=.92){
+        const error=Math.abs(ratio-.82);
+        if(error<bestError){
+          bestError=error;
+          const usedIndices=compactIndices.slice(0,indexCount);
+          const packedIndices=uniqueCount<=65535?new Uint16Array(usedIndices):usedIndices;
+          best={interleaved:compactVertices,indices:packedIndices,vertexCount:uniqueCount,
+            indexCount:indexCount,triangleCount:indexCount/3,reduction:1-ratio,
+            indexType:packedIndices instanceof Uint16Array?'uint16':'uint32'};
+        }
+      }
+    }
+    return best;
+  }
   function parseGlbVehicle(arrayBuffer,maker,fileName='vehicle.glb'){
     const view=new DataView(arrayBuffer);
     if(view.byteLength<28||view.getUint32(0,true)!==0x46546c67)throw new Error('GLBファイルではありません');
@@ -3890,22 +3971,44 @@
       interleaved[dst+8]=glass?0.145:1.0;
       interleaved[dst+9]=glass?0.0:1.0;
     }
-    const indices=new Uint32Array(rawIndices);
+    const indices=vertexCount<=65535?new Uint16Array(rawIndices):new Uint32Array(rawIndices);
     for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
-    return {maker,fileName,interleaved,indices,vertexCount,indexCount:indices.length,triangleCount:indices.length/3,scale,
+    const distanceLod=buildVehicleDistanceLod(interleaved,indices);
+    return {maker,fileName,interleaved,indices,vertexCount,indexCount:indices.length,
+      triangleCount:indices.length/3,indexType:indices instanceof Uint16Array?'uint16':'uint32',
+      lodInterleaved:distanceLod?.interleaved||null,lodIndices:distanceLod?.indices||null,
+      lodVertexCount:distanceLod?.vertexCount||0,lodIndexCount:distanceLod?.indexCount||0,
+      lodTriangleCount:distanceLod?.triangleCount||0,lodReduction:distanceLod?.reduction||0,
+      lodIndexType:distanceLod?.indexType||null,scale,
       bounds:{width:(maxX-minX)*scale,height:(maxY-minY)*scale,length:(maxZ-minZ)*scale}};
   }
   function uploadImportedVehicleMesh(model){
     if(!gl||gl.isContextLost?.())return false;
-    if(!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
-    if(!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
+    const needsUint32=model.indices instanceof Uint32Array
+      ||model.lodIndices instanceof Uint32Array;
+    if(needsUint32&&!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
+    if(needsUint32&&!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
     const old=importedVehicleMeshes.get(model.maker);
-    if(old){if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);}
+    if(old){
+      if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);
+      if(old.lodBuffer)gl.deleteBuffer(old.lodBuffer);if(old.lodIndexBuffer)gl.deleteBuffer(old.lodIndexBuffer);
+    }
     const buffer=gl.createBuffer(),indexBuffer=gl.createBuffer();
     if(!buffer||!indexBuffer)throw new Error('GPUに車体メッシュ用バッファを確保できません');
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,model.interleaved,gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,indexBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.indices,gl.STATIC_DRAW);
-    importedVehicleMeshes.set(model.maker,{...model,buffer,indexBuffer,glbVehicle:true});
+    let lodBuffer=null,lodIndexBuffer=null;
+    if(model.lodInterleaved?.length&&model.lodIndices?.length){
+      const vertexBuffer=gl.createBuffer(),elementBuffer=gl.createBuffer();
+      if(vertexBuffer&&elementBuffer){
+        gl.bindBuffer(gl.ARRAY_BUFFER,vertexBuffer);gl.bufferData(gl.ARRAY_BUFFER,model.lodInterleaved,gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elementBuffer);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,model.lodIndices,gl.STATIC_DRAW);
+        lodBuffer=vertexBuffer;lodIndexBuffer=elementBuffer;
+      }else{
+        if(vertexBuffer)gl.deleteBuffer(vertexBuffer);if(elementBuffer)gl.deleteBuffer(elementBuffer);
+      }
+    }
+    importedVehicleMeshes.set(model.maker,{...model,buffer,indexBuffer,lodBuffer,lodIndexBuffer,glbVehicle:true});
     return true;
   }
   async function importVehicleModel(file,maker){
@@ -4124,12 +4227,13 @@
   function setUniformRect(location,rect){
     if(location)gl.uniform4f(location,rect[0],rect[1],rect[2],rect[3]);
   }
-  function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true){
+  function drawImportedVehicleBody(mesh,car,position,yaw,highDetail=true,lateralG=0,longitudinalAccel=0){
     gl.useProgram(program);
     gl.uniform1f(loc.vehicleGeneratedPBR,0);
-    bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indexBuffer);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix(position,yaw));
+    const useDistanceLod=!highDetail&&!!mesh.lodBuffer&&!!mesh.lodIndexBuffer;
+    bindInterleaved(useDistanceLod?mesh.lodBuffer:mesh.buffer,40,gl.FLOAT,false,24);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,useDistanceLod?mesh.lodIndexBuffer:mesh.indexBuffer);
+    gl.uniformMatrix4fv(loc.model,false,vehicleBodyMatrix(position,yaw,lateralG,longitudinalAccel));
     gl.uniform4fv(loc.glbBaseColor,parseHex(importedBodyColor(car)));
     gl.uniform1f(loc.glbPaint,1);
     gl.uniform1f(loc.glbHighDetail,highDetail?1:0);
@@ -4145,7 +4249,10 @@
     setUniformRect(loc.vehicleFrontRect,livery.front);
     setUniformRect(loc.vehicleRearRect,livery.rear);
     if(texture){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(loc.vehicleLivery,0);}
-    gl.drawElements(gl.TRIANGLES,mesh.indexCount,gl.UNSIGNED_INT,0);
+    const drawIndexCount=useDistanceLod?mesh.lodIndexCount:mesh.indexCount;
+    const drawIndexType=(useDistanceLod?mesh.lodIndexType:mesh.indexType)==='uint16'
+      ?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+    gl.drawElements(gl.TRIANGLES,drawIndexCount,drawIndexType,0);
     gl.uniform1f(loc.glbWheelMask,0);
     gl.uniform1f(loc.glbPaint,0);
     gl.uniform1f(loc.glbHighDetail,1);
@@ -4154,10 +4261,10 @@
   // Native game data provides a three-shape GT500 baseline even on a first visit
   // where no optional user GLB has been imported. Team-specific paint and sponsor
   // artwork are still applied from the same per-entry vehicle data.
-  function drawVehicleBody(mesh,car,position,yaw,highDetail=true){
+  function drawVehicleBody(mesh,car,position,yaw,highDetail=true,lateralG=0,longitudinalAccel=0){
     if(!mesh?.glbVehicle||!mesh.buffer||!mesh.indexBuffer)
       throw new Error('GLB標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawImportedVehicleBody(mesh,car,position,yaw,highDetail);
+    drawImportedVehicleBody(mesh,car,position,yaw,highDetail,lateralG,longitudinalAccel);
   }
   function drawImportedVehicleWheels(car,position,yaw,spin=0,steer=0,detailed=true){
     const cosYaw=Math.cos(yaw),sinYaw=Math.sin(yaw);
@@ -6470,13 +6577,13 @@
     gl.useProgram(oldProgram);
     return true;
   }
-  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true) {
+  function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true,lateralG=0,longitudinalAccel=0) {
     const baseY=y+extraHeight,position=[x,baseY,z];
     if(!detailed&&drawVehicleImpostor(car,position,yaw))return;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const body=getImportedVehicleMesh(car);
     if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawVehicleBody(body,car,position,yaw,detailed);
+    drawVehicleBody(body,car,position,yaw,detailed,lateralG,longitudinalAccel);
     drawImportedVehicleWheels(car,position,yaw,spin,steer,detailed);
   }
   let liveryAnisoContext=null,liveryAnisoExtension=null,liveryAnisoMax=1;
@@ -6812,7 +6919,7 @@
     gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthFunc(gl.LESS);
     gl.useProgram(program);
   }
-  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true){
+  function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true,lateralG=0,longitudinalAccel=0){
     if(!s||!s.pos||!s.tangent)throw new Error('車両の走行位置データが不正です');
     const rightX=s.tangent[1],rightZ=-s.tangent[0];
     const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
@@ -6821,11 +6928,11 @@
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
     const body=getImportedVehicleMesh(car);
     if(!body)throw new Error('標準3D車体が登録されていません：'+(car?.manufacturer||car?.model||'unknown'));
-    drawVehicleBody(body,car,p,yaw,detail);
+    drawVehicleBody(body,car,p,yaw,detail,lateralG,longitudinalAccel);
     drawImportedVehicleWheels(car,p,yaw,spin,steer,detail);
   }
-  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true){
-    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail);
+  function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true,lateralG=0,longitudinalAccel=0){
+    drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail,lateralG,longitudinalAccel);
   }
   function updateAndDrawSkidMarks(player,baseY,yaw,dt){
     const speed=Math.max(0,Number(player.speed)||0);
@@ -7483,7 +7590,10 @@
       const spin=advanceWheelSpin(a.id,a.speed||0,wheelDelta);
       const aiDistanceSq=(aiX-cameraSmooth.eye[0])**2+(aiRoadY-cameraSmooth.eye[1])**2+(aiZ-cameraSmooth.eye[2])**2;
       const detailed=aiDistanceSq<detailRadiusSq;
-      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed);
+      const aiLateralG=Math.sign(headingDelta)*Math.min(3,
+        Math.pow(Math.max(0,Number(a.speed)||0),2)*Math.max(.00018,Number(a.aiCurvature)||.00018)/9.81);
+      drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed,
+        aiLateralG,Number(a.longitudinalAccel)||0);
       raceRenderHealth.vehicleDraws++;
       if(headlightsActive&&aiDistanceSq<300*300)drawHeadlightGlow(a.car,[aiX,aiRoadY,aiZ],renderedYaw);
       if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
@@ -7562,8 +7672,13 @@
       const spin=advanceWheelSpin('player:'+String(p.id||p.car?.id),p.speed||0,wheelDelta);
       const visualSteerScale=.52*(1-.78*speedRatio);
       const steer=Math.max(-.52,Math.min(.52,(p.controls?.steer||0)*visualSteerScale));
-      if(Number.isFinite(playerX)&&Number.isFinite(playerZ))drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer);
-      else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer);
+      const playerLateralG=Math.max(-3,Math.min(3,Number(p.lateralG)||0));
+      const playerLongitudinalAccel=Number(p.longitudinalAccel)||0;
+      if(Number.isFinite(playerX)&&Number.isFinite(playerZ))
+        drawVehicleWorld(p.car,playerX,roadY,playerZ,playerYaw,0,spin,steer,true,
+          playerLateralG,playerLongitudinalAccel);
+      else drawVehicle(p.car,playerProgress,p.lane||0,0,p.heading||0,spin,steer,null,true,
+        playerLateralG,playerLongitudinalAccel);
       raceRenderHealth.vehicleDraws++;
       const playerWorldX=Number.isFinite(playerX)?playerX:here.pos[0],playerWorldZ=Number.isFinite(playerZ)?playerZ:here.pos[2];
       if(headlightsActive){

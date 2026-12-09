@@ -1987,7 +1987,7 @@
       }
     };
     const grandstand=(distance,side,scale=1)=>{
-      const p=at(distance,side,half+17),base=p.pos;
+      const p=at(distance,side,half+37),base=p.pos;
       const standWidth=36*scale,standLength=112*scale,rows=10;
       orientedBox(data,[base[0],p.y+1.35,base[2]],[standWidth,2.8,standLength],p.forward,'#515e65');
       for(let row=0;row<rows;row++){
@@ -2312,7 +2312,7 @@
     };
     const grandstand=(d,side,scale=1)=>{
       const isMotegi=course.id==='motegi';
-      const standOffset=half+(isMotegi?155:20);
+      const standOffset=half+(isMotegi?165:32);
       const p=at(d,side,standOffset),c=p.pos;
       // Motegi stands are angled outward so their long ends do not intrude toward the circuit.
       const angle=isMotegi?side*.38:0,co=Math.cos(angle),si=Math.sin(angle);

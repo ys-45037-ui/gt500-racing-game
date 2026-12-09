@@ -53,7 +53,7 @@ function sanitizeOnlinePeerState(state){
   const validCar=cars.find(car=>car&&car.id===state.carId);
   const clean={
     id,
-    name:String(typeof state.name==='string'?state.name:'ONLINE').replace(/[\\x00-\\x1f]/g,'').slice(0,18)||'ONLINE',
+    name:String(typeof state.name==='string'?state.name:'ONLINE').replace(/[\x00-\x1f]/g,'').slice(0,18)||'ONLINE',
     carId:validCar?.id||cars[0]?.id,
     finished:state.finished===true,
     received:performance.now()

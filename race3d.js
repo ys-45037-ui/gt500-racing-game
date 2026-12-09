@@ -3779,6 +3779,26 @@
             catch(error){console.warn('Saved '+maker+' GLB was invalid; the shared game model will be tried:',error);}
           }
         }
+        // Render's free instance may restart and lose its temporary /tmp model
+        // library. Re-publish a valid browser-cached GLB so the next participant can
+        // download it from this active server instance without a paid persistent disk.
+        const localRecord=saved.get(maker);
+        if(model&&localRecord?.arrayBuffer&&!sharedVehicleModels.has(maker)){
+          try{
+            const response=await fetch('./api/vehicle-models/'+maker,{
+              method:'PUT',credentials:'same-origin',cache:'no-store',
+              headers:{'Content-Type':'model/gltf-binary'},body:localRecord.arrayBuffer
+            });
+            if(response.status===201||response.status===409){
+              sharedVehicleModels.add(maker);
+            }else{
+              const detail=await response.json().catch(()=>null);
+              console.warn('Locally saved '+maker+' GLB could not be re-shared:',detail?.message||detail?.error||('HTTP '+response.status));
+            }
+          }catch(error){
+            console.warn('Locally saved '+maker+' GLB re-share unavailable:',error);
+          }
+        }
         if(!model){
           try{
             const response=await fetch('./assets/vehicles/'+maker+'.glb',{credentials:'same-origin',cache:'force-cache'});

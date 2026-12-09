@@ -1066,6 +1066,8 @@ function updatePlayer(dt){
     resolvePlayerCarContacts(p,dt);
     p.speed=Math.min(93,Math.hypot(p.vx,p.vz));
     p.longitudinalAccel=dt>0?(p.speed-previousSpeed)/dt:0;
+    // Signed lateral G drives the exterior chassis roll without adding render-loop simulation work.
+    p.lateralG=Math.max(-3,Math.min(3,(p.yawRate*forward)/9.81));
 
     let projected=window.GT500Race3D.projectPosition(p.x,p.z,p.progress);
     // Guardrail contact uses the car's half-width: the body, not its centre,

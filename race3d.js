@@ -894,6 +894,7 @@
     // before the main uniform table existed. Rebuild all shader handles together.
     loc=null;skyLoc=null;liveryLoc=null;particleLoc=null;
     program=null;skyProgram=null;liveryProgram=null;particleProgram=null;
+    cockpitDisplayResources=null;
     vehicleImpostorTextures.clear();vehicleImpostorBuildQueue.length=0;vehicleImpostorCurrentJob=null;
     vehicleImpostorBuildScheduled=false;vehicleImpostorProgram=null;vehicleImpostorLoc=null;vehicleImpostorQuadBuffer=null;
     canvas = document.getElementById('race-canvas');
@@ -2658,6 +2659,7 @@
   }
   const carBuffers = new Map();
   const cockpitBuffers=new Map();
+  let cockpitDisplayResources=null;
   const steeringWheelBuffers=new Map();
   const brakeLightBuffers=new Map();
   const headlightGlowBuffers=new Map();
@@ -2819,10 +2821,7 @@
     boxData(d,[-.184,1.052,.451],[.205,.082,.003],'#071b24');
     boxData(d,[.184,1.052,.451],[.205,.082,.003],'#0a202a');
     // Small high-contrast telemetry labels and a large central gear readout.
-    bitmapText(d,[-.205,1.069,.447],[1,0],'GT500',.019,'#e7f2f1',1);
-    bitmapText(d,[-.205,1.027,.447],[1,0],'RACE',.014,'#74c5c8',1);
-    bitmapText(d,[.184,1.047,.446],[1,0],'4',.030,'#e9f5f2',1);
-    bitmapText(d,[.184,1.015,.446],[1,0],'GEAR',.011,'#8eaeb5',1);
+    // The live colour display is drawn on the recessed glass at runtime.
     // Recessed digital display bezel, shift-light strip and warning indicators.
     boxData(d,[0,1.164,.475],[.56,.022,.012],carbon);
     for(let i=0;i<11;i++){
@@ -3119,6 +3118,113 @@
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
     gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  }
+  function ensureCockpitDisplayResources(){
+    if(cockpitDisplayResources?.gl===gl&&cockpitDisplayResources.texture&&cockpitDisplayResources.buffer)return cockpitDisplayResources;
+    if(!gl||gl.isContextLost?.()||!liveryProgram||!liveryLoc)return null;
+    const canvas=document.createElement('canvas');canvas.width=640;canvas.height=100;
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return null;
+    const texture=gl.createTexture(),buffer=gl.createBuffer();
+    if(!texture||!buffer){
+      if(texture)gl.deleteTexture(texture);if(buffer)gl.deleteBuffer(buffer);
+      return null;
+    }
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    // The digital panel is a real perspective surface fixed to the dashboard.
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([
+      -.292,1.005,.444,0,0,  .292,1.005,.444,1,0,  .292,1.099,.444,1,1,
+      -.292,1.005,.444,0,0,  .292,1.099,.444,1,1, -.292,1.099,.444,0,1
+    ]),gl.STATIC_DRAW);
+    cockpitDisplayResources={gl,canvas,ctx,texture,buffer,lastUpdate:0};
+    return cockpitDisplayResources;
+  }
+  function drawCockpitDisplay(player,base,yaw){
+    try{
+      const resource=ensureCockpitDisplayResources();
+      if(!resource)return;
+      const now=performance.now();
+      if(now-resource.lastUpdate>=80){
+        const {ctx,canvas}=resource,w=canvas.width,h=canvas.height;
+        const speed=Math.max(0,Number(player?.speed)||0),kmh=Math.round(speed*3.6);
+        const gear=Math.max(1,Math.min(6,Math.floor(kmh/55)+1));
+        const rpm=Math.max(0,Math.min(1,(kmh-(gear-1)*55)/55));
+        const throttle=Math.max(0,Math.min(1,Number(player?.controls?.throttle)||0));
+        const brake=Math.max(0,Math.min(1,Number(player?.controls?.brake)||0));
+        const lap=Math.max(1,Math.floor(Number(player?.lap)||1));
+        const gradient=ctx.createLinearGradient(0,0,0,h);
+        gradient.addColorStop(0,'#102f3a');gradient.addColorStop(.48,'#071a22');gradient.addColorStop(1,'#03090e');
+        ctx.clearRect(0,0,w,h);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
+        ctx.strokeStyle='rgba(147,193,199,.72)';ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,h-2);
+        ctx.fillStyle='#9fc5c8';ctx.fillRect(12,14,616,1);
+        ctx.font='bold 15px Arial,sans-serif';ctx.fillStyle='#d6e9e8';ctx.fillText('GT500  /  RACE SYSTEM',14,12);
+        ctx.font='bold 10px Arial,sans-serif';ctx.fillStyle='#8daeb3';ctx.textAlign='right';
+        ctx.fillText('LAP '+String(lap).padStart(2,'0'),620,12);ctx.textAlign='left';
+        ctx.fillStyle='#061119';ctx.fillRect(12,22,75,67);
+        ctx.strokeStyle='#40616b';ctx.lineWidth=1;ctx.strokeRect(12,22,75,67);
+        ctx.font='bold 47px Arial,sans-serif';ctx.fillStyle='#e8f3ee';ctx.textAlign='center';
+        ctx.fillText(String(gear),49,72);
+        ctx.font='bold 10px Arial,sans-serif';ctx.fillStyle='#8ebbc0';ctx.fillText('GEAR',49,84);
+        ctx.textAlign='left';
+        ctx.font='bold 36px Arial,sans-serif';ctx.fillStyle='#f1f4ed';
+        ctx.fillText(String(kmh).padStart(3,'0'),105,62);
+        ctx.font='bold 12px Arial,sans-serif';ctx.fillStyle='#9ec1c4';ctx.fillText('km/h',205,61);
+        ctx.font='10px Arial,sans-serif';ctx.fillStyle='#a2b8bb';ctx.fillText('ENGINE LOAD',105,81);
+        const barX=284,barY=28,barW=326,barH=11,segments=22,segGap=3;
+        for(let i=0;i<segments;i++){
+          const active=i/segments<rpm,segmentWidth=(barW-(segments-1)*segGap)/segments;
+          ctx.fillStyle=i>18?'#db5147':i>14?'#dbb54d':'#43c2b5';
+          ctx.globalAlpha=active?1:.18;
+          ctx.fillRect(barX+i*(segmentWidth+segGap),barY,segmentWidth,barH);
+        }
+        ctx.globalAlpha=1;
+        ctx.font='10px Arial,sans-serif';ctx.fillStyle='#9eb5b8';ctx.fillText('RPM',barX,54);
+        ctx.fillStyle='#132c34';ctx.fillRect(barX+38,47,barW-38,7);
+        ctx.fillStyle=rpm>.88?'#d74d43':'#4fc3b8';ctx.fillRect(barX+38,47,(barW-38)*rpm,7);
+        ctx.fillStyle='#9eb5b8';ctx.fillText('THR',barX,72);ctx.fillText('BRK',barX+166,72);
+        ctx.fillStyle='#152e35';ctx.fillRect(barX+30,64,112,6);ctx.fillRect(barX+196,64,112,6);
+        ctx.fillStyle='#47c2a6';ctx.fillRect(barX+30,64,112*throttle,6);
+        ctx.fillStyle='#df6558';ctx.fillRect(barX+196,64,112*brake,6);
+        ctx.font='9px Arial,sans-serif';ctx.fillStyle='#6e9299';
+        ctx.fillText('TIRE / BRAKE / TRACTION',barX,89);
+        resource.lastUpdate=now;
+        gl.bindTexture(gl.TEXTURE_2D,resource.texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      }
+      const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM),oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
+      gl.activeTexture(gl.TEXTURE0);
+      const oldTexture=gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);
+      gl.useProgram(liveryProgram);
+      gl.uniformMatrix4fv(liveryLoc.projection,false,activeProjection);
+      gl.uniformMatrix4fv(liveryLoc.view,false,activeView);
+      gl.uniformMatrix4fv(liveryLoc.model,false,modelMatrix(base,yaw));
+      gl.uniform1i(liveryLoc.texture,0);
+      gl.bindTexture(gl.TEXTURE_2D,resource.texture);
+      gl.bindBuffer(gl.ARRAY_BUFFER,resource.buffer);
+      gl.enableVertexAttribArray(liveryLoc.position);
+      gl.vertexAttribPointer(liveryLoc.position,3,gl.FLOAT,false,20,0);
+      gl.enableVertexAttribArray(liveryLoc.uv);
+      gl.vertexAttribPointer(liveryLoc.uv,2,gl.FLOAT,false,20,12);
+      gl.drawArrays(gl.TRIANGLES,0,6);
+      gl.depthFunc(gl.LESS);gl.bindTexture(gl.TEXTURE_2D,oldTexture);
+      gl.activeTexture(oldActive);gl.useProgram(oldProgram||program);
+    }catch(error){
+      if(!cockpitDisplayResources?.errorReported){
+        if(cockpitDisplayResources)cockpitDisplayResources.errorReported=true;
+        console.warn('GT500 cockpit display skipped safely:',error);
+      }
+    }
   }
   function drawSteeringWheel(car,base,yaw,angle){
     const wheel=getSteeringWheelBuffer(car);
@@ -7407,6 +7513,8 @@
       bindInterleaved(cockpit.buffer,40,gl.FLOAT,false,24);
       gl.uniformMatrix4fv(loc.model,false,modelMatrix(driverBase,driverYaw));
       gl.drawArrays(gl.TRIANGLES,0,cockpit.count);
+      drawCockpitDisplay(p,driverBase,driverYaw);
+      gl.useProgram(program);
       // The cockpit-facing wheel axis is mirrored relative to the vehicle yaw basis.
       // Invert only this visual angle so the rendered rim turns the same way as the input.
       const wheelSteer=Math.max(-.62,Math.min(.62,-(Number(p.controls?.steer)||0)*.58));

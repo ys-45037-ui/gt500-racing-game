@@ -27,9 +27,14 @@ class Peer extends EventEmitter {
     if (head?.length) this.#consume(head);
   }
   send(value) {
-    if (this.readyState !== OPEN) return;
+    if (this.readyState !== OPEN || this.socket.destroyed || !this.socket.writable) return false;
     const data = Buffer.isBuffer(value) ? value : Buffer.from(String(value));
-    this.socket.write(makeFrame(1, data));
+    try { return this.socket.write(makeFrame(1, data)); }
+    catch {
+      try { this.socket.destroy(); } catch {}
+      this.#closed();
+      return false;
+    }
   }
   close(code = 1000, reason = '') {
     if (this.readyState !== OPEN) return;

@@ -386,20 +386,12 @@
         asphaltMicroPores=noise21(microUv*46.0);
         asphaltMicroGlint=smoothstep(.77,.95,asphaltMicroPores);
       }
-      // Stronger but still fine-scale aggregate variation breaks the plastic-looking flat road.
-      // The world-space basis keeps the pattern stable as the camera moves.
-      float asphaltStreak=0.0,asphaltSpeckle=0.0;
-      if(asphaltMask>0.001){
-        vec2 streakUv=vec2(vWorldPosition.x*.22-vWorldPosition.z*.98,
-          vWorldPosition.x*.98+vWorldPosition.z*.22);
-        asphaltStreak=noise21(vec2(streakUv.x*.16,streakUv.y*1.9))-.5;
-        asphaltSpeckle=noise21(streakUv*67.0);
-      }
-      albedo*=1.0+(fineGrain*.075+broadGrain*.094+aggregateGrain*.062
-        +patchGrain*.064+asphaltStreak*.072)*asphaltMask;
+      // Reuse the existing world-space grain samples for a richer aggregate finish.
+      // Detail is stronger without adding extra noise evaluations or another draw pass.
+      albedo*=1.0+(fineGrain*.085+broadGrain*.105+aggregateGrain*.072
+        +patchGrain*.071)*asphaltMask;
       albedo*=1.0-(1.0-smoothstep(.18,.48,asphaltMicroPores))*.034*asphaltMask;
       albedo+=vec3(.012,.013,.013)*asphaltMicroGlint*asphaltMask;
-      albedo+=vec3(.026,.028,.027)*smoothstep(.79,.97,asphaltSpeckle)*asphaltMask;
       // The darkest lanes are polished by repeated tyre traffic, not painted stripes.
       float rubberWear=smoothstep(0.16,0.78,rubberPolish);
       albedo*=1.0-rubberWear*0.064*asphaltMask;

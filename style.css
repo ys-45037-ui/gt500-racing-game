@@ -99,6 +99,7 @@
 .race-event.show{opacity:1;transform:translate(-50%,0)}
 .race-event[data-kind="success"]{border-color:#4a9c8c;color:#a8f1dc}
 .race-event[data-kind="penalty"]{border-color:#d18b51;color:#ffd09a}
+.race-event[data-kind="warning"]{border-color:#d18b51;color:#ffd09a}
 .finish-overlay .results-card{width:min(720px,calc(100% - 26px));max-height:calc(100% - 24px);overflow:auto;padding:clamp(18px,3vw,30px);text-align:left;box-shadow:0 22px 60px #000b}
 .results-card h2{text-align:left;margin:5px 0 4px;font-size:clamp(25px,4vw,36px)}
 .results-card>p:not(.eyebrow){margin:5px 0 8px}

@@ -482,13 +482,13 @@ async function startRace(fromOnline){
     }
     const startPoint=window.GT500Race3D.sampleAt(startProgress);
     const startRight=[startPoint.tangent[1],-startPoint.tangent[0]];
-    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,finish:false};
+    const player={id:myPlayerId||'local',name:playerName(),car:selectedCar,vx:0,vz:0,longitudinalAccel:0,yawRate:0,controls:{throttle:0,brake:0,steer:0,handbrake:0},progress:startProgress,lane:gridLane,x:startPoint.pos[0]+startRight[0]*gridLane,z:startPoint.pos[2]+startRight[1]*gridLane,speed:0,headingWorld:startPoint.yaw,lap:1,offTrack:0,tireTemp:70,tireWear:0,tireGrip:1,contactIncidents:0,trackLimitIncidents:0,incidents:0,trackLimitTimer:0,trackLimitActive:false,lastContactIncidentAt:0,finish:false};
     game={track:selectedTrack,player,ai,laps,difficulty,started:0,last:performance.now(),elapsed:0,fromOnline,mode,is3d:true,finished:false,raceActive:false,
       lapStartElapsed:0,sectorStartElapsed:0,sectorIndex:0,sectorTimes:[],bestSectors:[null,null,null],lapTimes:[],bestLap:null,
       finishPhaseStartedAt:null,finishOrderCounter:0};
     previousRacePosition=null;
     window.GT500Telemetry?.reset();
-    $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速しますが、コースアウトによるタイムペナルティはありません。';
+    $('race-note').textContent=mode==='timeattack'?'TIME ATTACK：単独走行です。3つのセクターとベストラップを更新しよう。W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→で操舵。':'3D走行モード：W/↑アクセル、S/↓ブレーキ、A/Dまたは←/→でステアリング。ダートでは減速します。接触と継続的なコース外走行は記録されますが、タイムペナルティはありません。';
     requestAnimationFrame(loop);
     clearInterval(countdownTimer);let n=3;countdownTimer=setInterval(()=>{n--;if(n>0)$('countdown').textContent=String(n);else if(n===0){$('countdown').textContent='GO!';if(game){game.raceActive=true;game.started=performance.now();game.last=game.started;game.lapStartElapsed=0;game.sectorStartElapsed=0;if(paused)game.pauseStartedAt=game.started;}}else{$('countdown').classList.add('hidden');clearInterval(countdownTimer);countdownTimer=0;}},800);
     if(fromOnline&&room)send({type:'player:profile',name:playerName(),carId:selectedCar.id});
@@ -704,7 +704,7 @@ function saveCareerResult(results){
     if(player.position===1)careerRecords.wins=(careerRecords.wins||0)+1;
     if(player.position<=3)careerRecords.podiums=(careerRecords.podiums||0)+1;
   }
-  careerRecords.cleanRaces=(careerRecords.cleanRaces||0)+1;
+  if((Number(game.player.incidents)||0)===0)careerRecords.cleanRaces=(careerRecords.cleanRaces||0)+1;
   if(Number.isFinite(game.bestLap)){
     const old=careerRecords.bestLapByTrack[game.track.id];
     if(!old||game.bestLap<old.time)careerRecords.bestLapByTrack[game.track.id]={time:game.bestLap,car:game.player.car?.name||''};
@@ -733,7 +733,9 @@ function renderRaceResults(results){
     item.append(rank,identity,time);list.append(item);
   }
   const player=results.find(entry=>entry.isPlayer),record=game.bestLap?formatTime(game.bestLap):'未計測';
-  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}`;
+  const contacts=Number(game.player.contactIncidents)||0,trackLimits=Number(game.player.trackLimitIncidents)||0;
+  const drivingStatus=(contacts+trackLimits)===0?'クリーンレース':'接触 '+contacts+'回 · コース外 '+trackLimits+'回';
+  $('results-summary').textContent=`最終順位 ${player?.position||'-'}位 / ${results.length}台  ·  ${game.player.finishTime!==undefined?formatTime(game.player.finishTime):formatTime(game.elapsed)}  ·  ベストラップ ${record}  ·  ${drivingStatus}`;
   const lapHistory=game.lapTimes?.length?`ラップタイム  ${game.lapTimes.map(l=>`${l.lap}周目 ${formatTime(l.time)}`).join('   ·   ')}`:'ラップタイムを記録できませんでした。';
   const sectorHistory=(game.bestSectors||[]).map((time,index)=>`S${index+1} ${Number.isFinite(time)?formatTime(time):'--:--.---'}`).join('   ·   ');
   $('results-best-lap').textContent=lapHistory+`   |   ベストセクター  ${sectorHistory}`;
@@ -810,6 +812,23 @@ document.addEventListener('visibilitychange',()=>{
 function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
+function recordPlayerIncident(kind,severity=0){
+  const player=game?.player;
+  if(!player)return false;
+  const now=performance.now();
+  if(kind==='contact'){
+    if(now-(Number(player.lastContactIncidentAt)||0)<900)return false;
+    player.lastContactIncidentAt=now;
+    player.contactIncidents=(Number(player.contactIncidents)||0)+1;
+    const level=severity>=10?'強い接触':'車体接触';
+    notifyRaceEvent(`レースコントロール：${level}を記録 · タイム加算なし`,'warning');
+  }else if(kind==='track'){
+    player.trackLimitIncidents=(Number(player.trackLimitIncidents)||0)+1;
+    notifyRaceEvent('レースコントロール：コース外走行を記録 · タイム加算なし','warning');
+  }else return false;
+  player.incidents=(Number(player.contactIncidents)||0)+(Number(player.trackLimitIncidents)||0);
+  return true;
+}
 function resolvePlayerCarContacts(player,dt){
   if(!game?.is3d||!player||!Array.isArray(game.ai))return;
   const halfLength=2.34,halfWidth=1.18;
@@ -843,6 +862,7 @@ function resolvePlayerCarContacts(player,dt){
     player.z+=nz*(minOverlap+.018);
     const aiVx=rfx*(Number(rival.speed)||0),aiVz=rfz*(Number(rival.speed)||0);
     const relNormal=(player.vx-aiVx)*nx+(player.vz-aiVz)*nz;
+    if(minOverlap>.08&&Math.abs(relNormal)>3.2)recordPlayerIncident('contact',Math.abs(relNormal));
     if(relNormal<0){
       const rebound=-relNormal*.24;
       player.vx+=nx*(rebound-relNormal);
@@ -904,6 +924,7 @@ function resolvePlayerCarContacts(player,dt){
       const peerVx=Number.isFinite(peer.vx)?peer.vx:rfx*peerSpeed;
       const peerVz=Number.isFinite(peer.vz)?peer.vz:rfz*peerSpeed;
       const relNormal=(player.vx-peerVx)*nx+(player.vz-peerVz)*nz;
+      if(minOverlap>.08&&Math.abs(relNormal)>3.2)recordPlayerIncident('contact',Math.abs(relNormal));
       if(relNormal<0){
         const impulse=-relNormal*1.28;
         player.vx+=nx*impulse;
@@ -1056,6 +1077,7 @@ function updatePlayer(dt){
       p.z=projected.centerZ+nz*fenceLimit;
       const outward=p.vx*nx+p.vz*nz;
       if(outward>0){
+        if(outward>3.2)recordPlayerIncident('contact',outward);
         const impact=Math.min(1,outward/24);
         p.vx-=nx*outward*(1.35+.18*impact);
         p.vz-=nz*outward*(1.35+.18*impact);
@@ -1074,6 +1096,18 @@ function updatePlayer(dt){
     p.lane=projected.lane;
     p.roadY=Number.isFinite(projected.y)?projected.y:p.roadY;
     const gravel=Math.max(0,projected.distance-edge);
+    // Record one track-limit event per excursion after a sustained crossing.
+    // This is race-control feedback only: it never adds time or changes classification.
+    if(gravel>.42){
+      p.trackLimitTimer=(Number(p.trackLimitTimer)||0)+dt;
+      if(!p.trackLimitActive&&p.trackLimitTimer>=.32){
+        p.trackLimitActive=true;
+        recordPlayerIncident('track');
+      }
+    }else if(gravel<.12){
+      p.trackLimitTimer=0;
+      p.trackLimitActive=false;
+    }
     if(gravel>0){
       const severity=Math.min(1,gravel/(width*1.8));
       // Deep gravel still slows the car, but avoids the previous near-instant speed dump.

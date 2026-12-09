@@ -1071,13 +1071,19 @@
   }
   const modelMatrixScratch=new Float32Array(16);
   const wheelMatrixScratch=new Float32Array(16);
+  const VEHICLE_WORLD_POSITION_SCRATCH=[0,0,0];
+  const VEHICLE_SAMPLE_POSITION_SCRATCH=[0,0,0];
+  const VEHICLE_IMPOSTOR_POSITION_SCRATCH=[0,0,0];
   const steeringMatrixScratch=new Float32Array(16);
   function modelMatrix(p, yaw) {
+    return modelMatrixXYZ(p[0],p[1],p[2],yaw);
+  }
+  function modelMatrixXYZ(x,y,z,yaw){
     const c=Math.cos(yaw),s=Math.sin(yaw),m=modelMatrixScratch;
     m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
     m[4]=0;m[5]=1;m[6]=0;m[7]=0;
     m[8]=s;m[9]=0;m[10]=c;m[11]=0;
-    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
     return m;
   }
   const vehicleBodyMatrixScratch=new Float32Array(16);
@@ -2948,12 +2954,12 @@
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
     const result={buffer,count:arr.length/10,data:arr,radius,width};wheelBuffers.set(key,result);return result;
   }
-  function wheelModelMatrix(p,yaw,spin){
+  function wheelModelMatrix(x,y,z,yaw,spin){
     const c=Math.cos(yaw),s=Math.sin(yaw),cs=Math.cos(spin),ss=Math.sin(spin),m=wheelMatrixScratch;
     m[0]=c;m[1]=0;m[2]=-s;m[3]=0;
     m[4]=s*ss;m[5]=cs;m[6]=c*ss;m[7]=0;
     m[8]=s*cs;m[9]=-ss;m[10]=c*cs;m[11]=0;
-    m[12]=p[0];m[13]=p[1];m[14]=p[2];m[15]=1;
+    m[12]=x;m[13]=y;m[14]=z;m[15]=1;
     return m;
   }
   function drawVehicleWheels(car,x,y,z,yaw,spin=0,steer=0,detailed=true){
@@ -2961,9 +2967,7 @@
     for(const wx of [-.99,.99])for(const wz of [-1.40,1.38]){
       const front=wz>0,mesh=getWheelBuffer(car,front,detailed),turn=front?steer:0;
       bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-        x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw
-      ],yaw+turn,spin));
+      gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix(x+wx*cosYaw+wz*sinYaw,y+mesh.radius,z-wx*sinYaw+wz*cosYaw,yaw+turn,spin));
       gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
   }
@@ -3203,7 +3207,7 @@
     headlightGlowBuffers.set(family,result);
     return result;
   }
-  function drawHeadlightGlow(car,position,yaw){
+  function drawHeadlightGlow(car,x,y,z,yaw){
     const mesh=getHeadlightGlowBuffer(car);
     const uniforms=particleLoc,projectionUniform=uniforms?.projection;
     if(!mesh||!particleProgram||!uniforms||projectionUniform===undefined
@@ -3219,7 +3223,7 @@
     gl.vertexAttribPointer(particleLoc.color,4,gl.FLOAT,false,stride,20);
     gl.uniformMatrix4fv(projectionUniform,false,activeProjection);
     gl.uniformMatrix4fv(particleLoc.view,false,activeView);
-    gl.uniformMatrix4fv(particleLoc.model,false,modelMatrix(position,yaw));
+    gl.uniformMatrix4fv(particleLoc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.uniform1f(particleLoc.time,performance.now()*.001);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
@@ -3307,7 +3311,7 @@
   function drawBrakeLights(car,x,y,z,yaw){
     const mesh=getBrakeLightBuffer(car);
     bindInterleaved(mesh.buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
   function ensureCockpitDisplayResources(){
@@ -4448,9 +4452,7 @@
       for(const wx of [-.77,.77])for(const wz of [-1.40,1.40]){
         const front=wz>0,wheel=getWheelBuffer(car,front,detailed);
         bindInterleaved(wheel.buffer,40,gl.FLOAT,false,24);
-        gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix([
-          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
-        ],yaw+(front?steer:0),spin));
+        gl.uniformMatrix4fv(loc.model,false,wheelModelMatrix(position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw,yaw+(front?steer:0),spin));
         gl.drawArrays(gl.TRIANGLES,0,wheel.count);
       }
       return;
@@ -4461,9 +4463,7 @@
     for(const front of [true,false]){
       const wz=front?1.40:-1.40;
       for(const wx of [-.77,.77]){
-        const matrix=wheelModelMatrix([
-          position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw
-        ],yaw+(front?steer:0),spin);
+        const matrix=wheelModelMatrix(position[0]+wx*cosYaw+wz*sinYaw,position[1]+.36,position[2]-wx*sinYaw+wz*cosYaw,yaw+(front?steer:0),spin);
         VEHICLE_WHEEL_INSTANCE_DATA.set(matrix,matrixOffset);
         matrixOffset+=16;
       }
@@ -6534,7 +6534,7 @@
     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     bindInterleaved(buffer,40,gl.FLOAT,false,24);
-    gl.uniformMatrix4fv(loc.model,false,modelMatrix([x,y,z],yaw));
+    gl.uniformMatrix4fv(loc.model,false,modelMatrixXYZ(x,y,z,yaw));
     gl.drawArrays(gl.TRIANGLES,0,vehicleShadowVertexCount);
     gl.depthMask(true);gl.disable(gl.BLEND);
   }
@@ -6748,7 +6748,9 @@
     const relativeAngle=(Math.atan2(right,forward)+Math.PI*2)%(Math.PI*2);
     const viewIndex=Math.round(relativeAngle/(Math.PI*2/VEHICLE_IMPOSTOR_VIEW_COUNT))%VEHICLE_IMPOSTOR_VIEW_COUNT;
     const column=viewIndex%4,row=Math.floor(viewIndex/4),billboardYaw=Math.atan2(dx,dz);
-    const model=modelMatrix([position[0],position[1]+.82,position[2]],billboardYaw),ui=vehicleImpostorLoc;
+    const billboardPosition=VEHICLE_IMPOSTOR_POSITION_SCRATCH;
+    billboardPosition[0]=position[0];billboardPosition[1]=position[1]+.82;billboardPosition[2]=position[2];
+    const model=modelMatrix(billboardPosition,billboardYaw),ui=vehicleImpostorLoc;
     gl.useProgram(vehicleImpostorProgram);
     gl.uniformMatrix4fv(ui.projection,false,activeProjection);gl.uniformMatrix4fv(ui.view,false,activeView);
     gl.uniformMatrix4fv(ui.model,false,model);gl.uniform2f(ui.cardSize,5,2.5);
@@ -6769,7 +6771,8 @@
     return true;
   }
   function drawVehicleWorld(car,x,y,z,yaw,extraHeight=0,spin=0,steer=0,detailed=true,lateralG=0,longitudinalAccel=0,bodyLod=false) {
-    const baseY=y+extraHeight,position=[x,baseY,z];
+    const baseY=y+extraHeight,position=VEHICLE_WORLD_POSITION_SCRATCH;
+    position[0]=x;position[1]=baseY;position[2]=z;
     if(!detailed&&drawVehicleImpostor(car,position,yaw))return;
     if(detailed)drawVehicleShadow(x,baseY,z,yaw);
     const body=getImportedVehicleMesh(car);
@@ -7112,8 +7115,10 @@
   }
   function drawVehicleAtSample(car,s,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,detail=true,lateralG=0,longitudinalAccel=0,bodyLod=false){
     if(!s||!s.pos||!s.tangent)throw new Error('車両の走行位置データが不正です');
-    const rightX=s.tangent[1],rightZ=-s.tangent[0];
-    const p=[s.pos[0]+rightX*lane,s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane,s.pos[2]+rightZ*lane];
+    const rightX=s.tangent[1],rightZ=-s.tangent[0],p=VEHICLE_SAMPLE_POSITION_SCRATCH;
+    p[0]=s.pos[0]+rightX*lane;
+    p[1]=s.pos[1]+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03+extraHeight+(Number(s.bank)||0)*lane;
+    p[2]=s.pos[2]+rightZ*lane;
     const yaw=s.yaw+headingOffset;
     if(!detail&&drawVehicleImpostor(car,p,yaw))return;
     if(detail)drawVehicleShadow(p[0],p[1],p[2],yaw);
@@ -7125,7 +7130,7 @@
   function drawVehicle(car,progress,lane,extraHeight=0,headingOffset=0,spin=0,steer=0,sampleOverride=null,detail=true,lateralG=0,longitudinalAccel=0,bodyLod=false){
     drawVehicleAtSample(car,sampleOverride||sampleAt(progress),lane,extraHeight,headingOffset,spin,steer,detail,lateralG,longitudinalAccel,bodyLod);
   }
-  function updateAndDrawSkidMarks(player,baseY,yaw,dt){
+  function updateAndDrawSkidMarks(player,baseY,yaw,dt,renderX=player.x,renderZ=player.z){
     const speed=Math.max(0,Number(player.speed)||0);
     const sn=Math.sin(yaw),cs=Math.cos(yaw);
     const forward=(Number(player.vx)||0)*sn+(Number(player.vz)||0)*cs;
@@ -7133,13 +7138,13 @@
     const slip=Math.abs(Math.atan2(lateral,Math.max(1,forward)));
     const hardBrake=Number(player.controls?.brake)>.88&&speed>48;
     const active=speed>13&&(slip>.18||!!player.controls?.handbrake||hardBrake);
-    if(active&&Number.isFinite(player.x)&&Number.isFinite(player.z)){
+    if(active&&Number.isFinite(renderX)&&Number.isFinite(renderZ)){
       for(let index=0;index<2;index++){
         const side=index===0?-1:1,localX=side*.78,localZ=-1.42;
         const current={
-          x:player.x+localX*cs+localZ*sn,
+          x:renderX+localX*cs+localZ*sn,
           y:baseY-.018,
-          z:player.z-localX*sn+localZ*cs
+          z:renderZ-localX*sn+localZ*cs
         };
         const previous=skidMarkLast[index];
         if(previous){
@@ -7791,7 +7796,7 @@
       drawVehicle(a.car,aiProgress,lane,0,laneHeading,spin,steer,hereAI,detailed,
         aiLateralG,Number(a.longitudinalAccel)||0,bodyLod);
       raceRenderHealth.vehicleDraws++;
-      if(headlightsActive&&aiDistanceSq<300*300)drawHeadlightGlow(a.car,[aiX,aiRoadY,aiZ],renderedYaw);
+      if(headlightsActive&&aiDistanceSq<300*300)drawHeadlightGlow(a.car,aiX,aiRoadY,aiZ,renderedYaw);
       if(a.braking&&detailed)drawBrakeLights(a.car,aiX,aiRoadY,aiZ,renderedYaw);
     }
     // Remote online cars are rendered on a short interpolation buffer. The 55 ms
@@ -7857,7 +7862,7 @@
         else drawVehicleAtSample(car,peerSample,peerLane,0,Number(peer.heading)||0,spin,0,
           peerDetailed,0,0,peerBodyLod);
         raceRenderHealth.vehicleDraws++;
-        if(headlightsActive&&peerDistanceSq<300*300)drawHeadlightGlow(car,[peerX,peerY,peerZ],peerYaw);
+        if(headlightsActive&&peerDistanceSq<300*300)drawHeadlightGlow(car,peerX,peerY,peerZ,peerYaw);
         if(Number(peer.brake)>.08)drawBrakeLights(car,peerX,peerY,peerZ,peerYaw);
       }catch(peerRenderError){
         if(!peer._renderErrorReported){
@@ -7883,7 +7888,7 @@
       if(headlightsActive){
         const playerDx=playerWorldX-cameraSmooth.eye[0],playerDy=roadY-cameraSmooth.eye[1],playerDz=playerWorldZ-cameraSmooth.eye[2];
         if(playerDx*playerDx+playerDy*playerDy+playerDz*playerDz<300*300)
-          drawHeadlightGlow(p.car,[playerWorldX,roadY,playerWorldZ],playerYaw);
+          drawHeadlightGlow(p.car,playerWorldX,roadY,playerWorldZ,playerYaw);
       }
       if(Number(p.controls?.brake)>.08)drawBrakeLights(p.car,playerWorldX,roadY,playerWorldZ,playerYaw);
     }
@@ -7911,7 +7916,7 @@
     raceRenderPerf.vehicleMs=performance.now()-vehicleDrawStarted;
     const effectsDrawStarted=performance.now();
     const playerBaseY=playerY+(currentCourse.id==='motegi'?.85:currentCourse.id==='suzuka'?.06:.48)+.03;
-    updateAndDrawSkidMarks({...p,x:playerX,z:playerZ},playerBaseY,playerYaw,wheelDelta);
+    updateAndDrawSkidMarks(p,playerBaseY,playerYaw,wheelDelta,playerX,playerZ);
     updateAndDrawSmoke(p,playerBaseY,playerYaw,wheelDelta,view,projection);
     try{drawOnlineNameTags(onlineNameTags,projection,view);}
     catch(nameTagError){console.warn('Online name-tag overlay skipped:',nameTagError);}

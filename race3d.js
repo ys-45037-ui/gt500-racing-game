@@ -3208,10 +3208,13 @@
         ctx.font='9px Arial,sans-serif';ctx.fillStyle='#6e9299';
         ctx.fillText('TIRE / BRAKE / TRACTION',barX,89);
         resource.lastUpdate=now;
+        const uploadActiveTexture=gl.getParameter(gl.ACTIVE_TEXTURE);
+        gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D,resource.texture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+        gl.activeTexture(uploadActiveTexture);
       }
       const oldProgram=gl.getParameter(gl.CURRENT_PROGRAM),oldActive=gl.getParameter(gl.ACTIVE_TEXTURE);
       gl.activeTexture(gl.TEXTURE0);

@@ -1615,17 +1615,20 @@
     }
   }
   function addRaceSponsorBoard(data,center,forward,side,label,background='#172d3b',foreground='#f3f2e9',width=10){
-    const baseY=center[1]+.10,boardY=baseY+.78,boardH=1.22;
+    // Taller panels and larger lettering make the sponsor band readable from the braking zone.
+    const baseY=center[1]+.10,boardY=baseY+1.36,boardH=2.28;
     for(const end of [-1,1]){
       const x=center[0]+forward[0]*end*(width*.47),z=center[2]+forward[1]*end*(width*.47);
-      orientedBox(data,[x,baseY+.88,z],[.14,1.78,.16],forward,'#69777d');
-      orientedBox(data,[x,baseY+.08,z],[.48,.16,.50],forward,'#46545a');
+      orientedBox(data,[x,baseY+1.42,z],[.18,2.88,.20],forward,'#69777d');
+      orientedBox(data,[x,baseY+.08,z],[.58,.16,.60],forward,'#46545a');
+      orientedBox(data,[x,baseY+2.82,z],[.34,.12,.38],forward,'#aab5b4');
     }
-    orientedBox(data,[center[0],boardY,center[2]],[.26,1.34,width+.20],forward,'#4a5960');
+    orientedBox(data,[center[0],boardY,center[2]],[.34,2.56,width+.34],forward,'#4a5960');
     planeRect(data,[center[0],boardY,center[2]],forward,width,boardH,background,side);
-    planeRect(data,[center[0],boardY+boardH*.5-.055,center[2]],forward,width,.09,'#d9dfd9',side);
+    planeRect(data,[center[0],boardY+boardH*.5-.07,center[2]],forward,width,.12,'#d9dfd9',side);
+    planeRect(data,[center[0],boardY-boardH*.5+.055,center[2]],forward,width,.075,'#e2c65a',side);
     bitmapText(data,[center[0],boardY-.035,center[2]],forward,label,
-      Math.min(.19,width/Math.max(15,label.length*6.2)),foreground,side);
+      Math.min(.36,width/Math.max(15,label.length*5.35)),foreground,side);
   }
   function addPaddockTransporter(data,center,forward,right,side,brand,baseColor,accentColor='#e5e7e2'){
     const point=(along,lateral,y)=>[
@@ -1913,21 +1916,30 @@
       return {pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],road:[x,y,z],forward,right,y,side};
     };
     const sign=(distance,side,width,height,label,bg='#172a35',fg='#f4f2df')=>{
-      const p=at(distance,side,half+10.4),base=p.y+.18,boardH=height*.56,faceY=base+height*.72;
-      // Trackside location boards use bolted footings, a rear cabinet and a visible perimeter frame.
+      const hero=!['50','100'].includes(String(label).trim())&&label!=='LEADER';
+      const boardWidth=hero?Math.max(width,String(label).length>=12?27:22):width;
+      const boardH=hero?3.25:height*.56,postHeight=hero?6.35:Math.max(2.78,height);
+      const p=at(distance,side,half+(hero?14.8:10.4)),base=p.y+.18;
+      const faceY=base+(hero?4.08:height*.72);
+      const bgRgb=parseHex(bg),ink=fg||(bgRgb[0]+bgRgb[1]+bgRgb[2]>2.05?'#17242b':'#f5f4e9');
+      const accent=bg.toLowerCase().includes('c9')||bg.toLowerCase().includes('b5')?'#f1d45b':'#d7dedb';
+      // Famous corner and sponsor names are larger static landmarks; braking numbers stay compact.
       for(const s of [-1,1]){
-        const x=p.pos[0]+p.forward[0]*s*(width*.46),z=p.pos[2]+p.forward[1]*s*(width*.46);
-        orientedBox(data,[x,base+height*.48,z],[.26,height,.28],p.forward,'#68767d');
-        orientedBox(data,[x,base+.10,z],[.64,.18,.66],p.forward,'#46545a');
-        orientedBox(data,[x,base+height-.12,z],[.42,.13,.44],p.forward,'#aeb8b7');
+        const x=p.pos[0]+p.forward[0]*s*(boardWidth*.46),z=p.pos[2]+p.forward[1]*s*(boardWidth*.46);
+        orientedBox(data,[x,base+postHeight*.48,z],[hero ? .34 : .26,postHeight,hero ? .38 : .28],p.forward,'#68767d');
+        orientedBox(data,[x,base+.10,z],[hero ? .88 : .64,.18,hero ? .92 : .66],p.forward,'#46545a');
+        orientedBox(data,[x,base+postHeight-.12,z],[hero ? .58 : .42,.13,hero ? .62 : .44],p.forward,'#aeb8b7');
       }
-      orientedBox(data,[p.pos[0],faceY,p.pos[2]],[.38,boardH+.24,width+.34],p.forward,'#4d5a60');
-      orientedBox(data,[p.pos[0],faceY+boardH*.5,p.pos[2]],[.44,.12,width+.44],p.forward,'#b2bbb8');
-      orientedBox(data,[p.pos[0],faceY-boardH*.5,p.pos[2]],[.44,.12,width+.44],p.forward,'#707d81');
-      planeRect(data,[p.pos[0],faceY,p.pos[2]],p.forward,width,boardH,bg,side);
-      planeRect(data,[p.pos[0],faceY+boardH*.5-.08,p.pos[2]],p.forward,width,.10,'#d9dfd9',side);
-      const scale=Math.min(.22,width/Math.max(12,label.length*6.2));
-      bitmapText(data,[p.pos[0],faceY-.03,p.pos[2]],p.forward,label,scale,fg,side);
+      orientedBox(data,[p.pos[0],faceY,p.pos[2]],[.48,boardH+.34,boardWidth+.58],p.forward,'#4d5c63');
+      orientedBox(data,[p.pos[0],faceY+boardH*.5,p.pos[2]],[.52,.14,boardWidth+.68],p.forward,'#aeb8b7');
+      orientedBox(data,[p.pos[0],faceY-boardH*.5,p.pos[2]],[.52,.14,boardWidth+.68],p.forward,'#718087');
+      planeRect(data,[p.pos[0],faceY,p.pos[2]],p.forward,boardWidth,boardH,bg,side);
+      planeRect(data,[p.pos[0],faceY+boardH*.5-.09,p.pos[2]],p.forward,boardWidth,.12,accent,side);
+      planeRect(data,[p.pos[0],faceY-boardH*.5+.07,p.pos[2]],p.forward,boardWidth,.055,hero?'#e2c65a':'#e4e7e0',side);
+      const scale=hero
+        ?Math.min(.47,boardWidth/Math.max(12,label.length*4.95))
+        :Math.min(.22,width/Math.max(15,label.length*6.2));
+      bitmapText(data,[p.pos[0],faceY-.06,p.pos[2]],p.forward,label,scale,ink,side);
     };
     const addSuzukaRaceOverpass=()=>{
       const crossings=Array.isArray(course.gradeSeparatedCrossings)?course.gradeSeparatedCrossings:[];
@@ -2277,30 +2289,35 @@
       return {road:[x,y,z],pos:[x+right[0]*side*offset,y,z+right[1]*side*offset],forward,right,y};
     };
     const sign=(d,side,label,bg='#172b35',width=12,fg=null)=>{
-      const p=at(d,side,half+8.1),base=p.y+.22,boardY=base+2.16,boardH=1.72;
+      const hero=!['50','100','150'].includes(String(label).trim());
+      const boardWidth=hero?Math.max(width,String(label).length>=12?27:22):width;
+      const boardH=hero?3.05:1.72,postHeight=hero?5.72:2.78;
+      const p=at(d,side,half+(hero?14.2:8.1)),base=p.y+.22;
+      const boardY=base+(hero?3.72:2.16);
       const bgRgb=parseHex(bg),ink=fg||(bgRgb[0]+bgRgb[1]+bgRgb[2]>2.05?'#17242b':'#f5f4e9');
       const accent=bg.toLowerCase().includes('c9')||bg.toLowerCase().includes('b5')?'#f1d45b':'#d7dedb';
-      // Heavy galvanized posts, broad foot plates and a double-skin sign cabinet.
+      // Recognizable circuit names and sponsor brands stand above the routine braking markers.
       for(const q of [-1,1]){
-        const x=p.pos[0]+p.forward[0]*q*width*.45,z=p.pos[2]+p.forward[1]*q*width*.45;
-        orientedBox(data,[x,base+1.36,z],[.28,2.78,.30],p.forward,'#69777d');
-        orientedBox(data,[x,base+.12,z],[.72,.20,.76],p.forward,'#46545a');
-        orientedBox(data,[x,base+2.55,z],[.44,.14,.48],p.forward,'#9aa5a5');
+        const x=p.pos[0]+p.forward[0]*q*boardWidth*.45,z=p.pos[2]+p.forward[1]*q*boardWidth*.45;
+        orientedBox(data,[x,base+postHeight*.48,z],[hero ? .34 : .28,postHeight,hero ? .38 : .30],p.forward,'#69777d');
+        orientedBox(data,[x,base+.12,z],[hero ? .88 : .72,.20,hero ? .92 : .76],p.forward,'#46545a');
+        orientedBox(data,[x,base+postHeight-.12,z],[hero ? .58 : .44,.14,hero ? .62 : .48],p.forward,'#9aa5a5');
       }
-      orientedBox(data,[p.pos[0],boardY,p.pos[2]],[.42,2.02,width+.48],p.forward,'#4d5c63');
-      orientedBox(data,[p.pos[0],boardY+boardH*.5,p.pos[2]],[.48,.12,width+.58],p.forward,'#aeb8b7');
-      orientedBox(data,[p.pos[0],boardY-boardH*.5,p.pos[2]],[.48,.12,width+.58],p.forward,'#718087');
-      planeRect(data,[p.pos[0],boardY,p.pos[2]],p.forward,width,boardH,bg,side);
-      planeRect(data,[p.pos[0],boardY+boardH*.5-.10,p.pos[2]],p.forward,width,.12,accent,side);
-      planeRect(data,[p.pos[0],boardY-boardH*.5+.07,p.pos[2]],p.forward,width,.045,'#e4e7e0',side);
-      // Four corner fastener caps and a small lower reflective strip add physical scale.
+      orientedBox(data,[p.pos[0],boardY,p.pos[2]],[.48,boardH+.34,boardWidth+.58],p.forward,'#4d5c63');
+      orientedBox(data,[p.pos[0],boardY+boardH*.5,p.pos[2]],[.52,.14,boardWidth+.68],p.forward,'#aeb8b7');
+      orientedBox(data,[p.pos[0],boardY-boardH*.5,p.pos[2]],[.52,.14,boardWidth+.68],p.forward,'#718087');
+      planeRect(data,[p.pos[0],boardY,p.pos[2]],p.forward,boardWidth,boardH,bg,side);
+      planeRect(data,[p.pos[0],boardY+boardH*.5-.09,p.pos[2]],p.forward,boardWidth,.12,accent,side);
+      planeRect(data,[p.pos[0],boardY-boardH*.5+.07,p.pos[2]],p.forward,boardWidth,.055,hero?'#e2c65a':'#e4e7e0',side);
       for(const q of [-1,1])for(const ySign of [-1,1]){
-        const bolt=[p.pos[0]+p.forward[0]*q*(width*.5-.16),boardY+ySign*(boardH*.5-.15),
-          p.pos[2]+p.forward[1]*q*(width*.5-.16)];
-        orientedBox(data,bolt,[.055,.055,.055],p.forward,'#e0e4df');
+        const bolt=[p.pos[0]+p.forward[0]*q*(boardWidth*.5-.16),boardY+ySign*(boardH*.5-.15),
+          p.pos[2]+p.forward[1]*q*(boardWidth*.5-.16)];
+        orientedBox(data,bolt,[.07,.07,.07],p.forward,'#e0e4df');
       }
-      bitmapText(data,[p.pos[0],boardY-.06,p.pos[2]],p.forward,label,
-        Math.min(.19,width/Math.max(15,label.length*6.2)),ink,side);
+      const scale=hero
+        ?Math.min(.47,boardWidth/Math.max(12,label.length*4.95))
+        :Math.min(.22,width/Math.max(15,label.length*6.2));
+      bitmapText(data,[p.pos[0],boardY-.06,p.pos[2]],p.forward,label,scale,ink,side);
     };
     const bridge=(d,label)=>{
       const p=at(d,1,0),span=course.width+17;
@@ -2309,8 +2326,10 @@
         orientedBox(data,[x,p.y+4.1,z],[.85,8.2,.9],p.forward,'#68767b');
       }
       orientedBox(data,[p.road[0],p.y+8.2,p.road[2]],[span,1.0,3.5],p.forward,'#58676e');
-      planeRect(data,[p.road[0],p.y+9.05,p.road[2]],p.right,span-1,1.6,'#172a35',-1);
-      bitmapText(data,[p.road[0],p.y+9.04,p.road[2]],p.right,label,.18,'#f4f2e9',-1);
+      planeRect(data,[p.road[0],p.y+9.28,p.road[2]],p.right,span-1,2.35,'#172a35',-1);
+      planeRect(data,[p.road[0],p.y+10.37,p.road[2]],p.right,span-1,.13,'#e2c65a',-1);
+      bitmapText(data,[p.road[0],p.y+9.24,p.road[2]],p.right,label,
+        Math.min(.34,(span-1)/Math.max(15,label.length*5.0)),'#f4f2e9',-1);
     };
     const grandstand=(d,side,scale=1)=>{
       const isMotegi=course.id==='motegi';
@@ -2651,6 +2670,8 @@
         const p=at(distance,1,half+145);
         addPaddockMarquee(data,p.pos,p.forward,p.right,1,brand);
       }
+      // The main venue name gets a tall, high-contrast sign beside the pit straight.
+      sign(4655,1,'MOBILITY RESORT','#244c7d',28,'#ffffff');
       // Corner locations are measured along the rotated GPX centreline; names follow the official map.
       const cornerSigns=[
         [318,1,'FIRST 45R'],[1033,-1,'SECOND 45R'],[1673,1,'THIRD 30R'],

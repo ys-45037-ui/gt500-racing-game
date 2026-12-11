@@ -168,6 +168,7 @@
           float fastAggregate=noise21(asphaltUv*24.0)-.5;
           float fastMicroPores=noise21(asphaltUv*46.0);
           float fastPatch=noise21(asphaltUv*.34)-.5;
+          float fastPatchEdge=1.0-smoothstep(.018,.064,abs(abs(fastPatch)-.135));
           float fastRubber=noise21(vec2(asphaltUv.x*.075,asphaltUv.y*1.65));
           float fastSeal=noise21(vec2(asphaltUv.x*.22+4.7,asphaltUv.y*.62));
           // Keep the surface slightly polished where repeated GT-car traffic has
@@ -182,6 +183,8 @@
           fastAlbedo*=1.0-(1.0-smoothstep(.20,.76,fastRubber))*.043*fastAsphaltMask;
           // Old sealant and patch boundaries create restrained tonal changes in the pavement.
           fastAlbedo*=1.0-(1.0-smoothstep(.24,.76,fastSeal))*.024*fastAsphaltMask;
+          // Fine, irregular repair boundaries add the slight tonal edge of real resurfacing.
+          fastAlbedo*=1.0-fastPatchEdge*.032*fastAsphaltMask;
         }
         // Procedural ground detail: fine grass variation, sparse soil and gravel
         // mottling are generated in world space, so they remain stable while driving.
@@ -388,9 +391,12 @@
       }
       // Reuse the existing world-space grain samples for a richer aggregate finish.
       // Detail is stronger without adding extra noise evaluations or another draw pass.
+      float asphaltPatchEdge=1.0-smoothstep(.018,.064,abs(abs(patchGrain)-.135));
       albedo*=1.0+(fineGrain*.085+broadGrain*.105+aggregateGrain*.072
         +patchGrain*.071)*asphaltMask;
       albedo*=1.0-(1.0-smoothstep(.18,.48,asphaltMicroPores))*.034*asphaltMask;
+      // Irregular, low-contrast repair edges read as resurfaced asphalt rather than decals.
+      albedo*=1.0-asphaltPatchEdge*.032*asphaltMask;
       albedo+=vec3(.012,.013,.013)*asphaltMicroGlint*asphaltMask;
       // The darkest lanes are polished by repeated tyre traffic, not painted stripes.
       float rubberWear=smoothstep(0.16,0.78,rubberPolish);

@@ -6120,14 +6120,23 @@
       *Math.sin(z*.069-x*.047+seed*.4);
     const fine=Math.sin((x+z)*.31+Math.sin(x*.17-z*.13)*1.6);
     const tone=Math.max(0,Math.min(1,.50+broad*.17+middle*.105+fine*.035));
-    let r=43+tone*13,g=76+tone*24,b=46+tone*15;
-    const edgeT=Math.max(0,Math.min(1,(roadDistance-(trackHalfWidth+8))/30));
+    // A mottled base palette avoids the single-tone green carpet effect.
+    const soilNoise=Math.sin(x*.47+z*.31+seed*2.3)*Math.sin(z*.39-x*.22+seed*.8);
+    let r=43+tone*13+soilNoise*3.8,g=76+tone*24+soilNoise*5.2,b=46+tone*15+soilNoise*3.2;
+    const edgeDistance=roadDistance-trackHalfWidth;
+    const edgeT=Math.max(0,Math.min(1,(edgeDistance-2.5)/13.5));
     const smoothEdge=edgeT*edgeT*(3-2*edgeT);
-    const wornVerge=(1-smoothEdge)*.34;
-    r=r*(1-wornVerge)+102*wornVerge;
+    const wornVerge=(1-smoothEdge)*.30;
+    r=r*(1-wornVerge)+104*wornVerge;
     g=g*(1-wornVerge)+91*wornVerge;
-    b=b*(1-wornVerge)+69*wornVerge;
-    r=Math.round(r);g=Math.round(g);b=Math.round(b);
+    b=b*(1-wornVerge)+70*wornVerge;
+    // Bake a narrow, soft contact-darkening band where turf meets the racing surface.
+    // This is generated with the static terrain mesh, not evaluated every frame.
+    const edgeShadow=Math.exp(-Math.pow((edgeDistance-1.15)/1.35,2))*.105;
+    const compactedSoil=Math.exp(-Math.pow((edgeDistance-3.6)/2.5,2))*.075;
+    const edgeDarken=1-edgeShadow-compactedSoil;
+    r*=edgeDarken;g*=edgeDarken;b*=edgeDarken;
+    r=Math.round(Math.max(0,Math.min(255,r)));g=Math.round(Math.max(0,Math.min(255,g)));b=Math.round(Math.max(0,Math.min(255,b)));
     return '#'+[r,g,b].map(value=>value.toString(16).padStart(2,'0')).join('');
   }
   function appendTerrainGrass(data,a,b,c,d,roadDistance,half,cellX,cellZ,seed){

@@ -1294,6 +1294,13 @@
       const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
       const kerbActive=curvature>.0030;
       const kerbColor=(Math.floor(travelled/4.35)%2===0)?red:white;
+      // Degner 1/2 (Suzuka Turns 8/9): retain the red/white primary kerb,
+      // then add the green/white secondary kerb and green painted runoff on the
+      // outside only. Distances follow the course's measured centreline chainage.
+      const suzukaDegner=course.id==='suzuka'&&travelled>=1870&&travelled<=2225;
+      const signedTurn=Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1));
+      const degnerOutside=signedTurn>=0?-1:1;
+      const degnerStripe=(Math.floor(travelled/3.8)%2===0);
       for(const side of [-1,1]){
         // Continuous regulation-width white edge line with a narrow dark asphalt
         // joint on its inboard side; both follow banking and elevation exactly.
@@ -1305,7 +1312,17 @@
           // Two-piece raised kerb: alternating red/white top and a separate
           // pale concrete outer band, rather than a single flat coloured strip.
           strip(a,b,side,rx,rz,bankA,bankB,half-.17,half+.62,.081,kerbColor);
-          strip(a,b,side,rx,rz,bankA,bankB,half+.62,half+.82,.038,kerbConcrete);
+          if(suzukaDegner&&side===degnerOutside){
+            // The second Degner kerb is green/white, set beyond the red/white
+            // kerb. The green apron continues outward as painted asphalt.
+            const greenWhite=degnerStripe?parseHex('#e8e9df'):parseHex('#27824f');
+            strip(a,b,side,rx,rz,bankA,bankB,half+.66,half+1.48,.064,greenWhite);
+            strip(a,b,side,rx,rz,bankA,bankB,half+1.48,half+1.58,.041,kerbConcrete);
+            const greenRunoff=degnerStripe?parseHex('#287b4d'):parseHex('#2d8554');
+            strip(a,b,side,rx,rz,bankA,bankB,half+1.58,half+4.15,.035,greenRunoff);
+          }else{
+            strip(a,b,side,rx,rz,bankA,bankB,half+.62,half+.82,.038,kerbConcrete);
+          }
           // Exposed riser faces reveal the raised kerb profile instead of a flat coloured decal.
           const curbFace=(lateral,baseHeight,topHeight,color)=>{
             const lowA=point(a,bankA,rx,rz,side,lateral,baseHeight);
@@ -1315,9 +1332,13 @@
             pushQuad(data,lowA,lowB,highB,highA,color);
           };
           curbFace(half-.17,.024,.081,parseHex('#6d3839'));
-          curbFace(half+.62,.026,.081,parseHex('#69716d'));
+          if(!(suzukaDegner&&side===degnerOutside))curbFace(half+.62,.026,.081,parseHex('#69716d'));
           // Thin inboard highlight and outer concrete joint catch directional light.
           strip(a,b,side,rx,rz,bankA,bankB,half-.20,half-.16,.086,edgeWhite);
+          if(suzukaDegner&&side===degnerOutside){
+            // A thin pale seam makes the transition between the two kerbs legible.
+            strip(a,b,side,rx,rz,bankA,bankB,half+.62,half+.66,.072,edgeWhite);
+          }
           // Narrow transverse anti-slip grooves are modelled as actual surface strips.
           if(i%3===0){
             const t=.5,px=a[0]+dx*t,pz=a[2]+dz*t,py=a[1]+(b[1]-a[1])*t;

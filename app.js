@@ -811,7 +811,71 @@ document.addEventListener('visibilitychange',()=>{
 });
 function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
-function inputState(){return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,left:keys.has('a')||keys.has('arrowleft')||touchInput.left,right:keys.has('d')||keys.has('arrowright')||touchInput.right,hand:keys.has(' ')};}
+let gyroEnabled=false,gyroSteer=0,gyroCenter=null,gyroLastRaw=null,gyroEventsSeen=0;
+function readDeviceTilt(event){
+  const angle=Number(screen.orientation?.angle ?? window.orientation ?? 0);
+  let raw;
+  if(Math.abs(angle)===90){
+    raw=Number(event.beta);
+    if(!Number.isFinite(raw))return;
+    if(angle<0)raw=-raw;
+  }else{
+    raw=Number(event.gamma);
+    if(!Number.isFinite(raw))return;
+  }
+  gyroLastRaw=raw;gyroEventsSeen++;
+  if(gyroCenter===null)gyroCenter=raw;
+  const delta=raw-gyroCenter,deadZone=2.0,range=22;
+  const magnitude=Math.max(0,Math.abs(delta)-deadZone)/range;
+  const target=Math.sign(delta)*Math.min(1,magnitude);
+  gyroSteer+=(target-gyroSteer)*.28;
+}
+function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}
+function onGyroToggle(){
+  if(gyroEnabled){
+    gyroEnabled=false;gyroSteer=0;gyroCenter=null;
+    window.removeEventListener('deviceorientation',readDeviceTilt);
+    $('gyro-toggle').textContent='ジャイロを有効化';
+    $('gyro-toggle').setAttribute('aria-pressed','false');
+    gyroStatus('ジャイロ OFF · 左右ボタンでも操作できます');
+    return;
+  }
+  const enable=async()=>{
+    try{
+      if(typeof DeviceOrientationEvent==='undefined'){
+        gyroStatus('この端末・ブラウザは傾きセンサーに対応していません');
+        return;
+      }
+      if(typeof DeviceOrientationEvent.requestPermission==='function'){
+        const permission=await DeviceOrientationEvent.requestPermission();
+        if(permission!=='granted'){gyroStatus('センサーの使用が許可されませんでした');return;}
+      }
+      gyroEnabled=true;gyroCenter=null;gyroSteer=0;gyroEventsSeen=0;
+      window.addEventListener('deviceorientation',readDeviceTilt,{passive:true});
+      $('gyro-toggle').textContent='ジャイロ OFF';
+      $('gyro-toggle').setAttribute('aria-pressed','true');
+      gyroStatus('スマホを水平に持ち「中央合わせ」を押してね');
+    }catch(error){
+      console.warn('ジャイロを有効化できませんでした:',error);
+      gyroStatus('センサーを開始できませんでした。HTTPSとブラウザ権限を確認してください');
+    }
+  };
+  enable();
+}
+$('gyro-toggle')?.addEventListener('click',onGyroToggle);
+$('gyro-calibrate')?.addEventListener('click',()=>{
+  if(!gyroEnabled){gyroStatus('先にジャイロを有効化してください');return;}
+  if(gyroLastRaw===null){gyroStatus('端末を少し動かしてセンサーを確認してください');return;}
+  gyroCenter=gyroLastRaw;gyroSteer=0;
+  gyroStatus('中央位置を設定しました · スマホを左右に傾けて操作');
+});
+function inputState(){
+  const directional=(keys.has('a')||keys.has('arrowleft')||touchInput.left?1:0)-(keys.has('d')||keys.has('arrowright')||touchInput.right?1:0);
+  return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,
+    brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,
+    left:directional>0,right:directional<0,steer:gyroEnabled?gyroSteer:directional,
+    hand:keys.has(' ')};
+}
 function recordPlayerIncident(kind,severity=0){
   const player=game?.player;
   if(!player)return false;
@@ -958,7 +1022,7 @@ function updatePlayer(dt){
     p.renderPrevRoadY=p.renderPrevRoadYValid?p.roadY:0;
     p.collisionFxCooldown=Math.max(0,(Number(p.collisionFxCooldown)||0)-dt);
     p.collisionPulse=Math.max(0,(Number(p.collisionPulse)||0)-dt*3.8);
-    const steer=(inp.left?1:0)-(inp.right?1:0);
+    const steer=Number.isFinite(inp.steer)?inp.steer:(inp.left?1:0)-(inp.right?1:0);
     p.headingWorld=Number.isFinite(p.headingWorld)?p.headingWorld:window.GT500Race3D.sampleAt(p.progress,getReusableRoadSample(p,'physicsRoadSample')).yaw;
     if(!Number.isFinite(p.vx)||!Number.isFinite(p.vz)){
       p.vx=Math.sin(p.headingWorld)*(p.speed||0);
@@ -1125,7 +1189,7 @@ function updatePlayer(dt){
   }
   const p=game.player,inp=inputState(),car=p.car;const near=nearestOnTrack(p.x,p.y,game.track);const onTrack=near.d<game.track.width*.53;const maxSpeed=onTrack?285:100;const accel=inp.gas?155:0;const brake=inp.brake?245:0;let speed=p.speed;
   speed+=accel*dt*car.speed;speed-=brake*dt;speed-= (inp.hand?125:26)*dt;speed=Math.max(0,Math.min(maxSpeed,speed));
-  const steer=(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
+  const steer=Number.isFinite(inp.steer)?inp.steer:(inp.left?1:0)-(inp.right?1:0);const steering=(.65+Math.min(speed/200,1)*1.05)*(inp.hand?1.25:1);p.angle+=steer*steering*dt*(speed/75+0.12)*(speed>1?1:0);p.x+=Math.cos(p.angle)*speed*dt;p.y+=Math.sin(p.angle)*speed*dt;
   const nearAfter=nearestOnTrack(p.x,p.y,game.track);const onAfter=nearAfter.d<game.track.width*.56;if(!onAfter){speed*=Math.pow(.78,dt*60);p.offTrack=Math.min(1,p.offTrack+dt);}else p.offTrack=Math.max(0,p.offTrack-dt*2);
   p.speed=speed*(onAfter?1:.86);const projected=nearAfter.progress;const old=p.progress;p.progress=projected;recordPlayerSector(old,p.progress);if(old>.85&&projected<.15&&p.speed>30){p.lap++;completePlayerLap();if(p.lap>game.laps)finishRace();}
   if(p.x<0||p.x>1200||p.y<0||p.y>720){p.x=Math.max(20,Math.min(1180,p.x));p.y=Math.max(20,Math.min(700,p.y));p.speed*=.3;}

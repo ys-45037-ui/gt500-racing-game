@@ -1292,7 +1292,10 @@
       const curvature=(turn+turnNext)/Math.max(1,(prevLen+len)*.5);
       const rx=dz/len,rz=-dx/len;
       const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
-      const kerbActive=curvature>.0030;
+      // 130R kerbs continue through the 340R exit instead of disappearing
+      // when the compound corner opens out at its second radius.
+      const suzuka130R=course.id==='suzuka'&&travelled>=4520&&travelled<=4935;
+      const kerbActive=curvature>.0030||(suzuka130R&&curvature>.00115);
       const kerbColor=(Math.floor(travelled/4.35)%2===0)?red:white;
       // Degner 1/2 (Suzuka Turns 8/9): retain the red/white primary kerb,
       // then add the green/white secondary kerb and green painted runoff on the
@@ -6471,6 +6474,7 @@
   function buildRunoffAreas(course){
     const pts=visualPath(course),n=pts.length,half=course.width*.5;
     const lift=course.id==='motegi'?.85:course.id==='suzuka'?.06:.48,data=[];
+    let travelled=0;
     for(let i=0;i<n;i++){
       const prev=pts[(i+n-1)%n],a=pts[i],b=pts[(i+1)%n],next=pts[(i+2)%n];
       const dx=b[0]-a[0],dz=b[2]-a[2],len=Math.hypot(dx,dz)||1;
@@ -6479,17 +6483,32 @@
       const h3=Math.atan2(next[0]-b[0],next[2]-b[2]);
       const signed=Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1));
       const signedNext=Math.atan2(Math.sin(h3-h2),Math.cos(h3-h2));
-      const curvature=(Math.abs(signed)+Math.abs(signedNext))/Math.max(1,len+Math.hypot(next[0]-b[0],next[2]-b[2]));
-      if(curvature<.0020)continue;
+      const nextLen=Math.hypot(next[0]-b[0],next[2]-b[2]);
+      const curvature=(Math.abs(signed)+Math.abs(signedNext))/Math.max(1,len+nextLen);
+      const segmentStart=travelled;
+      travelled+=len;
+      // The 130R apron follows the full compound corner, including its broad 340R exit.
+      const suzuka130R=course.id==='suzuka'&&segmentStart>=4520&&segmentStart<=4935;
+      if(curvature<.0020&&!suzuka130R)continue;
+      if(suzuka130R&&curvature<.00115)continue;
       // Gravel traps are placed on the outside of the bend, beyond the painted kerb.
       const outside=signed>=0?-1:1,rx=dz/len,rz=-dx/len;
-      const inner=half+.92,outer=half+5.8;
+      const inner=half+.92,outer=suzuka130R?half+19.5:half+5.8;
       const bankA=Number(course.roadCross?.[i])||0,bankB=Number(course.roadCross?.[(i+1)%n])||0;
       const point=(p,offset,bank)=>[p[0]+rx*outside*offset,p[1]+lift+.043+bank*outside*offset,p[2]+rz*outside*offset];
       const a1=point(a,inner,bankA),b1=point(b,inner,bankB),b2=point(b,outer,bankB),a2=point(a,outer,bankA);
       const variation=Math.sin(i*12.9898+course.id.length*7.17)*.5+.5;
       const color=parseHex(variation>.68?'#918e82':variation>.36?'#817f76':'#73766f');
-      if(course.id==='fuji'){
+      if(suzuka130R){
+        // Suzuka's high-speed 130R has a deliberately broader outside safety zone.
+        // Keep the near-kerb gravel compact, then widen into a lighter outer apron.
+        const mid=half+8.2;
+        const midA=point(a,mid,bankA),midB=point(b,mid,bankB);
+        const innerGravel=parseHex(variation>.55?'#777970':'#696d67');
+        const outerGravel=parseHex(variation>.55?'#8a887d':'#7e8077');
+        pushQuad(data,a1,b1,midB,midA,innerGravel);
+        pushQuad(data,midA,midB,b2,a2,outerGravel);
+      }else if(course.id==='fuji'){
         // Fuji uses visible painted green asphalt beyond many red/white kerbs,
         // with gravel remaining farther out rather than one uniform gravel apron.
         const greenOuter=half+2.55,greenA=point(a,greenOuter,bankA),greenB=point(b,greenOuter,bankB);
@@ -6514,7 +6533,7 @@
         const p3=[center[0]+rx*size*1.6,center[1],center[2]+rz*size*1.6];
         pushTriangle(data,p1,p2,p3,parseHex(i%18?'#a19c8d':'#585f5c'));
       }
-      if(i%20===0&&curvature>.0030){
+      if(!suzuka130R&&i%20===0&&curvature>.0030){
         const tireBase=point(a,half+6.35,bankA);
         appendRaceTireStack(data,tireBase,[dx/len,dz/len],i);
       }

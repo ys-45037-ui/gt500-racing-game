@@ -265,3 +265,30 @@
 @media(max-width:760px){.vehicle-model-override-grid{grid-template-columns:1fr}}
 
 /* Licensed real-world track photographs used as distant backdrops and facility context. */
+
+/* Mobile race controls and motion steering */
+.touch-controls{align-items:stretch;flex-wrap:wrap;gap:7px}
+.touch-controls button{min-height:48px;min-width:54px;touch-action:none;user-select:none;-webkit-user-select:none}
+.touch-controls button:active{background:#31566a;border-color:var(--cyan)}
+#gyro-toggle[aria-pressed="true"]{background:#14564f;border-color:#63d5cb;color:#d9fffa}
+#gyro-calibrate{background:#263747;border-color:#405565;color:#e8eef2}
+#gyro-status{flex:1 1 100%;font-size:10px;color:#9fb4c1;min-height:16px;align-self:center}
+.orientation-hint{display:none}
+@media(max-width:900px){
+  .race-screen{padding:10px}
+  .game-frame{width:100%}
+  .race-bottom{align-items:flex-start}
+  .touch-controls{width:100%;display:flex;justify-content:space-between}
+  .touch-controls button{flex:1 1 14%;padding:12px 5px;font-size:10px}
+  .race-controls{flex-wrap:wrap;justify-content:flex-end}
+  .race-controls .btn{padding:9px 10px}
+}
+@media(max-width:900px) and (orientation:portrait){
+  .orientation-hint{display:block;padding:8px 10px;text-align:center;color:#b9d5d9;background:#122b35;border-top:1px solid #34545c;font-size:10px}
+}
+@media(max-width:480px){
+  .touch-controls button{min-height:46px;font-size:9px}
+  #gyro-status{font-size:9px}
+  .race-hud{flex-wrap:wrap}
+  .race-hud>div{min-width:17%}
+}

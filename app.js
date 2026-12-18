@@ -831,23 +831,31 @@ function bindHold(id,key){const el=$(id);if(!el)return;const down=e=>{e.preventD
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 let gyroEnabled=false,gyroSteer=0,gyroCenter=null,gyroLastRaw=null,gyroEventsSeen=0;
 function readDeviceTilt(event){
-  const angle=Number(screen.orientation?.angle ?? window.orientation ?? 0);
+  // Convert device axes into the screen's horizontal tilt axis. iOS Safari may
+  // expose window.orientation even when screen.orientation.angle remains zero.
+  const legacyAngle=Number(window.orientation);
+  const screenAngle=Number(screen.orientation?.angle);
+  const angle=Math.abs(legacyAngle)===90?legacyAngle:
+    (Math.abs(screenAngle)===90?screenAngle:0);
+  const landscape=Math.abs(angle)===90 ||
+    (angle===0&&window.matchMedia?.('(orientation: landscape)').matches);
   let raw;
-  if(Math.abs(angle)===90){
-    raw=Number(event.beta);
-    if(!Number.isFinite(raw))return;
-    if(angle<0)raw=-raw;
+  if(landscape){
+    const beta=Number(event.beta);
+    if(!Number.isFinite(beta))return;
+    raw=angle<0?beta:-beta;
   }else{
     raw=Number(event.gamma);
     if(!Number.isFinite(raw))return;
   }
   gyroLastRaw=raw;gyroEventsSeen++;
   if(gyroCenter===null)gyroCenter=raw;
-  const delta=raw-gyroCenter,deadZone=2.0,range=22;
-  const magnitude=Math.max(0,Math.abs(delta)-deadZone)/range;
-  // Invert device tilt so tilting the phone right steers the car right.
-  const target=-Math.sign(delta)*Math.min(1,magnitude);
-  gyroSteer+=(target-gyroSteer)*.28;
+  const delta=raw-gyroCenter,deadZone=1.5,range=18;
+  const magnitude=Math.min(1,Math.max(0,Math.abs(delta)-deadZone)/range);
+  // Positive screen-horizontal tilt means the phone's right edge is lowered:
+  // map that directly to positive (right) steering in the vehicle physics.
+  const target=Math.sign(delta)*magnitude;
+  gyroSteer+=(target-gyroSteer)*.32;
 }
 function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}
 function onGyroToggle(){

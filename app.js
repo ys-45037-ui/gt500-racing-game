@@ -845,7 +845,7 @@ function readDeviceTilt(event){
   if(gyroCenter===null)gyroCenter=raw;
   const delta=raw-gyroCenter,deadZone=2.0,range=22;
   const magnitude=Math.max(0,Math.abs(delta)-deadZone)/range;
-  const target=Math.sign(delta)*Math.min(1,magnitude);
+  // Invert device tilt so tilting the phone right steers the car right.\n  const target=-Math.sign(delta)*Math.min(1,magnitude);
   gyroSteer+=(target-gyroSteer)*.28;
 }
 function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}

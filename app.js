@@ -809,7 +809,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden)pauseWhenUnfocused();
   else if(game)game.last=performance.now();
 });
-function bindHold(id,key){const el=$(id);const down=e=>{e.preventDefault();touchInput[key]=true;};const up=e=>{e.preventDefault();touchInput[key]=false;};el.addEventListener('pointerdown',down);['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,up));}
+function bindHold(id,key){const el=$(id);if(!el)return;const down=e=>{e.preventDefault();touchInput[key]=true;el.classList.add('is-pressed');try{el.setPointerCapture(e.pointerId);}catch(_){}};const up=e=>{e.preventDefault();touchInput[key]=false;el.classList.remove('is-pressed');};el.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
 let gyroEnabled=false,gyroSteer=0,gyroCenter=null,gyroLastRaw=null,gyroEventsSeen=0;
 function readDeviceTilt(event){

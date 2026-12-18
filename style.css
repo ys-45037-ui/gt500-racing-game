@@ -713,3 +713,37 @@
     left: auto;
   }
 }
+
+
+/* Small pause/resume control beside fullscreen; map and telemetry stay visible. */
+.race-view-tools .pause-compact {
+  width: 34px;
+  min-width: 34px;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(220,245,247,.72);
+  border-radius: 5px;
+  background: rgba(4,13,20,.76);
+  color: #fff;
+  font: 900 13px var(--display);
+  line-height: 1;
+  touch-action: manipulation;
+}
+.race-view-tools .pause-compact[aria-pressed="true"] {
+  background: #a35a22;
+  border-color: #ffd19a;
+  color: #fff;
+}
+@media (max-width: 900px) {
+  .race-view-tools .pause-compact {
+    width: 31px;
+    min-width: 31px;
+    height: 31px;
+    min-height: 31px;
+    font-size: 12px;
+  }
+}

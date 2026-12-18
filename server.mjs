@@ -115,8 +115,8 @@ async function handleVehicleModelApi(req,res,url){
     for(const maker of VEHICLE_MAKERS){
       try{
         const stat=await fs.promises.stat(vehicleModelFile(maker));
-        models.push({maker,available:stat.isFile()||bundledArchiveExists,sizeBytes:stat.size});
-      }catch{models.push({maker,available:bundledArchiveExists,sizeBytes:0});}
+        models.push({maker,available:stat.isFile()||bundledArchiveExists,sizeBytes:stat.size,source:stat.isFile()?'shared':bundledArchiveExists?'bundled':'none'});
+      }catch{models.push({maker,available:bundledArchiveExists,sizeBytes:0,source:bundledArchiveExists?'bundled':'none'});}
     }
     sendJson(res,200,{
       models,
@@ -142,7 +142,7 @@ async function handleVehicleModelApi(req,res,url){
     if(req.headers['if-none-match']===etag){res.writeHead(304,{'ETag':etag,'Cache-Control':'public, max-age=31536000, immutable'});res.end();return true;}
     res.writeHead(200,{
       'Content-Type':'model/gltf-binary','Content-Encoding':'br','Vary':'Accept-Encoding',
-      'Content-Length':size,'ETag':etag,
+      'Content-Length':size,'ETag':etag,'X-GT500-Model-Source':bundled?'bundled':'shared',
       'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'
     });
     if(req.method==='HEAD'){res.end();return true;}

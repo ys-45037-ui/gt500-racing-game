@@ -4369,7 +4369,12 @@
     }
     const indices=vertexCount<=65535?new Uint16Array(rawIndices):new Uint32Array(rawIndices);
     for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
-    const distanceLod=buildVehicleDistanceLod(interleaved,indices);
+    // Mobile browsers have a much tighter JS/GPU memory budget. Building the
+    // optional distance mesh uses large temporary Maps and typed arrays; keep
+    // the full-resolution GLB body and skip only that optional derived mesh.
+    const mobileVehicleRuntime=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      ||((navigator.maxTouchPoints||0)>1&&Math.min(screen.width||0,screen.height||0)<900);
+    const distanceLod=mobileVehicleRuntime?null:buildVehicleDistanceLod(interleaved,indices);
     return {maker,fileName,interleaved,indices,vertexCount,indexCount:indices.length,
       triangleCount:indices.length/3,indexType:indices instanceof Uint16Array?'uint16':'uint32',
       lodInterleaved:distanceLod?.interleaved||null,lodIndices:distanceLod?.indices||null,
@@ -4382,8 +4387,9 @@
     if(!gl||gl.isContextLost?.())return false;
     const needsUint32=model.indices instanceof Uint32Array
       ||model.lodIndices instanceof Uint32Array;
-    if(needsUint32&&!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
-    if(needsUint32&&!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
+    const webgl2=typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext;
+    if(needsUint32&&!webgl2&&!uintElementIndices)uintElementIndices=gl.getExtension('OES_element_index_uint');
+    if(needsUint32&&!webgl2&&!uintElementIndices)throw new Error('このGPUのWebGLでは32bitインデックス描画が利用できません');
     const old=importedVehicleMeshes.get(model.maker);
     if(old){
       if(old.buffer)gl.deleteBuffer(old.buffer);if(old.indexBuffer)gl.deleteBuffer(old.indexBuffer);
@@ -4501,10 +4507,13 @@
             }
           }catch(error){console.warn('Bundled '+maker+' vehicle model is not available:',error);}
         }
-        if(!model&&sharedVehicleModels.has(maker)){
+        // Try the shared endpoint even if the manifest request failed. On mobile,
+        // a transient manifest failure must not prevent a valid model download.
+        if(!model){
           try{
             const response=await fetch('./api/vehicle-models/'+maker,{credentials:'same-origin',cache:'force-cache'});
             if(!response.ok)throw new Error('HTTP '+response.status);
+            sharedVehicleModels.add(maker);
             const bytes=await response.arrayBuffer();
             model=parseGlbVehicle(bytes,maker,maker+' shared GT500 3D model.glb');
             importedVehicleModels.set(maker,model);

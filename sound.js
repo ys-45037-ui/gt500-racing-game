@@ -66,10 +66,10 @@
     engineFilter.Q.value = .72;
     engineBus.connect(engineFilter).connect(master);
 
-    nodes.primary = oscillator('sawtooth', 90, engineBus, .019);
-    nodes.secondary = oscillator('triangle', 180, engineBus, .008);
-    nodes.upper = oscillator('sawtooth', 270, engineBus, .0038);
-    nodes.block = oscillator('sine', 45, engineBus, .010);
+    nodes.primary = oscillator('sawtooth', 90, engineBus, .075);
+    nodes.secondary = oscillator('triangle', 180, engineBus, .032);
+    nodes.upper = oscillator('sawtooth', 270, engineBus, .016);
+    nodes.block = oscillator('sine', 45, engineBus, .040);
     nodes.turbo = oscillator('sine', 1050, engineBus, .0001);
     nodes.turbo.filter = context.createBiquadFilter();
     // The quiet turbine line is deliberately narrow and sits above the exhaust harmonics.
@@ -81,8 +81,8 @@
     nodes.turbo.filter.connect(engineBus);
 
     const noise = noiseBuffer();
-    nodes.exhaust = noiseLayer(noise, 'lowpass', 620, .65, engineBus, .010);
-    nodes.intake = noiseLayer(noise, 'bandpass', 1450, .82, engineBus, .0001);
+    nodes.exhaust = noiseLayer(noise, 'lowpass', 620, .65, engineBus, .040);
+    nodes.intake = noiseLayer(noise, 'bandpass', 1450, .82, engineBus, .0004);
     nodes.road = noiseLayer(noise, 'lowpass', 560, .7, master, .0001);
     nodes.wind = noiseLayer(noise, 'highpass', 180, .65, master, .0001);
     nodes.tire = noiseLayer(noise, 'bandpass', 2050, 2.1, master, .0001);
@@ -167,7 +167,7 @@
       return false;
     }
     muted = false;
-    smooth(master.gain, .76, .10);
+    smooth(master.gain, .92, .10);
     return true;
   }
   async function resume() {
@@ -180,13 +180,13 @@
       smooth(master.gain, 0, .03);
       return false;
     }
-    smooth(master.gain, muted ? 0 : .76, .10);
+    smooth(master.gain, muted ? 0 : .92, .10);
     return true;
   }
   function setMuted(value) {
     muted = !!value;
     if (context) {
-      smooth(master.gain, muted || paused ? 0 : .76, .035);
+      smooth(master.gain, muted || paused ? 0 : .92, .035);
       if (muted) scheduleSuspend();
     }
   }
@@ -282,19 +282,19 @@
     smooth(nodes.block.osc.frequency, firingHz * .5);
     smooth(nodes.turbo.osc.frequency, 650 + rpm * .24 + throttle * 240);
     smooth(nodes.turbo.gain.gain, .001 + throttle * (.009 + speedRatio * .009));
-    smooth(nodes.exhaust.gain.gain, .007 + throttle * .018 + ratio * .004);
-    smooth(nodes.intake.gain.gain, .0005 + throttle * (.018 + speedRatio * .009));
-    smooth(nodes.road.gain.gain, .002 + Math.pow(speedRatio, 1.7) * .013);
-    smooth(nodes.wind.gain.gain, .0005 + Math.pow(speedRatio, 2.4) * .031);
+    smooth(nodes.exhaust.gain.gain, .026 + throttle * .052 + ratio * .012);
+    smooth(nodes.intake.gain.gain, .002 + throttle * (.050 + speedRatio * .025));
+    smooth(nodes.road.gain.gain, .006 + Math.pow(speedRatio, 1.7) * .026);
+    smooth(nodes.wind.gain.gain, .002 + Math.pow(speedRatio, 2.4) * .060);
     smooth(nodes.wind.filter.frequency, 420 + speedRatio * 3000);
     smooth(nodes.tire.filter.frequency, 1600 + slip * 1450);
-    smooth(nodes.tire.gain.gain, Math.max(0, slip - .075) * .050 + (offTrack > .08 ? offTrack * .006 : 0));
-    smooth(nodes.brake.gain.gain, brake * speedRatio * .014);
-    smooth(nodes.gravel.gain.gain, offTrack * (.004 + speedRatio * .022));
-    smooth(nodes.primary.gain.gain, .014 + throttle * .012);
-    smooth(nodes.secondary.gain.gain, .006 + throttle * .004);
-    smooth(nodes.upper.gain.gain, .0028 + throttle * .002);
-    smooth(nodes.block.gain.gain, .008 + throttle * .003);
+    smooth(nodes.tire.gain.gain, Math.max(0, slip - .075) * .085 + (offTrack > .08 ? offTrack * .012 : 0));
+    smooth(nodes.brake.gain.gain, brake * speedRatio * .030);
+    smooth(nodes.gravel.gain.gain, offTrack * (.010 + speedRatio * .040));
+    smooth(nodes.primary.gain.gain, .045 + throttle * .035);
+    smooth(nodes.secondary.gain.gain, .018 + throttle * .012);
+    smooth(nodes.upper.gain.gain, .008 + throttle * .006);
+    smooth(nodes.block.gain.gain, .024 + throttle * .010);
     smooth(nodes.exhaust.filter.frequency, 440 + ratio * 310);
     smooth(nodes.intake.filter.frequency, 800 + speedRatio * 1100 + throttle * 650);
 

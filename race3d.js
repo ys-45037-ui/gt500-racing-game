@@ -4469,8 +4469,10 @@
           const manifest=await manifestResponse.json();
           // Refresh, rather than only add, so a free-server restart that cleared
           // /tmp also clears stale "shared" flags from this still-open browser tab.
-          sharedVehicleModels.clear();
-          for(const entry of manifest.models||[])if(VEHICLE_MODEL_MAKERS.includes(entry.maker)&&entry.available)sharedVehicleModels.add(entry.maker);
+          sharedVehicleModels.clear();bundledVehicleModels.clear();
+          for(const entry of manifest.models||[])if(VEHICLE_MODEL_MAKERS.includes(entry.maker)&&entry.available){
+            if(entry.source==='bundled')bundledVehicleModels.add(entry.maker);else sharedVehicleModels.add(entry.maker);
+          }
         }
       }catch(error){console.warn('Shared GT500 vehicle library is not reachable:',error);}
       for(const maker of VEHICLE_MODEL_MAKERS){
@@ -4523,7 +4525,8 @@
           try{
             const response=await fetch('./api/vehicle-models/'+maker,{credentials:'same-origin',cache:'force-cache'});
             if(!response.ok)throw new Error('HTTP '+response.status);
-            sharedVehicleModels.add(maker);
+            if(response.headers.get('X-GT500-Model-Source')==='bundled')bundledVehicleModels.add(maker);
+            else sharedVehicleModels.add(maker);
             const bytes=await response.arrayBuffer();
             model=parseGlbVehicle(bytes,maker,maker+' shared GT500 3D model.glb');
             importedVehicleModels.set(maker,model);

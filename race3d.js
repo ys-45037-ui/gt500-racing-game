@@ -4195,10 +4195,10 @@
     });
     return vehicleModelDbPromise;
   }
-  function readVehicleModelRecords(){
+  function readVehicleModelRecord(maker){
     return openVehicleModelDb().then(db=>new Promise((resolve,reject)=>{
-      const tx=db.transaction('models','readonly'),request=tx.objectStore('models').getAll();
-      request.onsuccess=()=>resolve(request.result||[]);
+      const tx=db.transaction('models','readonly'),request=tx.objectStore('models').get(maker);
+      request.onsuccess=()=>resolve(request.result||null);
       request.onerror=()=>reject(request.error||new Error('保存済み車体モデルを読み込めません'));
     }));
   }
@@ -4450,10 +4450,15 @@
   async function restoreVehicleModels(){
     if(vehicleRestorePromise)return vehicleRestorePromise;
     vehicleRestorePromise=(async()=>{
-      let records=[];
-      try{records=await readVehicleModelRecords();}
-      catch(error){console.warn('Browser model storage unavailable; shared GT500 models will be loaded in memory:',error);}
-      const saved=new Map(records.filter(record=>record?.arrayBuffer&&VEHICLE_MODEL_MAKERS.includes(record.maker)).map(record=>[record.maker,record]));
+      // Do not read all three ~10 MB GLBs into memory at once. Mobile
+      // browsers can otherwise hold 30 MB of IndexedDB ArrayBuffers in addition
+      // to decoded vertex arrays and GPU buffers during startup.
+      let browserStorageAvailable=true;
+      try{await openVehicleModelDb();}
+      catch(error){
+        browserStorageAvailable=false;
+        console.warn('Browser model storage unavailable; shared GT500 models will be loaded in memory:',error);
+      }
       try{
         const manifestResponse=await fetch('./api/vehicle-models',{credentials:'same-origin',cache:'no-store'});
         if(manifestResponse.ok){
@@ -4466,17 +4471,18 @@
       }catch(error){console.warn('Shared GT500 vehicle library is not reachable:',error);}
       for(const maker of VEHICLE_MODEL_MAKERS){
         let model=importedVehicleModels.get(maker)||null;
-        if(!model){
-          const record=saved.get(maker);
-          if(record){
-            try{model=parseGlbVehicle(record.arrayBuffer,maker,record.fileName||maker+'.glb');}
-            catch(error){console.warn('Saved '+maker+' GLB was invalid; the shared game model will be tried:',error);}
-          }
+        let localRecord=null;
+        if(browserStorageAvailable){
+          try{localRecord=await readVehicleModelRecord(maker);}
+          catch(error){console.warn('Saved '+maker+' GLB record could not be read:',error);}
+        }
+        if(!model&&localRecord?.arrayBuffer){
+          try{model=parseGlbVehicle(localRecord.arrayBuffer,maker,localRecord.fileName||maker+'.glb');}
+          catch(error){console.warn('Saved '+maker+' GLB was invalid; the shared game model will be tried:',error);}
         }
         // Render's free instance may restart and lose its temporary /tmp model
         // library. Re-publish a valid browser-cached GLB so the next participant can
         // download it from this active server instance without a paid persistent disk.
-        const localRecord=saved.get(maker);
         if(model&&localRecord?.arrayBuffer&&!sharedVehicleModels.has(maker)){
           try{
             const response=await fetch('./api/vehicle-models/'+maker,{

@@ -517,6 +517,11 @@ function endRace(message='レースを終了しました。'){
   clearInterval(countdownTimer);countdownTimer=0;
   setRaceLoading(false);
   if(!game)return;
+  const raceScreen=$('race-screen');
+  raceScreen?.classList.remove('is-immersive');
+  if(document.fullscreenElement&&document.exitFullscreen){
+    try{document.exitFullscreen().catch(error=>console.info('Fullscreen exit skipped:',error));}catch(error){console.info('Fullscreen exit skipped:',error);}
+  }
   window.GT500Sound?.stop?.();
   game=null;paused=false;$('race-screen').classList.add('hidden');$('setup-screen').classList.remove('hidden');$('finish-overlay').classList.add('hidden');$('countdown').classList.add('hidden');
   const raceCanvas=$('race-canvas'),previewStage=$('garage-preview-stage');
@@ -1843,10 +1848,16 @@ async function toggleRaceFullscreen(){
   const active=!!document.fullscreenElement||raceView.classList.contains('is-immersive');
   if(active){
     raceView.classList.remove('is-immersive');
-    if(document.fullscreenElement){try{await document.exitFullscreen();}catch(e){console.warn('Fullscreen exit failed:',e);}}
+    syncRaceViewButtons();
+    if(document.fullscreenElement&&document.exitFullscreen){
+      try{await document.exitFullscreen();}catch(e){console.warn('Fullscreen exit failed:',e);}
+    }
     try{if(screen.orientation?.unlock)screen.orientation.unlock();}catch(_){}
   }else{
+    // Apply the CSS full-viewport mode immediately. This is the reliable path
+    // on iPhone browsers where requestFullscreen for regular elements is absent.
     raceView.classList.add('is-immersive');
+    syncRaceViewButtons();
     if(raceView.requestFullscreen){
       try{await raceView.requestFullscreen();}catch(e){console.info('Native fullscreen unavailable; using immersive layout:',e);}
     }
@@ -1870,3 +1881,6 @@ document.addEventListener('keydown',e=>{
   syncRaceViewButtons();
 });
 window.addEventListener('orientationchange',syncRaceViewButtons,{passive:true});
+window.addEventListener('resize',syncRaceViewButtons,{passive:true});
+window.visualViewport?.addEventListener('resize',syncRaceViewButtons,{passive:true});
+syncRaceViewButtons();

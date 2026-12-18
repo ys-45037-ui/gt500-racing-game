@@ -339,3 +339,53 @@
 @media (max-width: 900px) and (orientation: portrait) {
   .mobile-pedals { display:none; }
 }
+
+
+/* Race display controls: immersive mode, compact overlays and optional map/data. */
+.race-view-tools{position:absolute;z-index:12;top:9px;right:9px;display:flex;gap:5px}
+.race-view-tools button{min-height:30px;padding:5px 9px;border:1px solid #a7c0c5a6;border-radius:5px;background:rgba(5,15,22,.58);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);color:#f3fbfc;font:800 9px var(--display);letter-spacing:.5px;touch-action:manipulation}
+.race-view-tools button[aria-pressed="false"]{opacity:.55;background:rgba(5,15,22,.3)}
+.game-frame.hide-map canvas.track-minimap{display:none!important}
+.game-frame.hide-telemetry .race-telemetry{display:none!important}
+#race-screen.is-immersive{position:fixed;z-index:9999;inset:0;width:100vw;height:100dvh;max-width:none;margin:0;padding:4px;background:#071018;overflow:hidden;border:0;border-radius:0;display:flex;flex-direction:column;gap:3px}
+#race-screen.is-immersive .race-header{flex:0 0 auto;margin:0;min-height:28px;align-items:center}
+#race-screen.is-immersive .race-header h2{font-size:12px}
+#race-screen.is-immersive .race-hud{gap:9px}
+#race-screen.is-immersive .race-hud small{font-size:7px;letter-spacing:.3px}
+#race-screen.is-immersive .race-hud strong{font-size:11px}
+#race-screen.is-immersive .game-frame{flex:1 1 auto;min-height:0;width:100%;height:auto;max-width:none;aspect-ratio:auto;margin:0}
+#race-screen.is-immersive .game-frame canvas:not(.track-minimap){width:100%;height:100%;aspect-ratio:auto}
+#race-screen.is-immersive .race-bottom{flex:0 0 auto;width:100%;margin:0;padding:2px 0 0;min-height:34px}
+#race-screen.is-immersive .race-note{display:none}
+#race-screen.is-immersive .race-telemetry{left:7px;top:7px;width:88px;padding:5px 6px;background:rgba(4,12,18,.48);border-color:#91a8ad77}
+#race-screen.is-immersive .race-telemetry .telemetry-speed strong{font-size:21px}
+#race-screen.is-immersive .race-telemetry .telemetry-speed span{font-size:8px}
+#race-screen.is-immersive .race-telemetry .telemetry-gear{margin-top:2px;font-size:7px}
+#race-screen.is-immersive .race-telemetry .telemetry-gear b{font-size:14px}
+#race-screen.is-immersive .race-telemetry .telemetry-draft,
+#race-screen.is-immersive .race-telemetry .telemetry-tire,
+#race-screen.is-immersive .race-telemetry>small{display:none}
+#race-screen.is-immersive canvas.track-minimap{top:7px;left:auto;right:7px;width:clamp(76px,12vw,112px);opacity:.72;border-color:#d3e0df88}
+#race-screen.is-immersive .mobile-pedals .pedal-button{width:clamp(66px,10vh,94px);height:clamp(66px,10vh,94px);bottom:3%}
+#race-screen.is-immersive .race-view-tools{top:7px;right:calc(clamp(76px,12vw,112px) + 14px)}
+#race-screen.is-immersive .race-view-tools button{min-height:27px;padding:4px 7px;font-size:8px}
+#race-screen.is-immersive .touch-controls{gap:5px}
+#race-screen.is-immersive .touch-controls button{min-height:29px;padding:4px 8px;font-size:8px}
+#race-screen.is-immersive #gyro-status{font-size:8px}
+@media(max-width:900px) and (orientation:landscape){
+  #race-screen.is-immersive .race-header{display:none}
+  #race-screen.is-immersive .race-bottom{min-height:32px}
+  #race-screen.is-immersive .game-frame{height:calc(100dvh - 42px)}
+  #race-screen.is-immersive .touch-controls{justify-content:center}
+  #race-screen.is-immersive .race-view-tools{right:calc(clamp(76px,12vw,112px) + 12px)}
+}
+@media(max-width:900px) and (orientation:portrait){
+  #race-screen.is-immersive .game-frame{height:calc(100dvh - 82px)}
+  #race-screen.is-immersive .race-header{display:none}
+  #race-screen.is-immersive .race-bottom{min-height:76px}
+  #race-screen.is-immersive .mobile-pedals{display:none}
+}
+@media(min-width:901px){
+  #race-screen.is-immersive .race-header{display:flex}
+  #race-screen.is-immersive .game-frame{height:calc(100dvh - 110px)}
+}

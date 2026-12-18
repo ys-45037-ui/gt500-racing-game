@@ -748,3 +748,41 @@
     font-size: 9px;
   }
 }
+
+
+/* Progressive gyro steering feedback: centered at zero, growing smoothly in either direction. */
+.gyro-steering-meter{
+  display:grid;grid-template-columns:auto auto minmax(90px,1fr) auto auto;
+  align-items:center;gap:7px;flex:1 1 100%;min-width:0;
+  padding:6px 9px;border:1px solid #304653;border-radius:4px;
+  background:rgba(8,18,27,.76);color:#b9cbd3;
+}
+.gyro-meter-caption{font-size:9px;font-weight:700;letter-spacing:.04em;color:#d2e3e8}
+.gyro-meter-left,.gyro-meter-right{font-size:9px;color:#8fa8b5}
+.gyro-steering-track{
+  position:relative;height:10px;min-width:0;border-radius:6px;overflow:visible;
+  background:linear-gradient(90deg,#254c65 0%,#1b303e 48%,#1b303e 52%,#315b58 100%);
+  border:1px solid #45606f;
+}
+.gyro-steering-track:before{
+  content:"";position:absolute;z-index:1;left:50%;top:-3px;bottom:-3px;
+  width:2px;transform:translateX(-50%);background:#e4f2f4;opacity:.85;
+}
+#gyro-steering-fill{
+  position:absolute;top:1px;height:6px;min-width:0;border-radius:4px;
+  background:#5bd6c6;box-shadow:0 0 5px rgba(91,214,198,.55);
+}
+#gyro-steering-marker{
+  position:absolute;top:-4px;width:4px;height:16px;transform:translateX(-50%);
+  border:1px solid #f5ffff;border-radius:2px;background:#5bd6c6;
+  box-shadow:0 0 5px rgba(91,214,198,.7);
+}
+#gyro-steering-value{
+  min-width:43px;text-align:right;font-size:9px;font-weight:700;
+  color:#e4f7f5;font-variant-numeric:tabular-nums;
+}
+#gyro-status{line-height:1.45}
+@media(max-width:480px){
+  .gyro-steering-meter{grid-template-columns:auto auto minmax(65px,1fr) auto auto;gap:5px;padding:6px}
+  .gyro-meter-caption,.gyro-meter-left,.gyro-meter-right,#gyro-steering-value{font-size:8px}
+}

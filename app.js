@@ -468,7 +468,7 @@ async function startRace(fromOnline){
       if(peerNow-(peer.received||0)>4500)peerStates.delete(peerId);
       else{peer.renderPrev=null;peer.renderPrevReceived=peer.received;}
     }
-    paused=false;$('pause-race').textContent='一時停止';$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
+    paused=false;syncPauseButtons();$('finish-overlay').classList.add('hidden');$('race-event')?.classList.add('hidden');$('countdown').classList.remove('hidden');$('countdown').textContent='3';
     const laps=Number($('laps').value),difficulty=Number($('ai-level').value);
     const ai=[];const aiCount=mode==='timeattack'?0:(fromOnline&&room?Math.max(0,15-room.players.length):14);
     const startProgress=.001,gridLane=2.1,trackLength=window.GT500Race3D.length;
@@ -774,10 +774,21 @@ function checkRaceFinishPhase(now){
 
 $('back-to-menu').addEventListener('click',()=>endRace());$('quit-race').addEventListener('click',()=>endRace());
 $('export-telemetry').addEventListener('click',()=>window.GT500Telemetry?.exportCSV());
-$('pause-race').addEventListener('click',()=>{
+function syncPauseButtons(){
+  const label=paused?'再開':'一時停止';
+  const desktopPause=$('pause-race'),mobilePause=$('pause-race-mobile');
+  if(desktopPause)desktopPause.textContent=label;
+  if(mobilePause){
+    mobilePause.textContent=paused?'▶':'Ⅱ';
+    mobilePause.setAttribute('aria-label',paused?'レースを再開':'レースを一時停止');
+    mobilePause.setAttribute('aria-pressed',String(paused));
+    mobilePause.title=label;
+  }
+}
+function toggleRacePause(){
   if(!game||!game.raceActive||game.finished)return;
   paused=!paused;
-  $('pause-race').textContent=paused?'再開':'一時停止';
+  syncPauseButtons();
   if(paused){
     game.pauseStartedAt=performance.now();
     clearRaceInputs();
@@ -794,7 +805,9 @@ $('pause-race').addEventListener('click',()=>{
     window.GT500Sound?.resume?.().then(syncSoundButton).catch(error=>console.warn('Audio resume was blocked:',error));
     requestAnimationFrame(loop);
   }
-});
+}
+$('pause-race')?.addEventListener('click',toggleRacePause);
+$('pause-race-mobile')?.addEventListener('click',toggleRacePause);
 const keys=new Set();
 window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());});
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
@@ -803,7 +816,7 @@ function pauseWhenUnfocused(){
   clearRaceInputs();
   if(game&&!paused){
     paused=true;
-    $('pause-race').textContent='再開';
+    syncPauseButtons();
     if(game.raceActive)game.pauseStartedAt=performance.now();
   }
   if(game)game.last=performance.now();
@@ -1836,7 +1849,7 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
 /* Immersive race view works with native Fullscreen where supported and a fixed
    viewport fallback on iOS browsers that do not expose element fullscreen. */
 const raceView=$('race-screen'),gameFrame=document.querySelector('.game-frame');
-const fullBtn=$('fullscreen-toggle'),mapBtn=$('map-toggle'),dataBtn=$('telemetry-toggle');
+const fullBtn=$('fullscreen-toggle');
 function syncRaceViewButtons(){
   const active=!!document.fullscreenElement||raceView?.classList.contains('is-immersive');
   if(fullBtn){
@@ -1844,8 +1857,6 @@ function syncRaceViewButtons(){
     fullBtn.setAttribute('aria-label',active?'全画面表示を終了':'レース画面を全画面表示');
     fullBtn.setAttribute('aria-pressed',String(active));
   }
-  if(mapBtn)mapBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-map')));
-  if(dataBtn)dataBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-telemetry')));
 }
 async function toggleRaceFullscreen(){
   if(!raceView)return;
@@ -1870,12 +1881,6 @@ async function toggleRaceFullscreen(){
   syncRaceViewButtons();
 }
 fullBtn?.addEventListener('click',toggleRaceFullscreen);
-mapBtn?.addEventListener('click',()=>{
-  gameFrame?.classList.toggle('hide-map');syncRaceViewButtons();
-});
-dataBtn?.addEventListener('click',()=>{
-  gameFrame?.classList.toggle('hide-telemetry');syncRaceViewButtons();
-});
 document.addEventListener('fullscreenchange',()=>{
   if(!document.fullscreenElement)raceView?.classList.remove('is-immersive');
   syncRaceViewButtons();

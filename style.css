@@ -95,7 +95,7 @@
 .race-hud div{min-width:58px}
 #best-lap-value{color:#9ce6d7}
 #gap-value{color:#f4d18a}
-.race-event{position:absolute;z-index:7;left:50%;bottom:52px;transform:translate(-50%,14px);opacity:0;pointer-events:none;max-width:calc(100% - 24px);padding:10px 16px;border:1px solid #78949b;background:rgba(5,14,21,.92);color:#f3f7f5;font:800 12px var(--display);letter-spacing:1.3px;text-align:center;white-space:normal;box-shadow:0 8px 28px #0008;transition:opacity .18s ease,transform .18s ease}
+.race-event{position:absolute;z-index:7;left:50%;bottom:38px;transform:translate(-50%,8px);opacity:0;pointer-events:none;width:max-content;max-width:min(70%,360px);padding:5px 9px;border:1px solid rgba(120,148,155,.48);border-radius:4px;background:rgba(5,14,21,.66);color:rgba(243,247,245,.88);font:600 9px var(--display);letter-spacing:.35px;text-align:center;white-space:normal;box-shadow:0 2px 8px #0004;transition:opacity .18s ease,transform .18s ease}
 .race-event.show{opacity:1;transform:translate(-50%,0)}
 .race-event[data-kind="success"]{border-color:#4a9c8c;color:#a8f1dc}
 .race-event[data-kind="penalty"]{border-color:#d18b51;color:#ffd09a}
@@ -123,7 +123,7 @@
   .race-hud{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
   .race-hud div{min-width:0}
   .race-hud strong{font-size:14px!important}
-  .race-event{bottom:45px;font-size:10px;letter-spacing:.8px;padding:8px 10px}
+  .race-event{bottom:30px;max-width:min(68%,300px);font-size:8px;letter-spacing:.2px;padding:4px 7px}
   .results-list li{grid-template-columns:28px minmax(0,1fr) 72px;gap:6px;padding:5px 6px}
   .result-time{font-size:10px}
   .results-actions{justify-content:stretch}
@@ -729,7 +729,7 @@
   border-radius: 5px;
   background: rgba(4,13,20,.76);
   color: #fff;
-  font: 900 13px var(--display);
+  font: 800 9px var(--display);
   line-height: 1;
   touch-action: manipulation;
 }

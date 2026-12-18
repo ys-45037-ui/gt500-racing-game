@@ -850,12 +850,15 @@ function readDeviceTilt(event){
   }
   gyroLastRaw=raw;gyroEventsSeen++;
   if(gyroCenter===null)gyroCenter=raw;
-  const delta=raw-gyroCenter,deadZone=1.5,range=18;
-  const magnitude=Math.min(1,Math.max(0,Math.abs(delta)-deadZone)/range);
-  // Positive screen-horizontal tilt means the phone's right edge is lowered:
-  // map that directly to positive (right) steering in the vehicle physics.
+  // Ignore small hand movement around the calibrated center so the car
+  // tracks straight. Steering begins only after 4 degrees of tilt.
+  const delta=raw-gyroCenter,deadZone=4.0,range=20;
+  const outsideDeadZone=Math.max(0,Math.abs(delta)-deadZone);
+  const magnitude=Math.min(1,outsideDeadZone/range);
+  // Positive screen-horizontal tilt maps to positive (right) steering.
   const target=Math.sign(delta)*magnitude;
   gyroSteer+=(target-gyroSteer)*.32;
+  if(Math.abs(delta)<=deadZone&&Math.abs(gyroSteer)<.008)gyroSteer=0;
 }
 function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}
 function onGyroToggle(){
@@ -894,7 +897,7 @@ $('gyro-calibrate')?.addEventListener('click',()=>{
   if(!gyroEnabled){gyroStatus('先にジャイロを有効化してください');return;}
   if(gyroLastRaw===null){gyroStatus('端末を少し動かしてセンサーを確認してください');return;}
   gyroCenter=gyroLastRaw;gyroSteer=0;
-  gyroStatus('中央位置を設定しました · スマホを左右に傾けて操作');
+  gyroStatus('中央合わせ完了 · 中央から左右4°までは直進、超えると操舵');
 });
 function inputState(){
   const directional=(keys.has('a')||keys.has('arrowleft')||touchInput.left?1:0)-(keys.has('d')||keys.has('arrowright')||touchInput.right?1:0);

@@ -4367,7 +4367,11 @@
       interleaved[dst+8]=glass?0.145:1.0;
       interleaved[dst+9]=glass?0.0:1.0;
     }
-    const indices=vertexCount<=65535?new Uint16Array(rawIndices):new Uint32Array(rawIndices);
+    // The source GLBs already store indices as Uint32Array. Reuse that
+    // buffer on mobile/large meshes instead of allocating another ~5 MB copy.
+    const indices=vertexCount<=65535
+      ?(rawIndices instanceof Uint16Array?rawIndices:new Uint16Array(rawIndices))
+      :(rawIndices instanceof Uint32Array?rawIndices:new Uint32Array(rawIndices));
     for(let i=0;i<indices.length;i++)if(indices[i]>=vertexCount)throw new Error('GLBインデックスが頂点範囲を超えています');
     // Mobile browsers have a much tighter JS/GPU memory budget. Building the
     // optional distance mesh uses large temporary Maps and typed arrays; keep

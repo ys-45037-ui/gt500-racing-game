@@ -705,3 +705,11 @@
     height: clamp(58px, 15vw, 82px);
   }
 }
+
+@media (max-width: 900px) {
+  #race-screen.is-immersive .race-view-tools {
+    top: 8px;
+    right: 8px;
+    left: auto;
+  }
+}

@@ -779,7 +779,7 @@ function syncPauseButtons(){
   const desktopPause=$('pause-race'),mobilePause=$('pause-race-mobile');
   if(desktopPause)desktopPause.textContent=label;
   if(mobilePause){
-    mobilePause.textContent=paused?'▶':'Ⅱ';
+    mobilePause.textContent=paused?'▶ 再開':'⏸ 一時停止';
     mobilePause.setAttribute('aria-label',paused?'レースを再開':'レースを一時停止');
     mobilePause.setAttribute('aria-pressed',String(paused));
     mobilePause.title=label;

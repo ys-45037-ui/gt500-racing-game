@@ -829,7 +829,29 @@ document.addEventListener('visibilitychange',()=>{
 });
 function bindHold(id,key){const el=$(id);if(!el)return;const down=e=>{e.preventDefault();touchInput[key]=true;el.classList.add('is-pressed');try{el.setPointerCapture(e.pointerId);}catch(_){}};const up=e=>{e.preventDefault();touchInput[key]=false;el.classList.remove('is-pressed');};el.addEventListener('pointerdown',down);['pointerup','pointercancel','lostpointercapture'].forEach(ev=>el.addEventListener(ev,up));}
 bindHold('touch-left','left');bindHold('touch-right','right');bindHold('touch-gas','gas');bindHold('touch-brake','brake');
-let gyroEnabled=false,gyroSteer=0,gyroCenter=null,gyroLastRaw=null,gyroEventsSeen=0;
+let gyroEnabled=false,gyroSteer=0,gyroCenter=null,gyroLastRaw=null,gyroEventsSeen=0,gyroLastUpdateAt=0;
+const GYRO_DEAD_ZONE_DEG=4;
+const GYRO_FULL_STEER_DEG=24;
+function clampGyro(value,min=0,max=1){return Math.max(min,Math.min(max,value));}
+function updateGyroSteeringMeter(){
+  const amount=clampGyro(gyroSteer,-1,1);
+  const magnitude=Math.abs(amount);
+  const fill=$('gyro-steering-fill');
+  const marker=$('gyro-steering-marker');
+  const value=$('gyro-steering-value');
+  const meter=$('gyro-steering-meter');
+  if(fill){
+    fill.style.left=`${amount<0?50-magnitude*45:50}%`;
+    fill.style.width=`${magnitude*45}%`;
+  }
+  if(marker)marker.style.left=`${50+amount*45}%`;
+  const label=magnitude<.015?'中央':`${amount>0?'右':'左'} ${Math.round(magnitude*100)}%`;
+  if(value)value.textContent=label;
+  if(meter){
+    meter.setAttribute('aria-valuenow',String(Math.round(amount*100)));
+    meter.setAttribute('aria-valuetext',label);
+  }
+}
 function readDeviceTilt(event){
   // Convert device axes into the screen's horizontal tilt axis. iOS Safari may
   // expose window.orientation even when screen.orientation.angle remains zero.
@@ -850,20 +872,29 @@ function readDeviceTilt(event){
   }
   gyroLastRaw=raw;gyroEventsSeen++;
   if(gyroCenter===null)gyroCenter=raw;
-  // Ignore small hand movement around the calibrated center so the car
-  // tracks straight. Steering begins only after 4 degrees of tilt.
-  const delta=raw-gyroCenter,deadZone=4.0,range=20;
-  const outsideDeadZone=Math.max(0,Math.abs(delta)-deadZone);
-  const magnitude=Math.min(1,outsideDeadZone/range);
+  // Treat the calibrated hold position as zero and avoid angle-wrap jumps.
+  const delta=((raw-gyroCenter+540)%360)-180;
+  const absDelta=Math.abs(delta);
+  // Keep the 4-degree straight-ahead zone, then build steering progressively.
+  const normalized=clampGyro((absDelta-GYRO_DEAD_ZONE_DEG)/
+    (GYRO_FULL_STEER_DEG-GYRO_DEAD_ZONE_DEG));
+  const progressive=normalized*(.38+.62*normalized);
   // Positive screen-horizontal tilt maps to positive (right) steering.
-  const target=Math.sign(delta)*magnitude;
-  gyroSteer+=(target-gyroSteer)*.32;
-  if(Math.abs(delta)<=deadZone&&Math.abs(gyroSteer)<.008)gyroSteer=0;
+  const target=Math.sign(delta)*progressive;
+  // Time-based filtering keeps the wheel smooth even when sensor event rates vary.
+  const now=performance.now();
+  const elapsed=gyroLastUpdateAt?clampGyro((now-gyroLastUpdateAt)/1000,.005,.1):1/60;
+  gyroLastUpdateAt=now;
+  const timeConstant=Math.abs(target)<Math.abs(gyroSteer)?.12:.18;
+  const blend=1-Math.exp(-elapsed/timeConstant);
+  gyroSteer+=(target-gyroSteer)*blend;
+  if(absDelta<=GYRO_DEAD_ZONE_DEG&&Math.abs(gyroSteer)<.004)gyroSteer=0;
+  updateGyroSteeringMeter();
 }
 function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}
 function onGyroToggle(){
   if(gyroEnabled){
-    gyroEnabled=false;gyroSteer=0;gyroCenter=null;
+    gyroEnabled=false;gyroSteer=0;gyroCenter=null;gyroLastUpdateAt=0;updateGyroSteeringMeter();
     window.removeEventListener('deviceorientation',readDeviceTilt);
     $('gyro-toggle').textContent='ジャイロを有効化';
     $('gyro-toggle').setAttribute('aria-pressed','false');
@@ -880,7 +911,7 @@ function onGyroToggle(){
         const permission=await DeviceOrientationEvent.requestPermission();
         if(permission!=='granted'){gyroStatus('センサーの使用が許可されませんでした');return;}
       }
-      gyroEnabled=true;gyroCenter=null;gyroSteer=0;gyroEventsSeen=0;
+      gyroEnabled=true;gyroCenter=null;gyroSteer=0;gyroEventsSeen=0;gyroLastUpdateAt=0;updateGyroSteeringMeter();
       window.addEventListener('deviceorientation',readDeviceTilt,{passive:true});
       $('gyro-toggle').textContent='ジャイロ OFF';
       $('gyro-toggle').setAttribute('aria-pressed','true');
@@ -896,8 +927,8 @@ $('gyro-toggle')?.addEventListener('click',onGyroToggle);
 $('gyro-calibrate')?.addEventListener('click',()=>{
   if(!gyroEnabled){gyroStatus('先にジャイロを有効化してください');return;}
   if(gyroLastRaw===null){gyroStatus('端末を少し動かしてセンサーを確認してください');return;}
-  gyroCenter=gyroLastRaw;gyroSteer=0;
-  gyroStatus('中央合わせ完了 · 中央から左右4°までは直進、超えると操舵');
+  gyroCenter=gyroLastRaw;gyroSteer=0;gyroLastUpdateAt=performance.now();updateGyroSteeringMeter();
+  gyroStatus('中央合わせ完了 · 中央4°以内は直進、4°超から徐々に操舵（約24°で最大）');
 });
 function inputState(){
   const directional=(keys.has('a')||keys.has('arrowleft')||touchInput.left?1:0)-(keys.has('d')||keys.has('arrowright')||touchInput.right?1:0);

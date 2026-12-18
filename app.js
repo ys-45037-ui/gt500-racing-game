@@ -1839,7 +1839,11 @@ const raceView=$('race-screen'),gameFrame=document.querySelector('.game-frame');
 const fullBtn=$('fullscreen-toggle'),mapBtn=$('map-toggle'),dataBtn=$('telemetry-toggle');
 function syncRaceViewButtons(){
   const active=!!document.fullscreenElement||raceView?.classList.contains('is-immersive');
-  if(fullBtn){fullBtn.textContent=active?'全画面終了':'全画面';fullBtn.setAttribute('aria-pressed',String(active));}
+  if(fullBtn){
+    fullBtn.textContent=active?'全画面を終了':'⛶ 全画面表示';
+    fullBtn.setAttribute('aria-label',active?'全画面表示を終了':'レース画面を全画面表示');
+    fullBtn.setAttribute('aria-pressed',String(active));
+  }
   if(mapBtn)mapBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-map')));
   if(dataBtn)dataBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-telemetry')));
 }

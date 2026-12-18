@@ -1826,3 +1826,47 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
   });
   renderStatus();
 })();
+
+
+/* Immersive race view works with native Fullscreen where supported and a fixed
+   viewport fallback on iOS browsers that do not expose element fullscreen. */
+const raceView=$('race-screen'),gameFrame=document.querySelector('.game-frame');
+const fullBtn=$('fullscreen-toggle'),mapBtn=$('map-toggle'),dataBtn=$('telemetry-toggle');
+function syncRaceViewButtons(){
+  const active=!!document.fullscreenElement||raceView?.classList.contains('is-immersive');
+  if(fullBtn){fullBtn.textContent=active?'全画面終了':'全画面';fullBtn.setAttribute('aria-pressed',String(active));}
+  if(mapBtn)mapBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-map')));
+  if(dataBtn)dataBtn.setAttribute('aria-pressed',String(!gameFrame?.classList.contains('hide-telemetry')));
+}
+async function toggleRaceFullscreen(){
+  if(!raceView)return;
+  const active=!!document.fullscreenElement||raceView.classList.contains('is-immersive');
+  if(active){
+    raceView.classList.remove('is-immersive');
+    if(document.fullscreenElement){try{await document.exitFullscreen();}catch(e){console.warn('Fullscreen exit failed:',e);}}
+    try{if(screen.orientation?.unlock)screen.orientation.unlock();}catch(_){}
+  }else{
+    raceView.classList.add('is-immersive');
+    if(raceView.requestFullscreen){
+      try{await raceView.requestFullscreen();}catch(e){console.info('Native fullscreen unavailable; using immersive layout:',e);}
+    }
+    try{if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(_){}
+  }
+  syncRaceViewButtons();
+}
+fullBtn?.addEventListener('click',toggleRaceFullscreen);
+mapBtn?.addEventListener('click',()=>{
+  gameFrame?.classList.toggle('hide-map');syncRaceViewButtons();
+});
+dataBtn?.addEventListener('click',()=>{
+  gameFrame?.classList.toggle('hide-telemetry');syncRaceViewButtons();
+});
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)raceView?.classList.remove('is-immersive');
+  syncRaceViewButtons();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!document.fullscreenElement)raceView?.classList.remove('is-immersive');
+  syncRaceViewButtons();
+});
+window.addEventListener('orientationchange',syncRaceViewButtons,{passive:true});

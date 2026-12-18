@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from './mini-ws.mjs';
 import crypto from 'node:crypto';
-import { brotliCompress, constants as zlibConstants } from 'node:zlib';
+import { brotliCompress, inflateRawSync, constants as zlibConstants } from 'node:zlib';
 import { promisify } from 'node:util';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,6 +20,70 @@ const MAX_VEHICLE_GLB_BYTES = 50 * 1024 * 1024;
 const VEHICLE_MODEL_DIR = process.env.GT500_VEHICLE_MODEL_DIR
   || (process.env.RENDER ? path.join('/tmp','gt500-vehicle-models') : path.join(__dirname,'data','gt500-vehicle-models'));
 const vehicleModelFile = maker => path.join(VEHICLE_MODEL_DIR, maker + '.glb.br');
+const BUNDLED_VEHICLE_ARCHIVE=path.join(PUBLIC,'assets','vehicles','gt500-standard-bodies.zip');
+let bundledVehicleArchivePromise=null;
+const bundledVehicleModelCache=new Map();
+async function getBundledVehicleModel(maker){
+  if(!VEHICLE_MAKERS.includes(maker))return null;
+  if(bundledVehicleModelCache.has(maker))return bundledVehicleModelCache.get(maker);
+  const pending=(async()=>{
+    try{
+      if(!bundledVehicleArchivePromise){
+        bundledVehicleArchivePromise=fs.promises.readFile(BUNDLED_VEHICLE_ARCHIVE);
+      }
+      const archive=await bundledVehicleArchivePromise;
+      const minimum=Math.max(0,archive.length-65557);
+      let end=-1;
+      for(let offset=archive.length-22;offset>=minimum;offset--){
+        if(archive.readUInt32LE(offset)===0x06054b50){end=offset;break;}
+      }
+      if(end<0)throw new Error('Bundled vehicle ZIP directory was not found');
+      const entryCount=archive.readUInt16LE(end+10);
+      let directoryOffset=archive.readUInt32LE(end+16),found=null;
+      for(let entry=0;entry<entryCount;entry++){
+        if(directoryOffset+46>archive.length||archive.readUInt32LE(directoryOffset)!==0x02014b50)
+          throw new Error('Bundled vehicle ZIP directory is invalid');
+        const method=archive.readUInt16LE(directoryOffset+10);
+        const compressedSize=archive.readUInt32LE(directoryOffset+20);
+        const uncompressedSize=archive.readUInt32LE(directoryOffset+24);
+        const nameLength=archive.readUInt16LE(directoryOffset+28);
+        const extraLength=archive.readUInt16LE(directoryOffset+30);
+        const commentLength=archive.readUInt16LE(directoryOffset+32);
+        const localOffset=archive.readUInt32LE(directoryOffset+42);
+        const name=archive.toString('utf8',directoryOffset+46,directoryOffset+46+nameLength);
+        if(name===maker+'.glb'){found={method,compressedSize,uncompressedSize,localOffset};break;}
+        directoryOffset+=46+nameLength+extraLength+commentLength;
+      }
+      if(!found)throw new Error('Bundled '+maker+' GLB is missing from archive');
+      const local=found.localOffset;
+      if(local+30>archive.length||archive.readUInt32LE(local)!==0x04034b50)
+        throw new Error('Bundled '+maker+' GLB entry is invalid');
+      const localNameLength=archive.readUInt16LE(local+26);
+      const localExtraLength=archive.readUInt16LE(local+28);
+      const dataStart=local+30+localNameLength+localExtraLength;
+      const dataEnd=dataStart+found.compressedSize;
+      if(dataEnd>archive.length)throw new Error('Bundled '+maker+' GLB data is truncated');
+      const compressed=archive.subarray(dataStart,dataEnd);
+      const bytes=found.method===0?Buffer.from(compressed)
+        :found.method===8?inflateRawSync(compressed):null;
+      if(!bytes||bytes.length!==found.uncompressedSize)throw new Error('Bundled '+maker+' GLB compression is unsupported or corrupt');
+      validateVehicleGlb(bytes);
+      const brotli=await brotliCompressAsync(bytes,{params:{
+        [zlibConstants.BROTLI_PARAM_QUALITY]:5,
+        [zlibConstants.BROTLI_PARAM_MODE]:zlibConstants.BROTLI_MODE_GENERIC
+      }});
+      return {bytes:brotli,sourceBytes:bytes.length};
+    }catch(error){
+      console.warn('Bundled GT500 '+maker+' model unavailable:',error.message);
+      if(error.code==='ENOENT')bundledVehicleArchivePromise=null;
+      return null;
+    }
+  })();
+  bundledVehicleModelCache.set(maker,pending);
+  const result=await pending;
+  if(!result)bundledVehicleModelCache.delete(maker);
+  return result;
+}
 const sendJson = (res,status,payload,headers={}) => {
   const body=Buffer.from(JSON.stringify(payload));
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':body.length,
@@ -47,11 +111,12 @@ function validateVehicleGlb(bytes){
 async function handleVehicleModelApi(req,res,url){
   if(url.pathname==='/api/vehicle-models'&&req.method==='GET'){
     const models=[];
+    const bundledArchiveExists=await fs.promises.stat(BUNDLED_VEHICLE_ARCHIVE).then(stat=>stat.isFile()).catch(()=>false);
     for(const maker of VEHICLE_MAKERS){
       try{
         const stat=await fs.promises.stat(vehicleModelFile(maker));
-        models.push({maker,available:stat.isFile(),sizeBytes:stat.size});
-      }catch{models.push({maker,available:false,sizeBytes:0});}
+        models.push({maker,available:stat.isFile()||bundledArchiveExists,sizeBytes:stat.size});
+      }catch{models.push({maker,available:bundledArchiveExists,sizeBytes:0});}
     }
     sendJson(res,200,{
       models,
@@ -66,18 +131,22 @@ async function handleVehicleModelApi(req,res,url){
   if(!VEHICLE_MAKERS.includes(maker))return false;
   const filePath=vehicleModelFile(maker);
   if(req.method==='GET'||req.method==='HEAD'){
-    let stat;
-    try{stat=await fs.promises.stat(filePath);}
-    catch{sendJson(res,404,{error:'shared-model-not-installed',maker});return true;}
-    if(!stat.isFile()){sendJson(res,404,{error:'shared-model-not-installed',maker});return true;}
-    const etag='"'+stat.size.toString(16)+'-'+Math.floor(stat.mtimeMs).toString(16)+'"';
+    let stat=null,bundled=null;
+    try{stat=await fs.promises.stat(filePath);}catch{}
+    if(!stat?.isFile())bundled=await getBundledVehicleModel(maker);
+    if(!stat?.isFile()&&!bundled){sendJson(res,404,{error:'shared-model-not-installed',maker});return true;}
+    const size=stat?.size||bundled.bytes.length;
+    const etag=stat
+      ?'"'+stat.size.toString(16)+'-'+Math.floor(stat.mtimeMs).toString(16)+'"'
+      :'"bundled-'+maker+'-'+bundled.sourceBytes.toString(16)+'"';
     if(req.headers['if-none-match']===etag){res.writeHead(304,{'ETag':etag,'Cache-Control':'public, max-age=31536000, immutable'});res.end();return true;}
     res.writeHead(200,{
       'Content-Type':'model/gltf-binary','Content-Encoding':'br','Vary':'Accept-Encoding',
-      'Content-Length':stat.size,'ETag':etag,
+      'Content-Length':size,'ETag':etag,
       'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'
     });
     if(req.method==='HEAD'){res.end();return true;}
+    if(bundled){res.end(bundled.bytes);return true;}
     const stream=fs.createReadStream(filePath);
     stream.on('error',error=>{console.error('Shared vehicle model stream failed:',error);res.destroy(error);});
     res.on('close',()=>{if(!stream.destroyed)stream.destroy();});

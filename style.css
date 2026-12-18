@@ -389,3 +389,319 @@
   #race-screen.is-immersive .race-header{display:flex}
   #race-screen.is-immersive .game-frame{height:calc(100dvh - 110px)}
 }
+
+
+/* Dedicated phone layout: use the full device width in both orientations.
+   The old landscape rule constrained width from viewport height, leaving large
+   empty side margins on modern phones. */
+@media (max-width: 900px) {
+  body:has(#race-screen:not(.hidden)) {
+    min-height: 100dvh;
+    min-height: 100svh;
+    overflow-x: hidden;
+  }
+  body:has(#race-screen:not(.hidden)) .topbar { display: none; }
+  body:has(#race-screen:not(.hidden)) .shell {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  #race-screen:not(.hidden) {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 4px 6px 5px;
+    border: 0;
+    border-radius: 0;
+  }
+  .race-header {
+    width: 100%;
+    max-width: none;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    margin: 0 0 5px;
+    min-height: 30px;
+  }
+  .race-header > div:first-child { min-width: 0; }
+  .race-header .eyebrow { margin: 0 0 1px; font-size: 7px; letter-spacing: 1px; }
+  .race-header h2 {
+    max-width: 34vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .race-hud {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: clamp(5px, 1.5vw, 12px);
+  }
+  .race-hud > div { min-width: 0; }
+  .race-hud > div:nth-child(n+4) { display: none; }
+  .race-hud small { font-size: 7px; letter-spacing: 0; }
+  .race-hud strong { font-size: 11px; }
+  .game-frame {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    aspect-ratio: auto;
+    overflow: hidden;
+  }
+  #race-canvas-slot {
+    width: 100%;
+    height: 100%;
+  }
+  .game-frame canvas:not(.track-minimap) {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .race-bottom {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 4px 0 0;
+    align-items: center;
+    gap: 5px;
+  }
+  .race-bottom > .speedometer,
+  .race-controls { display: none; }
+  .touch-controls {
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .touch-controls button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 5px 9px;
+    font-size: 9px;
+  }
+  #gyro-status { display: none; }
+  .race-note, footer { display: none; }
+  .race-view-tools {
+    top: 8px;
+    right: 8px;
+    left: auto;
+    z-index: 15;
+    display: flex;
+    gap: 5px;
+  }
+  .race-view-tools button {
+    min-height: 34px;
+    padding: 6px 9px;
+    border: 1px solid rgba(220,245,247,.78);
+    border-radius: 6px;
+    background: rgba(4,13,20,.82);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    white-space: nowrap;
+    box-shadow: 0 2px 10px rgba(0,0,0,.28);
+    touch-action: manipulation;
+  }
+  .race-view-tools button.fullscreen-primary {
+    min-width: 106px;
+    border-color: #8ff4e8;
+    background: #087e79;
+    color: #fff;
+    font-size: 11px;
+    box-shadow: 0 0 0 1px rgba(99,213,203,.25), 0 3px 14px rgba(0,0,0,.32);
+  }
+  .game-frame canvas.track-minimap {
+    left: auto;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: clamp(82px, 21vw, 118px);
+    height: auto;
+    opacity: .86;
+    z-index: 5;
+  }
+  .game-frame .race-telemetry {
+    left: 8px;
+    top: 8px;
+    width: 88px;
+    padding: 6px 7px;
+    z-index: 6;
+  }
+  .game-frame .race-telemetry .telemetry-speed strong { font-size: 23px; }
+  .game-frame .race-telemetry .telemetry-speed span { font-size: 8px; }
+  .game-frame .race-telemetry .telemetry-gear { margin-top: 2px; font-size: 7px; }
+  .game-frame .race-telemetry .telemetry-gear b { font-size: 15px; }
+  .game-frame .race-telemetry .telemetry-draft,
+  .game-frame .race-telemetry .telemetry-tire,
+  .game-frame .race-telemetry > small { display: none; }
+  .mobile-pedals {
+    position: absolute;
+    z-index: 9;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .pedal-button {
+    position: absolute;
+    bottom: 4%;
+    width: clamp(58px, 15vw, 82px);
+    height: clamp(58px, 15vw, 82px);
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #fff;
+    border: 2px solid rgba(255,255,255,.7);
+    background: rgba(8,20,29,.48);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    box-shadow: 0 3px 14px rgba(0,0,0,.3);
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .pedal-button span { font: 900 10px var(--display); letter-spacing: .3px; }
+  .pedal-button small { font-size: 8px; color: rgba(255,255,255,.9); }
+  .pedal-brake { left: 2%; border-color: rgba(255,125,115,.9); }
+  .pedal-gas { right: 2%; border-color: rgba(99,213,203,.95); }
+  .orientation-hint {
+    display: block;
+    margin-top: 3px;
+    padding: 4px 8px;
+    text-align: center;
+    color: #a9c5c9;
+    background: #12232d;
+    font-size: 8px;
+  }
+  .canvas-help { display: none; }
+}
+
+/* Phone in landscape: an edge-to-edge, wide viewport with controls below it. */
+@media (max-width: 900px) and (orientation: landscape) {
+  #race-screen:not(.hidden) { padding: 3px 5px 4px; }
+  .race-header { min-height: 25px; margin-bottom: 3px; }
+  .race-header h2 { max-width: 28vw; font-size: 11px; }
+  .race-hud small { font-size: 6px; }
+  .race-hud strong { font-size: 10px; }
+  .game-frame {
+    width: 100%;
+    height: calc(100dvh - 76px);
+    min-height: 170px;
+    max-height: calc(100dvh - 66px);
+  }
+  .race-bottom { min-height: 34px; padding-top: 3px; }
+  .touch-controls { gap: 5px; }
+  .touch-controls button { min-height: 29px; padding: 3px 8px; font-size: 8px; }
+  .pedal-button {
+    width: clamp(54px, 10vh, 78px);
+    height: clamp(54px, 10vh, 78px);
+    bottom: 3%;
+  }
+  .game-frame canvas.track-minimap { width: clamp(76px, 11vw, 100px); }
+  .race-view-tools { top: 6px; right: 6px; }
+  .race-view-tools button { min-height: 30px; padding: 4px 7px; font-size: 9px; }
+  .race-view-tools button.fullscreen-primary { min-width: 94px; font-size: 10px; }
+  .orientation-hint { display: none; }
+}
+
+/* Phone in portrait: reserve a tall play window instead of forcing desktop ratio. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #race-screen:not(.hidden) { padding: 5px 5px 8px; }
+  .race-header { min-height: 34px; margin-bottom: 5px; }
+  .race-header h2 { max-width: 32vw; font-size: 12px; }
+  .game-frame {
+    width: 100%;
+    height: clamp(260px, 47dvh, 480px);
+    min-height: 260px;
+    aspect-ratio: auto;
+  }
+  .race-bottom { padding-top: 7px; }
+  .touch-controls { flex-wrap: wrap; }
+  .touch-controls button { min-height: 42px; }
+  .pedal-button { bottom: 3%; }
+  .orientation-hint { margin-top: 5px; }
+}
+
+/* Immersive mode must keep the exit button visible and let the playfield own
+   the remaining viewport, independently of the phone orientation. */
+#race-screen.is-immersive {
+  padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+           max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+}
+#race-screen.is-immersive .race-view-tools { z-index: 20; }
+#race-screen.is-immersive .race-view-tools button.fullscreen-primary {
+  min-width: 104px;
+  min-height: 34px;
+  background: #087e79;
+  border-color: #a4fff2;
+  color: #fff;
+  opacity: 1;
+}
+@media (max-width: 900px) and (orientation: landscape) {
+  #race-screen.is-immersive {
+    gap: 0;
+    padding: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-right))
+             max(3px, env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
+  }
+  #race-screen.is-immersive .race-header { display: none; }
+  #race-screen.is-immersive .game-frame {
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  #race-screen.is-immersive .race-bottom {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 31px;
+    padding: 2px 0 0;
+  }
+  #race-screen.is-immersive .touch-controls button { min-height: 27px; padding: 3px 7px; }
+  #race-screen.is-immersive .mobile-pedals .pedal-button {
+    width: clamp(54px, 10vh, 78px);
+    height: clamp(54px, 10vh, 78px);
+  }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  #race-screen.is-immersive {
+    gap: 0;
+    padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+             max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+  #race-screen.is-immersive .race-header { display: none; }
+  #race-screen.is-immersive .game-frame {
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  #race-screen.is-immersive .race-bottom {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 48px;
+    padding: 4px 0 0;
+  }
+  #race-screen.is-immersive .touch-controls { flex-wrap: nowrap; }
+  #race-screen.is-immersive .touch-controls button { min-height: 34px; padding: 4px 8px; }
+  #race-screen.is-immersive .mobile-pedals { display: block; }
+  #race-screen.is-immersive .mobile-pedals .pedal-button {
+    width: clamp(58px, 15vw, 82px);
+    height: clamp(58px, 15vw, 82px);
+  }
+}

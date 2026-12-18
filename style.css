@@ -292,3 +292,50 @@
   .race-hud{flex-wrap:wrap}
   .race-hud>div{min-width:17%}
 }
+
+
+/* Mobile landscape: keep the 3D viewport proportional and fit it to the screen. */
+@media (max-width: 900px) and (orientation: landscape) {
+  body:has(#race-screen:not(.hidden)) { min-height:100dvh; overflow-x:hidden; }
+  body:has(#race-screen:not(.hidden)) .topbar { display:none; }
+  body:has(#race-screen:not(.hidden)) .shell { width:100%; max-width:none; margin:0; padding:4px 6px 6px; }
+  .race-screen { padding:4px; border:0; border-radius:0; }
+  .race-header { align-items:center; gap:8px; margin:0 auto 5px; max-width: min(100%, calc((100dvh - 100px) * 1.6667)); }
+  .race-header h2 { font-size:13px; }
+  .race-header .eyebrow { margin-bottom:2px; font-size:8px; }
+  .race-hud { gap:10px; }
+  .race-hud small { font-size:7px; letter-spacing:.5px; }
+  .race-hud strong { font-size:12px; }
+  .game-frame {
+    width:min(100%, calc((100dvh - 112px) * 1.6667));
+    max-width:100%;
+    aspect-ratio:5 / 3;
+    margin:0 auto;
+  }
+  .game-frame canvas:not(.track-minimap) { width:100%; height:100%; aspect-ratio:auto; }
+  .race-bottom { width:min(100%, calc((100dvh - 112px) * 1.6667)); margin:0 auto; padding:4px 0 0; align-items:center; gap:5px; }
+  .race-bottom > .speedometer, .race-controls { display:none; }
+  .touch-controls { width:100%; display:flex; flex-wrap:nowrap; align-items:center; justify-content:center; gap:6px; }
+  .touch-controls button { flex:0 0 auto; min-height:32px; padding:5px 10px; font-size:9px; }
+  #gyro-status { flex:1 1 auto; min-width:0; font-size:8px; }
+  .orientation-hint, .race-note, footer { display:none !important; }
+  .mobile-pedals { position:absolute; z-index:8; inset:0; display:block; pointer-events:none; }
+  .pedal-button {
+    position:absolute; bottom:3.5%; width:clamp(64px, 11vw, 104px); height:clamp(64px, 11vw, 104px);
+    border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:2px; color:#fff; border:2px solid rgba(255,255,255,.65);
+    background:rgba(8,20,29,.43); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
+    box-shadow:0 3px 14px rgba(0,0,0,.28); pointer-events:auto; touch-action:none;
+    user-select:none; -webkit-user-select:none;
+  }
+  .pedal-button span { font:900 clamp(10px,1.8vw,15px) var(--display); letter-spacing:.5px; }
+  .pedal-button small { font-size:clamp(8px,1.2vw,10px); color:rgba(255,255,255,.85); }
+  .pedal-brake { left:2.2%; border-color:rgba(255,125,115,.85); }
+  .pedal-gas { right:2.2%; border-color:rgba(99,213,203,.9); }
+  .pedal-brake:active, .pedal-brake.is-pressed { background:rgba(191,55,48,.72); transform:scale(.96); }
+  .pedal-gas:active, .pedal-gas.is-pressed { background:rgba(21,135,124,.72); transform:scale(.96); }
+  .canvas-help { display:none; }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .mobile-pedals { display:none; }
+}

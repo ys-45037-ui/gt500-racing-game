@@ -1788,12 +1788,15 @@ loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オ
     const models=window.GT500Race3D.getVehicleModelStatus();
     const actual=models.filter(model=>model.glb).length;
     const shared=models.filter(model=>model.shared).length;
-    status.textContent=actual===3&&shared===3
-      ?'3車種をこの端末に保存済みです。起動中のサーバーにも一時共有中（Render Freeのスリープ・再起動・再デプロイでサーバー側の共有データは消去されます）。'
-      :actual===3
-        ?'3車種のGLBをこの端末に保存済みです。サーバー共有は一時的で、再起動後の保持は保証されません。'
-        :models.map(model=>(model.glb?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')
-          +' — GLBを端末内に保存できます。サーバーへの共有は稼働中のみ一時的に利用できます。';
+    const bundled=models.filter(model=>model.bundled).length;
+    status.textContent=actual===3&&bundled===3
+      ?'3車種の標準GLBをゲーム本体から読み込み済みです。Render Freeの再起動後も利用できます。'
+      :actual===3&&shared===3
+        ?'3車種をこの端末に保存済みです。起動中のサーバーにも一時共有中（Render Freeのスリープ・再起動・再デプロイでサーバー側の共有データは消去されます）。'
+        :actual===3
+          ?'3車種のGLBをこの端末に保存済みです。サーバー共有は一時的で、再起動後の保持は保証されません。'
+          :models.map(model=>(model.glb?'✓ ':model.loaded?'… ':'… ')+labels[model.maker]).join('　')
+            +' — GLBを端末内に保存できます。サーバーへの共有は稼働中のみ一時的に利用できます。';
   };
   document.querySelectorAll('[data-vehicle-model]').forEach(input=>{
     input.addEventListener('change',async()=>{

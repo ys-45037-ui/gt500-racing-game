@@ -833,3 +833,61 @@
   .mobile-pedals .steering-left{left:clamp(10px,4vw,28px)}
   .mobile-pedals .steering-right{right:clamp(10px,4vw,28px)}
 }
+
+
+/* iOS fallback: when the browser cannot lock hardware orientation, rotate only
+   the immersive race UI so the game remains landscape without rotating the phone. */
+@media (max-width: 900px) and (orientation: portrait) {
+  body:has(#race-screen.is-portrait-locked) {
+    width:100vw;
+    height:100dvh;
+    overflow:hidden;
+    overscroll-behavior:none;
+  }
+  #race-screen.is-immersive.is-portrait-locked {
+    position:fixed;
+    top:100dvh;
+    left:0;
+    right:auto;
+    bottom:auto;
+    width:100dvh;
+    height:100vw;
+    min-height:0;
+    max-width:none;
+    margin:0;
+    padding: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-right))
+             max(3px, env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
+    transform:rotate(-90deg);
+    transform-origin:top left;
+    overflow:hidden;
+    display:flex;
+    flex-direction:column;
+    gap:0;
+  }
+  #race-screen.is-immersive.is-portrait-locked .race-header { display:none; }
+  #race-screen.is-immersive.is-portrait-locked .game-frame {
+    flex:1 1 auto;
+    width:100%;
+    height:auto;
+    min-height:0;
+    max-height:none;
+    aspect-ratio:auto;
+  }
+  #race-screen.is-immersive.is-portrait-locked .race-bottom {
+    flex:0 0 auto;
+    width:100%;
+    min-height:31px;
+    padding:2px 0 0;
+  }
+  #race-screen.is-immersive.is-portrait-locked .touch-controls {
+    flex-wrap:nowrap;
+    justify-content:center;
+    gap:5px;
+  }
+  #race-screen.is-immersive.is-portrait-locked .touch-controls button {
+    min-height:27px;
+    padding:3px 7px;
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals { display:block; }
+  #race-screen.is-immersive.is-portrait-locked .orientation-hint { display:none; }
+}

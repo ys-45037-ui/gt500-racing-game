@@ -894,7 +894,7 @@ function readDeviceTilt(event){
 function gyroStatus(message){const el=$('gyro-status');if(el)el.textContent=message;}
 function onGyroToggle(){
   if(gyroEnabled){
-    gyroEnabled=false;gyroSteer=0;gyroCenter=null;gyroLastUpdateAt=0;updateGyroSteeringMeter();
+    gyroEnabled=false;gyroSteer=0;gyroCenter=null;gyroLastUpdateAt=0;steeringMode='buttons';updateGyroSteeringMeter();syncSteeringModeUI();
     window.removeEventListener('deviceorientation',readDeviceTilt);
     $('gyro-toggle').textContent='ジャイロを有効化';
     $('gyro-toggle').setAttribute('aria-pressed','false');
@@ -930,13 +930,32 @@ $('gyro-calibrate')?.addEventListener('click',()=>{
   gyroCenter=gyroLastRaw;gyroSteer=0;gyroLastUpdateAt=performance.now();updateGyroSteeringMeter();
   gyroStatus('中央合わせ完了 · 中央4°以内は直進、4°超から徐々に操舵（約24°で最大）');
 });
+let steeringMode='buttons';
+function syncSteeringModeUI(){
+  const buttons=$('steering-mode-buttons'),gyro=$('steering-mode-gyro');
+  if(buttons){buttons.setAttribute('aria-pressed',String(steeringMode==='buttons'));buttons.classList.toggle('is-selected',steeringMode==='buttons');}
+  if(gyro){gyro.setAttribute('aria-pressed',String(steeringMode==='gyro'));gyro.classList.toggle('is-selected',steeringMode==='gyro');}
+  document.querySelectorAll('.steering-touch-button').forEach(el=>{el.hidden=steeringMode!=='buttons';});
+  const calibrate=$('gyro-calibrate'),meter=$('gyro-steering-meter');
+  if(calibrate)calibrate.hidden=steeringMode!=='gyro';
+  if(meter)meter.hidden=steeringMode!=='gyro';
+  if(steeringMode==='buttons')gyroStatus('ボタン操作 · 画面上の← → またはキーボードで操舵');
+}
+$('steering-mode-buttons')?.addEventListener('click',()=>{steeringMode='buttons';gyroSteer=0;updateGyroSteeringMeter();syncSteeringModeUI();});
+$('steering-mode-gyro')?.addEventListener('click',()=>{
+  steeringMode='gyro';syncSteeringModeUI();
+  if(!gyroEnabled)onGyroToggle();
+  else gyroStatus('ジャイロ操作 · 普段の持ち方で中央合わせをしてください');
+});
 function inputState(){
   const directional=(keys.has('a')||keys.has('arrowleft')||touchInput.left?1:0)-(keys.has('d')||keys.has('arrowright')||touchInput.right?1:0);
+  const steer=steeringMode==='gyro'?(gyroEnabled?gyroSteer:0):directional;
   return{gas:keys.has('w')||keys.has('arrowup')||touchInput.gas,
     brake:keys.has('s')||keys.has('arrowdown')||touchInput.brake,
-    left:directional>0,right:directional<0,steer:gyroEnabled?gyroSteer:directional,
+    left:steer>0,right:steer<0,steer,
     hand:keys.has(' ')};
 }
+syncSteeringModeUI();
 function recordPlayerIncident(kind,severity=0){
   const player=game?.player;
   if(!player)return false;

@@ -1909,6 +1909,10 @@ const raceView=$('race-screen'),gameFrame=document.querySelector('.game-frame');
 const fullBtn=$('fullscreen-toggle');
 function syncRaceViewButtons(){
   const active=!!document.fullscreenElement||raceView?.classList.contains('is-immersive');
+  const portrait=window.matchMedia?.('(max-width: 900px) and (orientation: portrait)').matches;
+  // Some iOS browsers cannot lock the device orientation. In that case rotate
+  // the immersive race surface itself to landscape and keep touch controls aligned.
+  raceView?.classList.toggle('is-portrait-locked',!!active&&!!portrait);
   if(fullBtn){
     fullBtn.textContent=active?'全画面を終了':'⛶ 全画面表示';
     fullBtn.setAttribute('aria-label',active?'全画面表示を終了':'レース画面を全画面表示');
@@ -1933,7 +1937,12 @@ async function toggleRaceFullscreen(){
     if(raceView.requestFullscreen){
       try{await raceView.requestFullscreen();}catch(e){console.info('Native fullscreen unavailable; using immersive layout:',e);}
     }
-    try{if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(_){}
+    try{
+      if(screen.orientation?.lock)await screen.orientation.lock('landscape');
+    }catch(error){
+      // CSS landscape fallback is enabled by syncRaceViewButtons on iOS.
+      console.info('Landscape orientation lock unavailable; using rotated race view:',error);
+    }
   }
   syncRaceViewButtons();
 }

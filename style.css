@@ -786,3 +786,50 @@
   .gyro-steering-meter{grid-template-columns:auto auto minmax(65px,1fr) auto auto;gap:5px;padding:6px}
   .gyro-meter-caption,.gyro-meter-left,.gyro-meter-right,#gyro-steering-value{font-size:8px}
 }
+
+
+/* Selectable steering input and subtle on-screen directional controls. */
+.touch-controls{align-items:center;justify-content:flex-start;gap:6px}
+.steering-mode-label{font-size:9px;color:#a7bbc5;font-weight:800}
+.touch-controls .steering-mode-button{
+  min-height:31px;padding:5px 10px;border:1px solid rgba(173,205,211,.42);
+  border-radius:5px;background:rgba(9,22,31,.52);color:rgba(235,246,248,.78);
+  font:800 9px var(--display);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+}
+.touch-controls .steering-mode-button.is-selected{
+  border-color:rgba(99,213,203,.85);background:rgba(22,91,84,.58);color:#e6fffb;
+}
+#gyro-calibrate[hidden],#gyro-steering-meter[hidden],.steering-touch-button[hidden]{display:none!important}
+#gyro-calibrate{min-height:31px;padding:5px 9px}
+#gyro-status{flex:1 1 100%;font-size:9px;color:#9fb4c1;min-height:14px}
+.mobile-pedals .steering-touch-button{
+  position:absolute;z-index:2;bottom:clamp(12px,5%,38px);
+  width:clamp(43px,7.5vw,66px);height:clamp(43px,7.5vw,66px);
+  display:grid;place-items:center;border:1px solid rgba(235,250,252,.62);
+  border-radius:50%;background:rgba(7,18,27,.28);color:rgba(255,255,255,.88);
+  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  box-shadow:0 2px 8px rgba(0,0,0,.18);font:800 22px/1 var(--display);
+  pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.mobile-pedals .steering-left{left:clamp(82px,14vw,150px)}
+.mobile-pedals .steering-right{right:clamp(82px,14vw,150px)}
+.mobile-pedals .steering-touch-button:active,
+.mobile-pedals .steering-touch-button.is-pressed{
+  background:rgba(54,139,143,.52);border-color:rgba(147,245,236,.9);
+}
+@media(max-width:900px){
+  .touch-controls{flex-wrap:wrap;justify-content:center;gap:5px}
+  .touch-controls .steering-mode-button{min-height:31px;padding:4px 9px}
+  #gyro-status{display:block;text-align:center}
+}
+@media(max-width:900px) and (orientation:landscape){
+  .mobile-pedals .steering-touch-button{bottom:clamp(8px,3%,22px);width:clamp(40px,6vw,56px);height:clamp(40px,6vw,56px);font-size:19px}
+  .mobile-pedals .steering-left{left:clamp(76px,12vw,125px)}
+  .mobile-pedals .steering-right{right:clamp(76px,12vw,125px)}
+  #gyro-status{display:none}
+}
+@media(max-width:900px) and (orientation:portrait){
+  .mobile-pedals .steering-touch-button{bottom:clamp(82px,12%,118px);width:clamp(48px,12vw,62px);height:clamp(48px,12vw,62px)}
+  .mobile-pedals .steering-left{left:clamp(10px,4vw,28px)}
+  .mobile-pedals .steering-right{right:clamp(10px,4vw,28px)}
+}

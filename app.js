@@ -896,8 +896,6 @@ function onGyroToggle(){
   if(gyroEnabled){
     gyroEnabled=false;gyroSteer=0;gyroCenter=null;gyroLastUpdateAt=0;steeringMode='buttons';updateGyroSteeringMeter();syncSteeringModeUI();
     window.removeEventListener('deviceorientation',readDeviceTilt);
-    $('gyro-toggle').textContent='ジャイロを有効化';
-    $('gyro-toggle').setAttribute('aria-pressed','false');
     gyroStatus('ジャイロ OFF · 左右ボタンでも操作できます');
     return;
   }
@@ -913,8 +911,6 @@ function onGyroToggle(){
       }
       gyroEnabled=true;gyroCenter=null;gyroSteer=0;gyroEventsSeen=0;gyroLastUpdateAt=0;updateGyroSteeringMeter();
       window.addEventListener('deviceorientation',readDeviceTilt,{passive:true});
-      $('gyro-toggle').textContent='ジャイロ OFF';
-      $('gyro-toggle').setAttribute('aria-pressed','true');
       gyroStatus('スマホを水平に持ち「中央合わせ」を押してね');
     }catch(error){
       console.warn('ジャイロを有効化できませんでした:',error);
@@ -923,7 +919,6 @@ function onGyroToggle(){
   };
   enable();
 }
-$('gyro-toggle')?.addEventListener('click',onGyroToggle);
 $('gyro-calibrate')?.addEventListener('click',()=>{
   if(!gyroEnabled){gyroStatus('先にジャイロを有効化してください');return;}
   if(gyroLastRaw===null){gyroStatus('端末を少し動かしてセンサーを確認してください');return;}

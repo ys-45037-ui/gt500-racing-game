@@ -6089,7 +6089,7 @@
       }
     }
     report('コースの走行ライン・地形データを取得中…');
-    const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json?v=course-review-final-20261223';
+    const meshUrl=`./${id}_mesh.bin`,pathUrl='./race_paths.json?v=course-review-final3-20261223';
     const [meshBytes,pathBytes]=await Promise.all([
       (id==='suzuka'||id==='motegi')?Promise.resolve(null):fetchCourseAsset(meshUrl,`${id} 3Dコースメッシュ`,bytes=>bytes),
       fetchCourseAsset(pathUrl,'3D走行ライン',bytes=>{

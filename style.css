@@ -891,3 +891,67 @@
   #race-screen.is-immersive.is-portrait-locked .mobile-pedals { display:block; }
   #race-screen.is-immersive.is-portrait-locked .orientation-hint { display:none; }
 }
+
+
+/* Landscape touch layout: steering pair on the left, pedals grouped on the right. */
+@media (max-width: 900px) and (orientation: landscape) {
+  .mobile-pedals .steering-touch-button {
+    bottom: 3%;
+    top: auto;
+    width: clamp(42px, 6vw, 58px);
+    height: clamp(42px, 6vw, 58px);
+  }
+  .mobile-pedals .steering-left {
+    left: 2%;
+    right: auto;
+  }
+  .mobile-pedals .steering-right {
+    left: calc(2% + clamp(48px, 7vw, 66px));
+    right: auto;
+  }
+  .mobile-pedals .pedal-button {
+    bottom: 3%;
+    top: auto;
+    width: clamp(54px, 10vh, 78px);
+    height: clamp(54px, 10vh, 78px);
+  }
+  .mobile-pedals .pedal-brake {
+    left: auto;
+    right: calc(2% + clamp(62px, 11vh, 86px));
+  }
+  .mobile-pedals .pedal-gas {
+    left: auto;
+    right: 2%;
+  }
+}
+/* Same control grouping when iPhone portrait is rendered as a rotated landscape game. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .steering-touch-button {
+    bottom: 3%;
+    top: auto;
+    width: clamp(42px, 6vw, 58px);
+    height: clamp(42px, 6vw, 58px);
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .steering-left {
+    left: 2%;
+    right: auto;
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .steering-right {
+    left: calc(2% + clamp(48px, 7vw, 66px));
+    right: auto;
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .pedal-button {
+    bottom: 3%;
+    top: auto;
+    width: clamp(54px, 10vh, 78px);
+    height: clamp(54px, 10vh, 78px);
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .pedal-brake {
+    left: auto;
+    right: calc(2% + clamp(62px, 11vh, 86px));
+  }
+  #race-screen.is-immersive.is-portrait-locked .mobile-pedals .pedal-gas {
+    left: auto;
+    right: 2%;
+  }
+}

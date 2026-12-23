@@ -6104,7 +6104,47 @@
     const path=pathBytes?.courses?.[id];
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
+    const expectedLength=COURSE_LENGTHS[id];
+    let measuredLength=0,minSegmentLength=Infinity,maxSegmentLength=0;
+    for(let i=0;i<path.length;i++){
+      const a=path[i],b=path[(i+1)%path.length];
+      const segmentLength=Math.hypot(b[0]-a[0],b[2]-a[2]);
+      if(!Number.isFinite(segmentLength)||segmentLength<.25||segmentLength>20){
+        throw new Error(`${id}の走行ラインに異常な区間長があります（${i}番目：${segmentLength.toFixed(2)}m）。`);
+      }
+      measuredLength+=segmentLength;
+      minSegmentLength=Math.min(minSegmentLength,segmentLength);
+      maxSegmentLength=Math.max(maxSegmentLength,segmentLength);
+    }
+    const lengthError=Math.abs(measuredLength-expectedLength)/expectedLength;
+    if(lengthError>.015){
+      throw new Error(`${id}の走行ライン全長がコース諸元と一致しません（${measuredLength.toFixed(1)}m / ${expectedLength.toFixed(1)}m）。`);
+    }
     const metadata=pathBytes?.metadata?.[id]||{};
+    if(Array.isArray(metadata.crossSlope)){
+      if(metadata.crossSlope.length!==path.length||metadata.crossSlope.some(value=>!Number.isFinite(value)||Math.abs(value)>.120001)){
+        throw new Error(`${id}の横断勾配データの点数または値が走行ラインと一致しません。`);
+      }
+    }
+    for(const range of metadata.bridgeFlagRanges||[]){
+      if(!Number.isFinite(Number(range.start))||!Number.isFinite(Number(range.end))||
+         Number(range.start)<0||Number(range.end)<=Number(range.start)||Number(range.end)>expectedLength+1){
+        throw new Error(`${id}の立体交差区間データが不正です。`);
+      }
+    }
+    for(const crossing of metadata.gradeSeparatedCrossings||[]){
+      for(const key of ['lowerDistance','upperDistance']){
+        if(!Number.isFinite(Number(crossing[key]))||Number(crossing[key])<0||Number(crossing[key])>expectedLength){
+          throw new Error(`${id}の立体交差位置データが不正です。`);
+        }
+      }
+    }
+    for(const section of metadata.sections||[]){
+      if(!Number.isFinite(Number(section.start))||!Number.isFinite(Number(section.end))||
+         Number(section.start)<0||Number(section.end)<=Number(section.start)||Number(section.end)>expectedLength+1){
+        throw new Error(`${id}のコース区間データが不正です。`);
+      }
+    }
     const c={
       id,meshBytes,vertexCount:meshBytes?meshBytes.byteLength/28:0,path,
       width:COURSE_WIDTHS[id],length:COURSE_LENGTHS[id],

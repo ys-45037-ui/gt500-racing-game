@@ -955,3 +955,41 @@
     right: 2%;
   }
 }
+
+
+/* Make all mobile race controls clearly translucent while keeping labels readable. */
+@media (max-width: 900px) {
+  .mobile-pedals .pedal-button {
+    background: rgba(7, 18, 27, .22) !important;
+    border-color: rgba(235, 250, 252, .62);
+    box-shadow: 0 2px 9px rgba(0, 0, 0, .16);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+  .mobile-pedals .pedal-brake { border-color: rgba(255, 145, 135, .72); }
+  .mobile-pedals .pedal-gas { border-color: rgba(115, 235, 221, .76); }
+  .mobile-pedals .pedal-brake:active,
+  .mobile-pedals .pedal-brake.is-pressed {
+    background: rgba(191, 55, 48, .48) !important;
+  }
+  .mobile-pedals .pedal-gas:active,
+  .mobile-pedals .pedal-gas.is-pressed {
+    background: rgba(21, 135, 124, .48) !important;
+  }
+  .mobile-pedals .steering-touch-button {
+    background: rgba(7, 18, 27, .18);
+    border-color: rgba(235, 250, 252, .68);
+    box-shadow: 0 2px 7px rgba(0, 0, 0, .14);
+  }
+  .mobile-pedals .steering-touch-button:active,
+  .mobile-pedals .steering-touch-button.is-pressed {
+    background: rgba(54, 139, 143, .44);
+  }
+  .touch-controls .steering-mode-button,
+  .touch-controls #gyro-calibrate {
+    background: rgba(9, 22, 31, .28);
+  }
+  .touch-controls .steering-mode-button.is-selected {
+    background: rgba(22, 91, 84, .44);
+  }
+}

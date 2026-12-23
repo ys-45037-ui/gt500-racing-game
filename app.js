@@ -24,8 +24,8 @@ const fujiDriverViewReference = {
 
 // Centerline sketches transcribed approximately from the three user-supplied track maps.
 const tracks = [
-  {id:'course-a',kicker:'TWIN RING MOTEGI',name:'ツインリンクもてぎ フルコース',desc:'提供資料のコース諸元を反映。走行ラインはコース図からの概略試作',length:'4,801.379m',lengthMeters:4801.379,specs:{title:'ツインリンクもてぎ コース諸元',displayRows:[['フルコース','4,801.379 m'],['西コース','1,490.361 m'],['東コース','3,422.115 m'],['最大直線長','762 m'],['幅員','12〜15 m'],['周回方向','時計回り'],['コーナー数','右8・左6'],['縦断勾配','4.916%〜4.650%'],['横断勾配','2%〜6%'],['最大高低差','30.4 m'],['標高','180 m']]},width:42,points:[[.24,.12],[.38,.09],[.46,.10],[.52,.20],[.59,.30],[.64,.31],[.68,.27],[.73,.29],[.75,.39],[.71,.49],[.79,.48],[.91,.31],[.95,.34],[.90,.42],[.76,.57],[.63,.72],[.55,.83],[.49,.72],[.45,.62],[.37,.63],[.31,.55],[.25,.39],[.20,.25],[.24,.12]]},
-  {id:'course-b',kicker:'SUZUKA CIRCUIT',name:'鈴鹿サーキット フルコース',desc:'四輪5,807m・18コーナー。公式諸元を反映し、コース線形は概略レイアウト',length:'5,807m',lengthMeters:5807,specs:{title:'鈴鹿サーキット コース諸元',sourceLabel:'公式公開情報を参照',displayRows:[['四輪フルコース','5,807 m'],['二輪フルコース','5,821 m'],['東コース','2,243 m'],['西コース','3,475 m'],['周回方向','時計回り'],['幅員','10〜16 m（公式ガイド表記）'],['コーナー数','四輪18／二輪20'],['メインストレート','約800 m'],['最大高低差','52 m']],sections:[['ホームストレート〜1・2コーナー','ホームストレートからの強いブレーキングが勝負所。並走進入と立ち上がりの位置取りが重要。'],['S字コーナー','左右に切り返す連続コーナー。荷重移動を滑らかに保ち、リズムを崩さず走る必要がある。'],['逆バンク〜ダンロップ','旋回中のライン選択と、次の区間へ向けた速度維持がポイント。'],['デグナーカーブ','進入の判断と縁石の使い方が難しいテクニカル区間。'],['ヘアピン〜200R','低速コーナーで減速し、出口から次の高速区間へ加速する。'],['スプーンカーブ','複合コーナー。前半から後半へのライン取りと出口速度が西ストレートに影響する。'],['西ストレート〜130R','高速区間。130Rへの進入では車両の安定性とライン取りが重要。'],['カシオトライアングル（シケイン）','強い減速を伴う追い越し・ブレーキング勝負のポイント。'],['最終コーナー','ホームストレートへ向けた立ち上がり速度を重視する。']],note:'鈴鹿サーキット公式コースガイド、JAF、SUPER FORMULA公式情報を参照。幅員は資料により表記差があります。コース中心線の測量座標・各コーナー位置・標高プロファイルは未登録のため、表示中の線形は概略レイアウトです。'},width:38,points:[[.09,.46],[.11,.38],[.19,.35],[.27,.38],[.36,.40],[.42,.36],[.47,.42],[.49,.55],[.56,.58],[.61,.53],[.64,.35],[.64,.20],[.70,.11],[.76,.19],[.81,.29],[.88,.26],[.94,.16],[.96,.09],[.90,.08],[.82,.14],[.75,.11],[.69,.07],[.61,.17],[.58,.36],[.53,.48],[.48,.52],[.43,.61],[.47,.72],[.55,.75],[.60,.67],[.57,.59],[.48,.59],[.40,.53],[.31,.51],[.22,.55],[.14,.53]]},
+  {id:'course-a',kicker:'MOBILITY RESORT MOTEGI',name:'モビリティリゾートもてぎ フルコース',desc:'OpenStreetMap由来の中心線と公式コース諸元を反映',length:'4,801.379m',lengthMeters:4801.379,specs:{title:'ツインリンクもてぎ コース諸元',displayRows:[['フルコース','4,801.379 m'],['西コース','1,490.361 m'],['東コース','3,422.115 m'],['最大直線長','762 m'],['幅員','12〜15 m'],['周回方向','時計回り'],['コーナー数','右8・左6'],['縦断勾配','4.916%〜4.650%'],['横断勾配','2%〜6%'],['最大高低差','30.4 m'],['標高','180 m']]},width:42,points:[[.24,.12],[.38,.09],[.46,.10],[.52,.20],[.59,.30],[.64,.31],[.68,.27],[.73,.29],[.75,.39],[.71,.49],[.79,.48],[.91,.31],[.95,.34],[.90,.42],[.76,.57],[.63,.72],[.55,.83],[.49,.72],[.45,.62],[.37,.63],[.31,.55],[.25,.39],[.20,.25],[.24,.12]]},
+  {id:'course-b',kicker:'SUZUKA CIRCUIT',name:'鈴鹿サーキット フルコース',desc:'OpenStreetMap中心線と国土地理院の標高データを基にした四輪フルコース',length:'5,807m',lengthMeters:5807,specs:{title:'鈴鹿サーキット コース諸元',sourceLabel:'公式公開情報を参照',displayRows:[['四輪フルコース','5,807 m'],['二輪フルコース','5,821 m'],['東コース','2,243 m'],['西コース','3,475 m'],['周回方向','時計回り'],['幅員','10〜16 m（公式ガイド表記）'],['コーナー数','四輪18／二輪20'],['メインストレート','約800 m'],['最大高低差','52 m']],sections:[['ホームストレート〜1・2コーナー','ホームストレートからの強いブレーキングが勝負所。並走進入と立ち上がりの位置取りが重要。'],['S字コーナー','左右に切り返す連続コーナー。荷重移動を滑らかに保ち、リズムを崩さず走る必要がある。'],['逆バンク〜ダンロップ','旋回中のライン選択と、次の区間へ向けた速度維持がポイント。'],['デグナーカーブ','進入の判断と縁石の使い方が難しいテクニカル区間。'],['ヘアピン〜200R','低速コーナーで減速し、出口から次の高速区間へ加速する。'],['スプーンカーブ','複合コーナー。前半から後半へのライン取りと出口速度が西ストレートに影響する。'],['西ストレート〜130R','高速区間。130Rへの進入では車両の安定性とライン取りが重要。'],['Astemo Chicane（シケイン）','強い減速を伴う追い越し・ブレーキング勝負のポイント。'],['Last Curve（最終コーナー）','ホームストレートへ向けた立ち上がり速度を重視する。']],note:'鈴鹿サーキット公式コースガイド、JAF、SUPER FORMULA公式情報を参照。幅員は資料により表記差があります。コース中心線の測量座標・各コーナー位置・標高プロファイルは未登録のため、表示中の線形は概略レイアウトです。'},width:38,points:[[.09,.46],[.11,.38],[.19,.35],[.27,.38],[.36,.40],[.42,.36],[.47,.42],[.49,.55],[.56,.58],[.61,.53],[.64,.35],[.64,.20],[.70,.11],[.76,.19],[.81,.29],[.88,.26],[.94,.16],[.96,.09],[.90,.08],[.82,.14],[.75,.11],[.69,.07],[.61,.17],[.58,.36],[.53,.48],[.48,.52],[.43,.61],[.47,.72],[.55,.75],[.60,.67],[.57,.59],[.48,.59],[.40,.53],[.31,.51],[.22,.55],[.14,.53]]},
   {id:'course-c',kicker:'FUJI SPEEDWAY',name:'富士スピードウェイ',desc:'1,475mのホームストレートと17コーナー。提供された施設全景図をもとにした概略レイアウト',length:'4,563m',lengthMeters:4563,specs:{title:'富士スピードウェイ コース諸元',displayRows:[['コース全長','4,563 m'],['ショートカット','4,526 m'],['全幅','15〜25 m'],['コーナー数','17（左6・右11）'],['直線数','8'],['最長直線','1,475 m'],['最大下り勾配','10.05%'],['最大上り勾配','8.88%']],sections:[['メインストレート','1,475mのホームストレート。パナソニックオートモーティブコーナーの立ち上がり速度が最高速に影響し、スリップストリームを使った追い越しの舞台になる。'],['TGRコーナー（第1コーナー）','最大のオーバーテイクポイント。複数台が並走して進入するブレーキング勝負とライン取りが見どころ。'],['第2コーナー','TGRコーナーのブレーキング後、急角度で下る10%勾配を右に回り込み、緩いコーナーを加速しながら抜ける。'],['コカ・コーラコーナー','出口が見づらく、アクセルを開けるタイミングが難しい。TGRコーナーからのバトルが続くこともある。'],['100R〜ADVANコーナー','100R出口まで横Gが続き、ADVANコーナーへのブレーキングで横Gの向きが変化する。下って上る難しい区間。'],['ADVANコーナー','フルブレーキングから300R・ダンロップの高速区間へつなぐ。短いブレーキングとロスの少ない立ち上がりが重要。'],['300R','少し上ってからダンロップコーナーへ下る複合コーナー。スムーズな加速がポイント。'],['ダンロップコーナー','コース内で標高が最も低い地点。シケイン形状を抜けると上りのテクニカルセクションが始まる。'],['第13コーナー〜GR Supraコーナー','高速区間とは異なり、アクセルコントロールとライン取りでタイムロスを抑える。'],['GR GTコーナー','複数の走行ラインがあり、ライン選択によってコースオフやタイムロスにつながる難しいコーナー。'],['パナソニックオートモーティブコーナー','出口速度が長いホームストレートの最高速に影響するため、速度を落とさない丁寧なライントレースが重要。']],drivingDataReference:fujiDrivingDataReference,visualTelemetryReference:fujiVisualTelemetryReference,driverViewReference:fujiDriverViewReference,note:'数値・コーナー説明はユーザー提供資料を転記。メインストレートの追い越し、各コーナーの勾配・走行特性を攻略メモとして登録。区間のGPS座標、正確な高低差プロファイル、各コーナーの実測位置は未提供のため未設定。'},width:44,points:[[.10,.28],[.12,.19],[.21,.16],[.31,.17],[.37,.19],[.40,.25],[.46,.25],[.50,.18],[.57,.14],[.68,.11],[.78,.12],[.86,.17],[.92,.28],[.93,.42],[.90,.59],[.86,.69],[.82,.64],[.84,.49],[.85,.35],[.82,.31],[.78,.38],[.75,.58],[.70,.69],[.63,.70],[.59,.61],[.58,.48],[.54,.46],[.51,.58],[.49,.73],[.44,.78],[.39,.71],[.37,.55],[.34,.43],[.29,.42],[.26,.55],[.21,.64],[.15,.62],[.11,.50],[.10,.28]]}
 ];
 
@@ -154,6 +154,23 @@ $('sound-toggle')?.addEventListener('click',async()=>{
 syncSoundButton();
 
 function trackCanvasPath(ctx, track, w, h, offsetX=0, offsetY=0, scale=1) {
+  if (Array.isArray(track.mapPath) && track.mapPath.length >= 100) {
+    const source = track.mapPath;
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for (const [x,z] of source) {
+      minX=Math.min(minX,x); maxX=Math.max(maxX,x);
+      minZ=Math.min(minZ,z); maxZ=Math.max(maxZ,z);
+    }
+    const margin=18;
+    const rangeX=Math.max(1,maxX-minX),rangeZ=Math.max(1,maxZ-minZ);
+    const fitScale=Math.min((w-margin*2)/rangeX,(h-margin*2)/rangeZ);
+    const left=(w-rangeX*fitScale)*.5-minX*fitScale;
+    const top=(h-rangeZ*fitScale)*.5+maxZ*fitScale;
+    track.previewStrokeWidth=Math.max(8,Math.min(16,fitScale*(track.roadWidthMeters||13)*3));
+    const pts=source.map(([x,z])=>[left+x*fitScale,top-z*fitScale]);
+    ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    return pts;
+  }
   const pts = track.points.map(([x,y])=>[offsetX+x*w*scale,offsetY+y*h*scale]);
   ctx.beginPath(); pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y)); return pts;
 }
@@ -168,20 +185,39 @@ function drawTrack(ctx, track, w, h, small=false) {
   }
   ctx.globalAlpha=1;
   const pts=trackCanvasPath(ctx,track,w,h);
-  const path=()=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));};
+  const path=()=>{ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));if(Array.isArray(track.mapPath)&&track.mapPath.length>=100)ctx.closePath();};
   ctx.lineCap='round';ctx.lineJoin='round';
-  path();ctx.strokeStyle='#566f77';ctx.lineWidth=track.width+12;ctx.stroke();
-  path();ctx.strokeStyle='#f3f0df';ctx.lineWidth=track.width+5;ctx.stroke();
-  path();ctx.strokeStyle='#41494e';ctx.lineWidth=track.width;ctx.stroke();
-  path();ctx.strokeStyle='#555d62';ctx.lineWidth=track.width-7;ctx.stroke();
+  const roadWidth=Array.isArray(track.mapPath)&&track.mapPath.length>=100?track.previewStrokeWidth:track.width;
+  path();ctx.strokeStyle='#566f77';ctx.lineWidth=roadWidth+8;ctx.stroke();
+  path();ctx.strokeStyle='#f3f0df';ctx.lineWidth=roadWidth+4;ctx.stroke();
+  path();ctx.strokeStyle='#41494e';ctx.lineWidth=roadWidth;ctx.stroke();
+  path();ctx.strokeStyle='#555d62';ctx.lineWidth=Math.max(2,roadWidth-4);ctx.stroke();
   path();ctx.strokeStyle='#626b6f';ctx.lineWidth=1;ctx.setLineDash([4,8]);ctx.stroke();ctx.setLineDash([]);
   // Start line near the first segment.
   const [a,b]=pts;const ang=Math.atan2(b[1]-a[1],b[0]-a[0]);
-  ctx.save();ctx.translate(a[0]+Math.cos(ang)*10,a[1]+Math.sin(ang)*10);ctx.rotate(ang);ctx.fillStyle='#f7f7f2';ctx.fillRect(-3,-track.width*.48,6,track.width*.96);ctx.fillStyle='#25292c';for(let k=0;k<5;k++)for(let j=0;j<2;j++)if((k+j)%2===0)ctx.fillRect(-3+k*1.2,-track.width*.48+j*track.width*.48,1.2,track.width*.48);ctx.restore();
+  ctx.save();ctx.translate(a[0]+Math.cos(ang)*10,a[1]+Math.sin(ang)*10);ctx.rotate(ang);ctx.fillStyle='#f7f7f2';ctx.fillRect(-3,-roadWidth*.48,6,roadWidth*.96);ctx.fillStyle='#25292c';for(let k=0;k<5;k++)for(let j=0;j<2;j++)if((k+j)%2===0)ctx.fillRect(-3+k*1.2,-roadWidth*.48+j*roadWidth*.48,1.2,roadWidth*.48);ctx.restore();
   ctx.restore();
 }
 function paintTrackPreviews(){
   document.querySelectorAll('.track-preview canvas').forEach(c=>{const t=tracks.find(x=>x.id===c.dataset.track);if(!t)return;const ctx=c.getContext('2d');drawTrack(ctx,t,c.width,c.height,true);});
+}
+async function loadCoursePreviewPaths(){
+  try {
+    const response=await fetch('./race_paths.json?v=course-preview-from-centerline-20261223',{cache:'no-store'});
+    if(!response.ok)throw new Error('コース中心線データを取得できませんでした（HTTP '+response.status+'）。');
+    const payload=await response.json();
+    const ids={'course-a':'motegi','course-b':'suzuka','course-c':'fuji'};
+    for(const track of tracks){
+      const points=payload?.courses?.[ids[track.id]];
+      if(!Array.isArray(points)||points.length<100||points.some(point=>!Array.isArray(point)||point.length<3||!Number.isFinite(point[0])||!Number.isFinite(point[2]))){
+        throw new Error(track.name+'の中心線データが不正です。');
+      }
+      track.mapPath=points.map(point=>[point[0],point[2]]);
+    }
+    paintTrackPreviews();
+  } catch(error) {
+    console.warn('Course preview kept its built-in fallback shape:',error);
+  }
 }
 function renderTrackSpecs(){
   const panel=$('track-spec-panel');
@@ -1850,7 +1886,7 @@ $('retry-race')?.addEventListener('click',()=>{
   startRace(false);
 });
 
-loadCareerRecords();renderTracks();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
+loadCareerRecords();renderTracks();loadCoursePreviewPaths();renderCars();setMode('ai');setConnection('オフライン（AI走行可能）');window.GT500Race3D?.startShowroom(selectedCar);
 
 
 // 2025 standard-body model library. Shared GLBs are stored on the game server

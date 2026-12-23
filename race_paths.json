@@ -23583,7 +23583,7 @@
         },
         {
           "id": 1,
-          "name": "First Turn",
+          "name": "First Curve",
           "start": 184.4,
           "end": 448.93
         },
@@ -23595,7 +23595,7 @@
         },
         {
           "id": 3,
-          "name": "Second Turn",
+          "name": "Second Curve",
           "start": 476.99,
           "end": 605.15
         },
@@ -23619,7 +23619,7 @@
         },
         {
           "id": 5,
-          "name": "Gyaku Curve",
+          "name": "Gyaku Bank",
           "start": 1158.18,
           "end": 1326.44
         },
@@ -23697,7 +23697,7 @@
         },
         {
           "id": 12,
-          "name": "130R",
+          "name": "Umamusume 130R",
           "start": 4628.74,
           "end": 4853.18
         },

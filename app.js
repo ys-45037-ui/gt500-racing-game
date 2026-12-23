@@ -203,7 +203,7 @@ function paintTrackPreviews(){
 }
 async function loadCoursePreviewPaths(){
   try {
-    const response=await fetch('./race_paths.json?v=course-preview-reviewed-20261223',{cache:'no-store'});
+    const response=await fetch('./race_paths.json?v=course-preview-reviewed3-20261223',{cache:'no-store'});
     if(!response.ok)throw new Error('コース中心線データを取得できませんでした（HTTP '+response.status+'）。');
     const payload=await response.json();
     const ids={'course-a':'motegi','course-b':'suzuka','course-c':'fuji'};

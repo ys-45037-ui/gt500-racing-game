@@ -6105,7 +6105,7 @@
     if(!Array.isArray(path)||path.length<100||path.some(p=>!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)))
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
     const expectedLength=COURSE_LENGTHS[id];
-    let measuredLength=0,minSegmentLength=Infinity,maxSegmentLength=0;
+    let measuredLength=0,maxUphillGradePercent=0,maxDownhillGradePercent=0;
     for(let i=0;i<path.length;i++){
       const a=path[i],b=path[(i+1)%path.length];
       const segmentLength=Math.hypot(b[0]-a[0],b[2]-a[2]);
@@ -6113,14 +6113,24 @@
         throw new Error(`${id}の走行ラインに異常な区間長があります（${i}番目：${segmentLength.toFixed(2)}m）。`);
       }
       measuredLength+=segmentLength;
-      minSegmentLength=Math.min(minSegmentLength,segmentLength);
-      maxSegmentLength=Math.max(maxSegmentLength,segmentLength);
+      const gradePercent=(b[1]-a[1])/segmentLength*100;
+      maxUphillGradePercent=Math.max(maxUphillGradePercent,gradePercent);
+      maxDownhillGradePercent=Math.min(maxDownhillGradePercent,gradePercent);
     }
     const lengthError=Math.abs(measuredLength-expectedLength)/expectedLength;
     if(lengthError>.015){
       throw new Error(`${id}の走行ライン全長がコース諸元と一致しません（${measuredLength.toFixed(1)}m / ${expectedLength.toFixed(1)}m）。`);
     }
     const metadata=pathBytes?.metadata?.[id]||{};
+    const elevationLimits=metadata.elevationProfileProcessing||{};
+    if(Number.isFinite(elevationLimits.officialMaximumUphillGradePercent)&&
+       maxUphillGradePercent>elevationLimits.officialMaximumUphillGradePercent+.12){
+      throw new Error(`${id}の上り勾配が公式諸元の上限を超えています（${maxUphillGradePercent.toFixed(2)}%）。`);
+    }
+    if(Number.isFinite(elevationLimits.officialMaximumDownhillGradePercent)&&
+       maxDownhillGradePercent<-(elevationLimits.officialMaximumDownhillGradePercent+.12)){
+      throw new Error(`${id}の下り勾配が公式諸元の上限を超えています（${maxDownhillGradePercent.toFixed(2)}%）。`);
+    }
     if(Array.isArray(metadata.crossSlope)){
       if(metadata.crossSlope.length!==path.length||metadata.crossSlope.some(value=>!Number.isFinite(value)||Math.abs(value)>.120001)){
         throw new Error(`${id}の横断勾配データの点数または値が走行ラインと一致しません。`);

@@ -6106,6 +6106,7 @@
       throw new Error(`${id}の走行ラインデータが欠落または破損しています。`);
     const expectedLength=COURSE_LENGTHS[id];
     let measuredLength=0,maxUphillGradePercent=0,maxDownhillGradePercent=0;
+    const routeDistances=new Float64Array(path.length+1);
     for(let i=0;i<path.length;i++){
       const a=path[i],b=path[(i+1)%path.length];
       const segmentLength=Math.hypot(b[0]-a[0],b[2]-a[2]);
@@ -6113,6 +6114,7 @@
         throw new Error(`${id}の走行ラインに異常な区間長があります（${i}番目：${segmentLength.toFixed(2)}m）。`);
       }
       measuredLength+=segmentLength;
+      routeDistances[i+1]=measuredLength;
       const gradePercent=(b[1]-a[1])/segmentLength*100;
       maxUphillGradePercent=Math.max(maxUphillGradePercent,gradePercent);
       maxDownhillGradePercent=Math.min(maxDownhillGradePercent,gradePercent);
@@ -6142,18 +6144,45 @@
         throw new Error(`${id}の立体交差区間データが不正です。`);
       }
     }
+    const samplePathAtDistance=distance=>{
+      let index=0;
+      while(index<path.length-1&&routeDistances[index+1]<distance)index++;
+      const segmentLength=Math.max(.000001,routeDistances[index+1]-routeDistances[index]);
+      const t=Math.max(0,Math.min(1,(distance-routeDistances[index])/segmentLength));
+      const a=path[index],b=path[(index+1)%path.length];
+      return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+    };
     for(const crossing of metadata.gradeSeparatedCrossings||[]){
       for(const key of ['lowerDistance','upperDistance']){
         if(!Number.isFinite(Number(crossing[key]))||Number(crossing[key])<0||Number(crossing[key])>expectedLength){
           throw new Error(`${id}の立体交差位置データが不正です。`);
         }
       }
-    }
-    for(const section of metadata.sections||[]){
-      if(!Number.isFinite(Number(section.start))||!Number.isFinite(Number(section.end))||
-         Number(section.start)<0||Number(section.end)<=Number(section.start)||Number(section.end)>expectedLength+1){
-        throw new Error(`${id}のコース区間データが不正です。`);
+      const lower=samplePathAtDistance(Number(crossing.lowerDistance));
+      const upper=samplePathAtDistance(Number(crossing.upperDistance));
+      const markerX=Number(crossing.x),markerZ=Number(crossing.z);
+      if(Number.isFinite(markerX)&&Number.isFinite(markerZ)){
+        const markerError=Math.max(
+          Math.hypot(lower[0]-markerX,lower[2]-markerZ),
+          Math.hypot(upper[0]-markerX,upper[2]-markerZ)
+        );
+        if(markerError>3){
+          throw new Error(`${id}の立体交差位置が走行ラインと一致しません（誤差${markerError.toFixed(1)}m）。`);
+        }
       }
+      const verticalGap=Math.abs(lower[1]-upper[1]);
+      if(Number.isFinite(Number(crossing.verticalGap))&&Math.abs(verticalGap-Number(crossing.verticalGap))>1){
+        throw new Error(`${id}の立体交差の上下差が登録値と一致しません。`);
+      }
+    }
+    let previousSectionEnd=-Infinity;
+    for(const section of metadata.sections||[]){
+      const start=Number(section.start),end=Number(section.end);
+      if(!Number.isFinite(start)||!Number.isFinite(end)||
+         start<0||end<=start||end>expectedLength+1||start<previousSectionEnd-.1){
+        throw new Error(`${id}のコース区間データが不正または重複しています。`);
+      }
+      previousSectionEnd=end;
     }
     const c={
       id,meshBytes,vertexCount:meshBytes?meshBytes.byteLength/28:0,path,
